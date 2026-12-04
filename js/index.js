@@ -965,6 +965,7 @@ const LAB = { fluoro: false };
 /* ===== Mutation & custom DNA sequence editor ===== */
 (function () {
   const box = document.getElementById('codons'), out = document.getElementById('gresult'), input = document.getElementById('ginput');
+  if (!box || !input) return; // gene editor now lives on the Bio-Sim page
   let baseRef = GENE.WILD;
 
   function render() {
@@ -1069,7 +1070,7 @@ window.triggerBreachAlert = () => {
       case 'transcribe': {
         const seq = (arg || GENE.seq).toUpperCase().replace(/[^ATGC]/g, '');
         if (seq.length < 3) { log('Error: provide >= 3 A/T/G/C bases.', 'warn'); break; }
-        window.setGeneSeq(seq, true);
+        if (window.setGeneSeq) window.setGeneSeq(seq, true);
         const mrna = seq.replace(/T/g, 'U'), aa = GENE.protein(seq);
         log(`5'-${mrna}-3'`, 'ok');
         log(`Peptide (${aa.length} aa): ${aa.length ? aa.join('-') : 'No Met start codon'}`);
