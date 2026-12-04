@@ -188,7 +188,8 @@
     <label>Project URL <input name="url" required placeholder="https://xxxx.supabase.co"></label>
     <label>Anon / publishable key <input name="key" required autocomplete="off"></label>
     <label>Email <input name="email" type="email" required autocomplete="username"></label>
-    <label>Password <input name="password" type="password" required autocomplete="current-password"></label>
+    <label>Password <input name="password" type="password" autocomplete="current-password" placeholder="leave empty if already signed in"></label>
+    <label style="display:flex;gap:8px;align-items:flex-start"><input name="share" type="checkbox" style="width:auto;margin-top:3px"> <span>Share a read-only public copy (no notes, owner names or sequences) with anyone who has the page link</span></label>
     <p id="cloudMsg" style="min-height:1.2em;color:#ff6b7d"></p>
     <div class="row">
       <button class="primary" value="save">Connect</button>
@@ -270,17 +271,19 @@ const params = new URLSearchParams(location.search);
 let isOwner = false;
 try {
   if (!SNAP && params.has('edit')) localStorage.setItem('azizlab.owner', '1');
-  isOwner = localStorage.getItem('azizlab.owner') === '1' || localStorage.getItem(KEY) !== null;
+  isOwner = localStorage.getItem('azizlab.owner') === '1' || localStorage.getItem(KEY) !== null || localStorage.getItem('azizlab.cloudsess') !== null;
 } catch (e) {}
-let viewer = !!SNAP || params.has('view');
+let viewer = !!SNAP || params.has('view') || !isOwner;
 document.body.classList.toggle('viewer', viewer);
 if (SNAP) $('home').hidden = true;
 let lastShared = '';
 async function fetchShared() {
-  const response = await fetch(`shared.json?t=${Date.now()}`, { cache: 'no-store' });
-  if (!response.ok) throw new Error('nothing published');
-  const text = await response.text();
-  return { text, shared: upgrade(JSON.parse(text)) };
+  if (!CLOUD.url || !CLOUD.key) throw new Error('not configured');
+  const r = await fetch(`${CLOUD.url.replace(/\/+$/, '')}/rest/v1/azizlab_public?select=data&id=eq.main`, { headers: { apikey: CLOUD.key }, cache: 'no-store' });
+  if (!r.ok) throw new Error('nothing published');
+  const rows = await r.json();
+  if (!rows.length) throw new Error('nothing published');
+  return { text: JSON.stringify(rows[0].data), shared: upgrade(rows[0].data) };
 }
 async function loadShared() {
   if (!viewer || SNAP) return;
@@ -288,7 +291,7 @@ async function loadShared() {
     const { text, shared } = await fetchShared();
     if (!shared) throw new Error('nothing published');
     lastShared = text; store = shared; openProfile(store.current);
-  } catch (e) { viewer = false; document.body.classList.remove('viewer'); }
+  } catch (e) { $('viewNote').textContent = 'The inventory could not be loaded right now. Please try again later.'; return; }
   render();
   if (viewer) {
     setInterval(refreshShared, 60000);
@@ -1023,7 +1026,7 @@ $('search').oninput = () => tab === 'reagents' ? renderSearch() : renderStock();
 
 function render() { renderTabs(); renderProfiles(); if (tab === 'reagents') { update3D(); renderSidebar(); renderContent(); } else renderStock(); renderSearch(); renderAlerts(); renderNote(); }
 // ---- Cloud database (Supabase): private rows, protected by login. URL and key are public identifiers. ----
-const CLOUD = { url: '', key: '' };   // optional: paste your Project URL and anon key here once, so other devices only need email + password
+const CLOUD = { url: 'https://oghknjqpynleotghteav.supabase.co', key: 'sb_publishable_FOExlwlcolEhrdKGRsA36w_1sKQIGyG' };   // optional: paste your Project URL and anon key here once, so other devices only need email + password
 const CLOUD_KEY = 'azizlab.cloud', CLOUD_SESS = 'azizlab.cloudsess', CLOUD_STAMP = 'azizlab.cloudstamp', CLOUD_PEND = 'azizlab.cloudpending';
 let cloud = {}, sess = null, stamp = null, pending = false, cloudTimer = null, cloudBusy = false, cloudDirty = false, seq = 0;
 try { cloud = JSON.parse(localStorage.getItem(CLOUD_KEY)) || {}; sess = JSON.parse(localStorage.getItem(CLOUD_SESS)); stamp = localStorage.getItem(CLOUD_STAMP); pending = localStorage.getItem(CLOUD_PEND) === '1'; } catch (e) {}
@@ -1040,13 +1043,13 @@ async function authCall(grant, body) {
   sess = { access: j.access_token, refresh: j.refresh_token, exp: Date.now() + (j.expires_in - 60) * 1000 };
   localStorage.setItem(CLOUD_SESS, JSON.stringify(sess));
 }
-async function db(method, query, body, prefer) {
+async function db(method, query, body, prefer, table = 'azizlab_inventory') {
   if (Date.now() > sess.exp) await authCall('refresh_token', { refresh_token: sess.refresh });
   const headers = { apikey: cloudApiKey(), Authorization: `Bearer ${sess.access}`, 'Content-Type': 'application/json' };
   if (prefer) headers.Prefer = prefer;
-  const r = await fetch(`${cloudUrl()}/rest/v1/azizlab_inventory${query}`, { method, headers, body: body && JSON.stringify(body) });
+  const r = await fetch(`${cloudUrl()}/rest/v1/${table}${query}`, { method, headers, body: body && JSON.stringify(body) });
   if (!r.ok) { const j = await r.json().catch(() => ({})); const e = new Error(`Cloud error ${r.status}${j.message ? ': ' + j.message : ''}`); e.status = r.status; throw e; }
-  return r.json();
+  const t = await r.text(); return t ? JSON.parse(t) : null;
 }
 // Replace the local copy with a cloud row, keeping the visitor's place
 function adopt(row) {
@@ -1058,6 +1061,14 @@ function adopt(row) {
   setStamp(row.updated_at); setPending(false);
   try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) {}
   render();
+}
+async function pushPublic() {
+  const pub = { current: store.current, updated: Date.now(), profiles: store.profiles.map(publicCopy) };
+  await db('POST', '?on_conflict=id', { id: 'main', data: pub, updated_at: new Date().toISOString() }, 'resolution=merge-duplicates,return=minimal', 'azizlab_public');
+}
+async function applyShare() {
+  try { if (cloud.share) await pushPublic(); else await db('DELETE', '?id=eq.main', null, null, 'azizlab_public'); }
+  catch (e) { setCloud(`Public copy: ${e.message}`); }
 }
 async function cloudConflict(given) {
   const rows = given || await db('GET', '?select=data,updated_at');
@@ -1081,7 +1092,10 @@ async function cloudPush() {
     if (!stamp) rows = await db('POST', '', body, 'return=representation').catch(e => { if (e.status === 409) return null; throw e; });
     else rows = await db('PATCH', `?updated_at=eq.${encodeURIComponent(stamp)}`, body, 'return=representation');
     if (!rows || !rows.length) await cloudConflict();
-    else { setStamp(rows[0].updated_at); if (mine === seq) setPending(false); setCloud('Saved to cloud ✓'); }
+    else {
+      setStamp(rows[0].updated_at); if (mine === seq) setPending(false);
+      try { if (cloud.share) await pushPublic(); setCloud('Saved to cloud ✓'); } catch (e) { setCloud(`Saved privately; public copy failed (${e.message})`); }
+    }
   } catch (e) { setCloud(`Not saved to cloud (${e.message}). Kept on this device; retries on the next change.`); }
   finally { cloudBusy = false; if (cloudDirty) cloudSoon(); }
 }
@@ -1102,7 +1116,7 @@ window.addEventListener('online', cloudStart);
 
 $('cloudBtn').onclick = () => {
   const f = $('cloudForm').elements;
-  f.url.value = cloudUrl(); f.key.value = cloudApiKey(); f.email.value = cloud.email || ''; f.password.value = '';
+  f.url.value = cloudUrl(); f.key.value = cloudApiKey(); f.email.value = cloud.email || ''; f.password.value = ''; f.share.checked = !!cloud.share;
   $('cloudMsg').textContent = sess ? 'Connected. Sign in again to change account.' : '';
   $('cloudDlg').showModal();
 };
@@ -1111,22 +1125,26 @@ $('cloudOff').onclick = () => { sess = null; localStorage.removeItem(CLOUD_SESS)
 $('cloudForm').onsubmit = async e => {
   e.preventDefault();
   const f = $('cloudForm').elements;
-  cloud = { url: f.url.value.trim(), key: f.key.value.trim(), email: f.email.value.trim() };
+  cloud = { url: f.url.value.trim(), key: f.key.value.trim(), email: f.email.value.trim(), share: f.share.checked };
   localStorage.setItem(CLOUD_KEY, JSON.stringify(cloud));
-  $('cloudMsg').textContent = 'Connecting…';
   try {
-    await authCall('password', { email: cloud.email, password: f.password.value });
-    f.password.value = '';
-    const rows = await db('GET', '?select=data,updated_at');
-    if (!rows.length) { setStamp(null); cloudSoon(); }
-    else if (localStorage.getItem(KEY) === null || confirm("The cloud already has an inventory.\n\nOK = load it here (replaces this device's data).\nCancel = overwrite the cloud with this device's data.")) adopt(rows[0]);
-    else { setStamp(rows[0].updated_at); cloudSoon(); }
+    if (f.password.value || !sess) {
+      if (!f.password.value) throw new Error('Enter your password');
+      $('cloudMsg').textContent = 'Connecting…';
+      await authCall('password', { email: cloud.email, password: f.password.value });
+      f.password.value = '';
+      const rows = await db('GET', '?select=data,updated_at');
+      if (!rows.length) { setStamp(null); cloudSoon(); }
+      else if (localStorage.getItem(KEY) === null || confirm("The cloud already has an inventory.\n\nOK = load it here (replaces this device's data).\nCancel = overwrite the cloud with this device's data.")) adopt(rows[0]);
+      else { setStamp(rows[0].updated_at); cloudSoon(); }
+    }
+    await applyShare();
     $('cloudDlg').close();
   } catch (err) { $('cloudMsg').textContent = err.message; }
 };
 cloudStart();
 
-render();
+if (viewer && !SNAP) $('viewNote').textContent = 'Loading inventory…'; else render();
 loadShared();
 </script>
 <script type="module">
