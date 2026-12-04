@@ -3,90 +3,267 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>AzizLab Inventory</title>
+<title>AzizLab | Cryo-Inventory</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 2l12 7v14l-12 7-12-7V9z' fill='%2304070d' stroke='%234cc9ff' stroke-width='2.5'/%3E%3C/svg%3E">
 <style>
+  :root {
+    color-scheme: dark;
+    --bg: #04070d;
+    --panel: linear-gradient(165deg, rgba(14,24,42,.82), rgba(6,10,18,.92));
+    --steel: #8fa3bf;
+    --ice: #e6f0ff;
+    --cyan: #4cc9ff;
+    --neon: #4cc9ff;
+    --blue: #2f6bff;
+    --gfp: #39ff88;
+    --mch: #ff4d6d;
+    --warn: #ffc46b;
+    --line: rgba(120,170,230,.22);
+    --text: #e6f0ff;
+  }
   * { box-sizing: border-box; }
-  body { margin: 0; font-family: system-ui, sans-serif; background: #f4f6f8; color: #1d2733; }
-  header { background: #14535f; color: #fff; padding: 12px 16px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-  header h1 { font-size: 20px; margin: 0 auto 0 0; }
-  button, input, select, textarea { font: inherit; padding: 7px 10px; border: 1px solid #b8c4cf; border-radius: 6px; background: #fff; color: #1d2733; }
-  button { cursor: pointer; }
-  button.primary { background: #14535f; color: #fff; }
-  button.danger { color: #b00020; }
-  main { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 16px; padding: 16px; }
-  @media (max-width: 700px) { main { grid-template-columns: minmax(0, 1fr); } }
+  html, body { margin: 0; }
+  body {
+    min-height: 100vh;
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Segoe UI", system-ui, sans-serif;
+    overflow-x: hidden;
+  }
+
+  /* ---------- AzizLab atmospheric background ---------- */
+  .bg-grid {
+    position: fixed; inset: 0; z-index: -3; pointer-events: none;
+    background-image: linear-gradient(var(--line) 1px, transparent 1px), linear-gradient(90deg, var(--line) 1px, transparent 1px);
+    background-size: 64px 64px; opacity: .3;
+    mask-image: radial-gradient(ellipse at 50% 30%, #000 25%, transparent 80%);
+    -webkit-mask-image: radial-gradient(ellipse at 50% 30%, #000 25%, transparent 80%);
+  }
+  .bg-vignette { position: fixed; inset: 0; z-index: -2; pointer-events: none; background: radial-gradient(ellipse at 50% 25%, transparent 35%, rgba(2,4,8,.88)); }
+  .bg-scan { position: fixed; left: 0; right: 0; height: 110px; z-index: -1; pointer-events: none; background: linear-gradient(transparent, rgba(76,201,255,.06), transparent); animation: scan 10s linear infinite; }
+  @keyframes scan { from { top: -110px; } to { top: 100%; } }
+  @media (prefers-reduced-motion: reduce) { .bg-scan { animation: none; } * { transition: none !important; } }
+
+  /* ---------- header & controls ---------- */
+  header {
+    position: sticky; top: 0; z-index: 30;
+    background: rgba(4,7,13,.84);
+    backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--line);
+    box-shadow: 0 8px 30px rgba(0,0,0,.45);
+    padding: 12px 20px;
+    display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+  }
+  header h1 {
+    display: flex; align-items: center; gap: 10px;
+    margin: 0 auto 0 0;
+    font: 600 17px/1 ui-monospace, Consolas, monospace;
+    letter-spacing: .16em; text-transform: uppercase;
+    color: #fff; text-shadow: 0 0 14px rgba(76,201,255,.45);
+  }
+  header h1 span.subbrand { font-size: 11px; color: var(--steel); letter-spacing: .2em; font-weight: 400; }
+  @media (max-width: 720px) { header h1 span.subbrand { display: none; } }
+
+  button, input, select, textarea {
+    font: 13px/1.3 "Segoe UI", system-ui, sans-serif;
+    padding: 7px 11px;
+    border: 1px solid var(--line);
+    border-radius: 3px;
+    background: rgba(8,14,26,.9);
+    color: var(--ice);
+    transition: border-color .2s, box-shadow .2s, background .2s, transform .15s;
+  }
+  button {
+    cursor: pointer;
+    font-family: ui-monospace, Consolas, monospace;
+    font-size: 11.5px;
+    letter-spacing: .07em;
+  }
+  button:hover:not(:disabled) { border-color: var(--cyan); box-shadow: 0 0 12px rgba(76,201,255,.28); color: #fff; }
+  button:disabled { opacity: .4; cursor: default; }
+  :focus-visible { outline: 2px solid var(--cyan); outline-offset: 1px; }
+  button.primary { background: var(--cyan); border-color: var(--cyan); color: #031018; font-weight: 700; }
+  button.primary:hover:not(:disabled) { background: #77d6ff; color: #020b12; }
+  button.danger { color: #ff6b81; border-color: rgba(255,107,129,.35); }
+  button.danger:hover:not(:disabled) { border-color: #ff6b81; box-shadow: 0 0 12px rgba(255,107,129,.3); }
+  input:focus, select:focus, textarea:focus { border-color: var(--cyan); outline: none; }
+  #search { min-width: 210px; border-color: rgba(76,201,255,.35); font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
+  #home {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 7px 11px; border: 1px solid var(--line); border-radius: 3px;
+    background: rgba(8,14,26,.8); color: var(--cyan);
+    font: 11.5px/1.3 ui-monospace, Consolas, monospace; letter-spacing: .12em; text-transform: uppercase;
+    text-decoration: none;
+  }
+  #home:hover { border-color: var(--cyan); box-shadow: 0 0 12px rgba(76,201,255,.28); }
+
+  /* ---------- layout & panels ---------- */
+  .shell { max-width: 1440px; margin: 0 auto; padding: 14px 18px 40px; }
+  #summary {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px;
+    margin-bottom: 12px;
+  }
+  .stat-tile {
+    position: relative; padding: 11px 14px;
+    background: var(--panel); border: 1px solid var(--line);
+    backdrop-filter: blur(8px);
+    font: 11px/1.3 ui-monospace, Consolas, monospace; letter-spacing: .14em; color: var(--steel); text-transform: uppercase;
+  }
+  .stat-tile::before { content: ""; position: absolute; top: 0; left: 0; width: 10px; height: 2px; background: var(--cyan); }
+  .stat-tile strong { display: block; margin-top: 4px; font-size: 22px; font-weight: 500; letter-spacing: .04em; color: #fff; }
+  .stat-tile.warn-tile strong { color: var(--warn); }
+  .stat-tile.ok-tile strong { color: var(--gfp); }
+
+  #tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+  #tabs button { min-width: 135px; padding: 9px 14px; text-transform: uppercase; letter-spacing: .12em; }
+
+  main { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 16px; }
+  @media (max-width: 780px) { main { grid-template-columns: minmax(0, 1fr); } }
   main > section { min-width: 0; }
-  .panel { background: #fff; border-radius: 10px; padding: 12px; margin-bottom: 12px; min-width: 0; }
-  .unit { display: block; width: 100%; text-align: left; margin-bottom: 6px; }
-  .active { background: #d7eef1; font-weight: 600; }
-  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; }
+
+  .panel {
+    position: relative;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+    padding: 14px;
+    margin-bottom: 14px;
+    min-width: 0;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.04);
+  }
+  .panel-hud::before, .panel-hud::after { content: ""; position: absolute; width: 12px; height: 12px; border: 1.5px solid var(--cyan); opacity: .75; pointer-events: none; }
+  .panel-hud::before { top: 6px; left: 6px; border-right: 0; border-bottom: 0; }
+  .panel-hud::after { bottom: 6px; right: 6px; border-left: 0; border-top: 0; }
+
+  h2, h3 { font-family: ui-monospace, Consolas, monospace; letter-spacing: .1em; text-transform: uppercase; color: var(--ice); font-weight: 500; }
+  h2 { font-size: 16px; }
+  h3 { font-size: 13px; color: var(--cyan); }
+  .unit { display: flex; justify-content: space-between; align-items: center; gap: 8px; width: 100%; text-align: left; margin-bottom: 7px; padding: 9px 11px; }
+  .unit small { color: var(--steel); font-size: 10px; }
+  .active { background: rgba(76,201,255,.16); border-color: var(--cyan); color: var(--cyan); font-weight: 600; box-shadow: inset 3px 0 0 var(--cyan); }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
   .row h2, .row h3 { margin: 0 auto 0 0; }
   .scroll { overflow-x: auto; }
-  .grid { display: grid; gap: 4px; }
-  .cell { min-height: 56px; padding: 3px; font-size: 11px; overflow: hidden; overflow-wrap: anywhere; }
-  .empty { color: #8896a4; border-style: dashed; }
-  .Enzyme { background: #ffe3b3; } .Primer { background: #cfe8ff; } .Antibody { background: #e8d5ff; }
-  .Plasmid { background: #d4f2cf; } .Buffer { background: #fff4a8; } .Cells { background: #ffd1dc; } .Other { background: #e3e7eb; }
-  .Chemical { background: #c9efe9; } .picked { box-shadow: inset 0 0 0 4px #1259c3; }
-  .warn { border: 3px solid #d9480f; }
-  .hit { outline: 4px solid #d6006c; }
-  .link { display: block; width: 100%; text-align: left; margin-bottom: 4px; }
-  #view3d { height: 440px; touch-action: none; cursor: grab; border-radius: 8px; overflow: hidden; background: #e9eef2; }
-  dialog { border: 0; border-radius: 10px; width: min(420px, 94vw); }
-  dialog label { display: block; font-size: 13px; margin-bottom: 8px; }
-  dialog input, dialog select, dialog textarea { width: 100%; }
-  /* Dark biotech theme */
-  :root { color-scheme: dark; --bg: #060709; --panel: rgba(17, 19, 24, .94); --line: #2b303b; --neon: #4cc9ff; --cyan: #e8ecf4; --text: #dde2ec; }
-  body { color: var(--text); background-color: var(--bg); min-height: 100vh;
-    background-image: radial-gradient(circle at 80% -10%, rgba(76,201,255,.08), transparent 45%),
-      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='97'%3E%3Cpath d='M28 0v16L0 32v33l28 16v16M28 16l28 16v33L28 81' fill='none' stroke='%238a93a6' stroke-opacity='.08'/%3E%3C/svg%3E"); }
-  header { background: #000; border-bottom: 1px solid var(--neon); box-shadow: 0 0 18px rgba(76,201,255,.25); }
-  header h1 { display: flex; align-items: center; gap: 10px; font: 700 20px ui-monospace, Consolas, monospace; letter-spacing: .18em; text-transform: uppercase; color: var(--neon); text-shadow: 0 0 10px rgba(76,201,255,.5); }
-  h2, h3 { font-family: ui-monospace, Consolas, monospace; letter-spacing: .06em; color: var(--cyan); }
-  button, input, select, textarea { background: #0e1014; color: var(--text); border-color: var(--line); }
-  button:hover:not(:disabled) { border-color: var(--neon); box-shadow: 0 0 10px rgba(76,201,255,.35); }
-  button:disabled { opacity: .4; cursor: default; }
-  :focus-visible { outline: 2px solid var(--cyan); }
-  button.primary { background: var(--neon); border-color: var(--neon); color: #00131c; font-weight: 700; }
-  button.danger { color: #ff6b7d; }
-  .panel { background: var(--panel); border: 1px solid var(--line); box-shadow: inset 0 1px 0 rgba(255,255,255,.07); }
-  .active { background: #16222e; border-color: var(--neon); color: var(--neon); }
-  #view3d { background: radial-gradient(circle at 50% 40%, #1b2230, #030304 75%); border: 1px solid var(--line); }
-  dialog { background: #101217; color: var(--text); border: 1px solid var(--neon); box-shadow: 0 0 30px rgba(76,201,255,.25); }
-  dialog::backdrop { background: rgba(0,0,0,.75); }
-  .Enzyme { background: #4a3510; border-color: #ffb83d; } .Primer { background: #0f2f4f; border-color: #46a8ff; }
-  .Antibody { background: #301c52; border-color: #b184ff; } .Plasmid { background: #4a1c1c; border-color: #ff7a6b; }
-  .Chemical { background: #1f2456; border-color: #8a93ff; } .Buffer { background: #403d0b; border-color: #f2e34c; }
-  .Cells { background: #4a1530; border-color: #ff6fa5; } .Other { background: #2b3238; border-color: #9aa8b4; }
-  .gRNA { background: #0f3d36; border-color: #3dffc4; }
-  .empty { color: #6f7889; background: #0a0b0e; }
-  .warn { border: 3px solid #ff6a1a; } .hit { outline: 4px solid #ff2bd6; } .picked { box-shadow: inset 0 0 0 4px #fff; }
+
+  /* ---------- box buttons with fill bar ---------- */
+  .box-btn { position: relative; padding-bottom: 11px; text-align: left; }
+  .box-btn .occ { position: absolute; left: 4px; right: 4px; bottom: 3px; height: 2.5px; background: rgba(120,170,230,.18); }
+  .box-btn .occ i { display: block; height: 100%; background: var(--cyan); }
+
+  /* ---------- filter chips & inspector ---------- */
+  .filter-bar { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; align-items: center; }
+  .fchip { padding: 4px 9px; font-size: 10.5px; border-radius: 2px; text-transform: uppercase; }
+  .fchip.on { border-color: var(--cyan); background: rgba(76,201,255,.18); color: #fff; }
+  .inspector {
+    margin-bottom: 10px; padding: 8px 11px;
+    border: 1px solid var(--line); background: rgba(4,7,13,.75);
+    font: 11.5px/1.5 ui-monospace, Consolas, monospace; color: var(--steel);
+    display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px;
+  }
+  .inspector b { color: var(--cyan); font-weight: 500; }
+
+  /* ---------- box coordinate grid ---------- */
+  .coord-grid { display: grid; gap: 4px; align-items: stretch; }
+  .coord-hdr {
+    display: grid; place-items: center;
+    font: 10px/1 ui-monospace, Consolas, monospace; color: var(--steel); letter-spacing: .08em;
+    padding: 4px 2px;
+  }
+  .cell {
+    position: relative;
+    min-height: 62px; padding: 5px 5px 4px;
+    display: flex; flex-direction: column; justify-content: space-between; align-items: flex-start; text-align: left;
+    font-family: "Segoe UI", system-ui, sans-serif; font-size: 11px; line-height: 1.25;
+    overflow: hidden; overflow-wrap: anywhere;
+  }
+  .cell .cpos { font: 9.5px/1 ui-monospace, Consolas, monospace; color: rgba(230,240,255,.65); letter-spacing: .06em; }
+  .cell .cname { font-weight: 500; color: #fff; margin: 2px 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .cell .cmeta { font: 9.5px/1 ui-monospace, Consolas, monospace; color: rgba(230,240,255,.78); }
+  .cell.dim { opacity: .26; }
+  .empty { color: #5b697d; border-style: dashed; background: rgba(5,8,14,.75); justify-content: center; align-items: center; }
+  .empty .cpos { color: #5b697d; }
+
+  .Enzyme { background: rgba(110,76,18,.78); border-color: #ffb83d; }
+  .Primer { background: rgba(16,56,96,.82); border-color: #46a8ff; }
+  .Antibody { background: rgba(62,32,108,.82); border-color: #b184ff; }
+  .Plasmid { background: rgba(98,30,34,.82); border-color: #ff7a6b; }
+  .Chemical { background: rgba(34,42,108,.82); border-color: #8a93ff; }
+  .Buffer { background: rgba(86,80,14,.78); border-color: #f2e34c; }
+  .Cells { background: rgba(96,22,60,.82); border-color: #ff6fa5; }
+  .Other { background: rgba(42,50,62,.82); border-color: #9aa8b4; }
+  .gRNA { background: rgba(14,76,66,.82); border-color: #3dffc4; }
+  .picked { box-shadow: inset 0 0 0 3px #fff, 0 0 12px rgba(255,255,255,.4); }
+  .warn { border-width: 2px; border-color: #ff6a1a; box-shadow: inset 0 0 12px rgba(255,106,26,.28); }
+  .hit { outline: 3px solid #ff2bd6; box-shadow: 0 0 16px rgba(255,43,214,.45); }
+  .link { display: block; width: 100%; text-align: left; margin-bottom: 5px; }
+
+  /* ---------- 3D Cryo-Viewer ---------- */
+  .view-wrap { position: relative; }
+  #view3d {
+    height: 460px; touch-action: none; cursor: grab;
+    border-radius: 4px; overflow: hidden;
+    background: radial-gradient(circle at 50% 42%, #132238 0%, #060b14 62%, #020408 100%);
+    border: 1px solid var(--line);
+  }
+  #view3d:active { cursor: grabbing; }
+  .hud3d {
+    position: absolute; left: 12px; bottom: 12px; pointer-events: none;
+    padding: 5px 9px; border: 1px solid var(--line); background: rgba(4,7,13,.82);
+    font: 11px/1.4 ui-monospace, Consolas, monospace; color: var(--cyan); letter-spacing: .08em;
+  }
+  .hud3d:empty { display: none; }
+
+  /* ---------- dialogs ---------- */
+  dialog {
+    background: #09101d; color: var(--ice);
+    border: 1px solid var(--cyan); border-radius: 4px;
+    width: min(440px, 94vw);
+    box-shadow: 0 0 36px rgba(76,201,255,.28);
+  }
+  dialog::backdrop { background: rgba(2,4,8,.82); backdrop-filter: blur(4px); }
+  dialog label { display: block; font: 12px/1.4 ui-monospace, Consolas, monospace; color: var(--steel); margin-bottom: 9px; }
+  dialog input, dialog select, dialog textarea { width: 100%; margin-top: 3px; }
+
   body.stock #sidebar, body.stock .reagentonly { display: none; }
   body.stock main { grid-template-columns: minmax(0, 1fr); }
-  #tabs { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 16px 0; }
-  #tabs button { min-width: 120px; }
   #publish, #syncBtn, #syncStatus { display: none !important; }
   #printArea { display: none; }
-  @media print { body > *:not(#printArea) { display: none !important; } body { background: #fff !important; } #printArea { display: block; color: #000; background: #fff; font: 13px system-ui, sans-serif; } #printArea table { border-collapse: collapse; } #printArea td, #printArea th { border: 1px solid #000; padding: 3px 5px; text-align: left; } }
-  #viewNote { display: none; width: 100%; color: #4cc9ff; }
+  @media print {
+    body > *:not(#printArea) { display: none !important; }
+    body { background: #fff !important; }
+    #printArea { display: block; color: #000; background: #fff; font: 13px system-ui, sans-serif; }
+    #printArea table { border-collapse: collapse; }
+    #printArea td, #printArea th { border: 1px solid #000; padding: 3px 5px; text-align: left; }
+  }
+  #viewNote { display: none; width: 100%; color: var(--cyan); font: 12px ui-monospace, Consolas, monospace; }
   body.viewer #viewNote { display: block; }
   body.viewer :is(.editonly, #addProfile, #renameProfile, #deleteProfile, #importBtn, #pubWrap, #cloudBtn, #cloudStatus, #bulkBtn, #bulkTpl, #bulkFile, #exportJson, #publish, #syncBtn, #syncStatus) { display: none; }
 </style>
 </head>
 <body>
+<div class="bg-grid" aria-hidden="true"></div>
+<div class="bg-vignette" aria-hidden="true"></div>
+<div class="bg-scan" aria-hidden="true"></div>
+
 <header>
-  <h1><svg width="28" height="36" viewBox="0 0 28 36" fill="none" stroke-width="2" aria-hidden="true"><g stroke="#4a5263"><line x1="20.7" y1="5" x2="7.3" y2="5"/><line x1="21.4" y1="10" x2="6.6" y2="10"/><line x1="15.6" y1="15" x2="12.4" y2="15"/><line x1="8.3" y1="20" x2="19.7" y2="20"/><line x1="6.2" y1="25" x2="21.8" y2="25"/><line x1="10.9" y1="30" x2="17.1" y2="30"/></g><polyline stroke="#4cc9ff" points="17.1,2 19.7,4 21.4,6 22.0,8 21.4,10 19.7,12 17.1,14 14.0,16 10.9,18 8.3,20 6.6,22 6.0,24 6.6,26 8.3,28 10.9,30 14.0,32 17.1,34"/><polyline stroke="#c9d1e0" points="10.9,2 8.3,4 6.6,6 6.0,8 6.6,10 8.3,12 10.9,14 14.0,16 17.1,18 19.7,20 21.4,22 22.0,24 21.4,26 19.7,28 17.1,30 14.0,32 10.9,34"/></svg>Lab Inventory</h1>
-  <a id="home" href="index.html" style="color:#4cc9ff;text-decoration:none">⌂ Home</a>
+  <h1>
+    <svg width="26" height="26" viewBox="0 0 32 32" fill="none" stroke="#4cc9ff" stroke-width="2" stroke-linejoin="round" aria-hidden="true">
+      <path d="M16 2l12 7v14l-12 7-12-7V9z"/>
+      <path d="M16 9l6 3.5v7L16 23l-6-3.5v-7z" fill="rgba(76,201,255,.22)"/>
+    </svg>
+    <span>AzizLab <span class="subbrand">// Cryo-Inventory</span></span>
+  </h1>
+  <a id="home" href="index.html">&#8962; Command Deck</a>
   <select id="profile" aria-label="PI profile"></select>
-  <label id="pubWrap" title="Needs 'Share a read-only public copy' ticked in Cloud sync" style="font-size:13px;display:flex;gap:4px;align-items:center"><input type="checkbox" id="pubProfile" style="padding:0"> Visible to viewers</label>
+  <label id="pubWrap" title="Needs 'Share a read-only public copy' ticked in Cloud sync" style="font-size:12px;display:flex;gap:4px;align-items:center;color:var(--steel)"><input type="checkbox" id="pubProfile" style="padding:0"> Visible to viewers</label>
   <button id="addProfile">+ PI profile</button>
   <button id="renameProfile">Rename profile</button>
   <button id="deleteProfile">Delete profile</button>
   <button id="publish">Publish view</button>
   <button id="syncBtn">Live sync</button><span id="syncStatus" style="font-size:12px;color:#9aa4b8"></span>
   <span id="viewNote">View only: a snapshot shared by the owner.</span>
-  <input id="search" type="search" placeholder="Search name, lot, owner...">
-  <button id="cloudBtn">Cloud sync</button><span id="cloudStatus" style="font-size:12px;color:#9aa4b8"></span>
+  <input id="search" type="search" placeholder="Search name, lot, target, owner...">
+  <button id="cloudBtn">Cloud sync</button><span id="cloudStatus" style="font-size:11px;color:var(--steel);font-family:ui-monospace,Consolas,monospace"></span>
   <button id="ownerBtn" hidden>🔒 Owner sign in to edit</button>
   <button id="shop">Shopping list</button>
   <button id="printBox">Print box map</button>
@@ -97,25 +274,34 @@
   <button id="importBtn">Restore</button>
   <input id="importFile" type="file" accept=".json" hidden>
 </header>
-<nav id="tabs"></nav>
-<main>
-  <aside class="panel" id="sidebar"></aside>
-  <section>
-    <div class="panel" id="results" hidden></div>
-    <div class="panel">
-      <div class="row">
-        <button type="button" id="door">Open / close door</button>
-        <button type="button" id="front">Front view</button>
-        <button type="button" id="zoomIn" aria-label="Zoom in">+</button>
-        <button type="button" id="zoomOut" aria-label="Zoom out">−</button>
+
+<div class="shell">
+  <section id="summary" aria-label="Inventory summary telemetry"></section>
+  <nav id="tabs"></nav>
+  <main>
+    <aside class="panel panel-hud" id="sidebar"></aside>
+    <section>
+      <div class="panel panel-hud" id="results" hidden></div>
+      <div class="panel panel-hud">
+        <div class="row">
+          <h3 id="view3dTitle" style="margin:0 auto 0 0">3D Cryo-Chamber</h3>
+          <button type="button" id="mode3d" class="primary" hidden>Inspect Box Tubes in 3D</button>
+          <button type="button" id="door">Open / close door</button>
+          <button type="button" id="front">Front view</button>
+          <button type="button" id="zoomIn" aria-label="Zoom in">+</button>
+          <button type="button" id="zoomOut" aria-label="Zoom out">−</button>
+        </div>
+        <div class="view-wrap">
+          <div id="view3d">Loading 3D view (needs an internet connection)...</div>
+          <div class="hud3d" id="hud3d"></div>
+        </div>
+        <small style="display:block;margin-top:6px;color:var(--steel);font:11px ui-monospace,Consolas,monospace">Drag to orbit · Click a 3D box (or 3D vial in Box mode) to open it.</small>
       </div>
-      <div id="view3d">Loading 3D view (needs an internet connection)...</div>
-      <small>Drag to rotate. Tap a box to open it. Shapes are illustrative, not to scale.</small>
-    </div>
-    <div id="content"></div>
-    <div class="panel" id="alerts"></div>
-  </section>
-</main>
+      <div id="content"></div>
+      <div class="panel panel-hud" id="alerts"></div>
+    </section>
+  </main>
+</div>
 
 <dialog id="unitDlg">
   <form id="unitForm" method="dialog">
@@ -154,12 +340,12 @@
     <label>Expiry date <input name="expiry" type="date"></label>
     <label>Store at (°C) <input name="storeAt" type="number" step="any" placeholder="e.g. -20"></label>
     <label>Last used <input name="lastUsed" type="date"></label>
-    <fieldset style="border:1px solid var(--line);border-radius:6px;margin:0 0 8px;padding:6px 8px">
-      <legend style="font-size:12px;color:var(--neon)">Sequence (primer, gRNA, antibody, plasmid)</legend>
+    <fieldset style="border:1px solid var(--line);border-radius:3px;margin:0 0 8px;padding:6px 8px">
+      <legend style="font-size:11px;color:var(--cyan)">Sequence (primer, gRNA, antibody, plasmid)</legend>
       <label>Sequence type <select name="seqKind"><option value="">None</option><option>DNA</option><option>RNA</option><option>gRNA</option><option>Protein</option></select></label>
       <label>Sequence (5'→3' for nucleic acids, N→C for protein) <textarea name="seq" rows="3" spellcheck="false" style="font-family:ui-monospace,Consolas,monospace;word-break:break-all"></textarea></label>
       <label>Target gene / epitope <input name="target" placeholder="e.g. TP53 exon 4, or CD3 epsilon"></label>
-      <button type="button" id="revComp">Reverse complement</button> <small id="seqInfo" style="color:#9aa4b8"></small>
+      <button type="button" id="revComp">Reverse complement</button> <small id="seqInfo" style="color:var(--steel)"></small>
     </fieldset>
     <label>Notes <textarea name="notes" rows="2"></textarea></label>
     <div class="row">
@@ -183,16 +369,17 @@
     </div>
   </form>
 </dialog>
+
 <dialog id="cloudDlg">
   <form id="cloudForm" method="dialog">
     <h3>Cloud sync (Supabase)</h3>
-    <p style="font-size:13px;margin-top:0">Your inventory is saved to your private cloud database after every change, and loads on any device where you log in.</p>
+    <p style="font-size:13px;margin-top:0;color:var(--steel)">Your inventory is saved to your private cloud database after every change, and loads on any device where you log in.</p>
     <label>Project URL <input name="url" required placeholder="https://xxxx.supabase.co"></label>
     <label>Anon / publishable key <input name="key" required autocomplete="off"></label>
     <label>Email <input name="email" type="email" required autocomplete="username"></label>
     <label>Password <input name="password" type="password" autocomplete="current-password" placeholder="leave empty if already signed in"></label>
     <label style="display:flex;gap:8px;align-items:flex-start"><input name="share" type="checkbox" style="width:auto;margin-top:3px"> <span>Share a read-only public copy (no notes, owner names or sequences) with anyone who has the page link</span></label>
-    <p id="cloudMsg" style="min-height:1.2em;color:#ff6b7d"></p>
+    <p id="cloudMsg" style="min-height:1.2em;color:#ff6b81"></p>
     <div class="row">
       <button class="primary" value="save">Connect</button>
       <button type="button" id="cloudCancel">Cancel</button>
@@ -200,18 +387,19 @@
     </div>
   </form>
 </dialog>
+
 <dialog id="syncDlg">
   <form id="syncForm" method="dialog">
     <h3>Live sync to GitHub Pages</h3>
-    <p style="font-size:13px;margin-top:0">Every change is published to a file in your repository (Owner and Notes are left out). Visitors' pages then refresh by themselves about once a minute.</p>
+    <p style="font-size:13px;margin-top:0;color:var(--steel)">Every change is published to a file in your repository (Owner and Notes are left out). Visitors' pages then refresh by themselves about once a minute.</p>
     <label>GitHub username or organization <input name="owner" required placeholder="e.g. azizlab"></label>
     <label>Repository <input name="repo" required></label>
     <label>Branch <input name="branch" value="main" required></label>
     <label>File path (next to inventory.html) <input name="path" value="shared.json" required></label>
     <label>Profile to share <select name="profile" id="syncProfile"></select></label>
     <label>Access token <input name="token" type="password" autocomplete="off" required placeholder="github_pat_..."></label>
-    <small>GitHub → Settings → Developer settings → Fine-grained tokens. Limit it to this one repository, with "Contents: Read and write". It is kept only in this browser.</small>
-    <p id="syncMsg" style="min-height:1.2em;color:#ff6b7d"></p>
+    <small style="color:var(--steel)">GitHub → Settings → Developer settings → Fine-grained tokens. Limit it to this one repository, with "Contents: Read and write". It is kept only in this browser.</small>
+    <p id="syncMsg" style="min-height:1.2em;color:#ff6b81"></p>
     <div class="row">
       <button class="primary" value="save">Save &amp; sync now</button>
       <button type="button" id="syncCancel">Cancel</button>
@@ -226,18 +414,17 @@ const KEY = 'labInventory.v1';
 const $ = id => document.getElementById(id);
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
-// Made-up sample data
 function sample() {
   const box = (name, size, items = {}) => ({ id: uid(), name, size, items });
   return { units: [
-    { id: uid(), name: '-20 °C Freezer', sections: [
-      { id: uid(), name: 'Shelf 1', boxes: [ box('Enzymes', 9, {
+    { id: uid(), name: '-20 °C Freezer', temp: '-20', sections: [
+      { id: uid(), name: 'Shelf 1', temp: '-20', boxes: [ box('Enzymes', 9, {
         '0-0': { name: 'Sample polymerase', type: 'Enzyme', qty: '5', min: '2' },
         '0-1': { name: 'Sample primer F', type: 'Primer', qty: '1', min: '1' } }) ] } ] },
-    { id: uid(), name: '4 °C Fridge', sections: [
-      { id: uid(), name: 'Door', boxes: [ box('Buffers', 5) ] } ] },
-    { id: uid(), name: '-80 °C Freezer', sections: [
-      { id: uid(), name: 'Rack A', boxes: [ box('Cell stocks', 10) ] } ] }
+    { id: uid(), name: '4 °C Fridge', temp: '4', sections: [
+      { id: uid(), name: 'Door', temp: '4', boxes: [ box('Buffers', 5) ] } ] },
+    { id: uid(), name: '-80 °C Freezer', temp: '-80', sections: [
+      { id: uid(), name: 'Rack A', temp: '-80', boxes: [ box('Cell stocks', 10) ] } ] }
   ] };
 }
 
@@ -247,28 +434,23 @@ function valid(d) {
       s.boxes.every(b => b.size >= 1 && b.size <= 12 && b.items && typeof b.items === 'object')));
 }
 
-// store holds every profile; data is the one currently open
 const validStore = s => s && Array.isArray(s.profiles) && s.profiles.length > 0 &&
   s.profiles.every(p => p && typeof p.id === 'string' && typeof p.name === 'string' && valid(p));
-// Inventories saved before profiles existed become the first profile
 const upgrade = d => validStore(d) ? d : valid(d) ? { current: 'first', profiles: [{ id: 'first', name: 'My lab', units: d.units }] } : null;
 
-// A published snapshot (made by "Publish view") carries its data inside the page itself
 let SNAP = null;
 try { SNAP = upgrade(JSON.parse($('snapshot').textContent)); } catch (e) {}
 let store;
 if (SNAP) store = SNAP;
 else { try { store = upgrade(JSON.parse(localStorage.getItem(KEY))); } catch (e) {} }
 if (!store) store = upgrade(sample());
-let data, unitId, boxId = null, hit = null, editing = null;
+let data, unitId, boxId = null, hit = null, editing = null, typeFilter = 'ALL', viewMode3D = 'unit';
 function openProfile(id) {
   data = store.profiles.find(p => p.id === id) || store.profiles[0];
-  store.current = data.id; unitId = data.units[0]?.id; boxId = null; hit = null;
+  store.current = data.id; unitId = data.units[0]?.id; boxId = null; hit = null; viewMode3D = 'unit';
 }
 openProfile(store.current);
 
-// Visitors see the published snapshot (shared.json). The owner's browser, or ?edit, gets the editor.
-// Editing here never changes shared.json: only an upload to the GitHub repository does that.
 const params = new URLSearchParams(location.search);
 let isOwner = false;
 try {
@@ -277,7 +459,7 @@ try {
 } catch (e) {}
 let viewer = !!SNAP || params.has('view') || !isOwner;
 document.body.classList.toggle('viewer', viewer);
-$('ownerBtn').hidden = !viewer || !!SNAP;   // a published snapshot file stays read-only
+$('ownerBtn').hidden = !viewer || !!SNAP;
 if (SNAP) $('home').hidden = true;
 let lastShared = '';
 async function fetchShared() {
@@ -302,7 +484,6 @@ async function loadShared() {
     document.addEventListener('visibilitychange', refreshShared);
   }
 }
-// Pick up the owner's newest changes without losing the visitor's place
 async function refreshShared() {
   if (!viewer || SNAP || document.hidden) return;
   try {
@@ -316,6 +497,7 @@ async function refreshShared() {
     unitId = data.units.some(u => u.id === keep.unit) ? keep.unit : data.units[0]?.id;
     const stillThere = data.units.some(u => u.sections.some(s => s.boxes.some(b => b.id === keep.box)));
     boxId = stillThere ? keep.box : null; hit = stillThere ? keep.hit : null;
+    if (!stillThere) viewMode3D = 'unit';
     render();
   } catch (e) {}
 }
@@ -327,7 +509,6 @@ function save() {
   syncSoon(); cloudSoon();
 }
 
-// Build elements with textContent, so typed text is never run as HTML
 function el(tag, props = {}, ...kids) {
   const node = Object.assign(document.createElement(tag), props);
   node.append(...kids);
@@ -375,7 +556,7 @@ function ask(message, current = '') {
 function rename(obj) { const n = ask('New name', obj.name); if (n) { obj.name = n; save(); render(); } }
 function removeFrom(list, obj) {
   if (!confirm(`Delete "${obj.name}" and everything inside it?`)) return;
-  list.splice(list.indexOf(obj), 1); boxId = null; save(); render();
+  list.splice(list.indexOf(obj), 1); boxId = null; viewMode3D = 'unit'; save(); render();
 }
 
 function goTo(found) {
@@ -386,10 +567,32 @@ const resultButton = (f, extra) => btn(
   `${f.item.name} → ${f.unit.name} / ${shelfName(f.section)} / ${f.box.name} / ${label(f.pos)}${extra}`,
   () => goTo(f), 'link');
 
+function renderSummary() {
+  const units = data.units;
+  const boxes = units.flatMap(u => u.sections.flatMap(s => s.boxes));
+  const capacity = boxes.reduce((n, b) => n + b.size * b.size, 0);
+  const filled = boxes.reduce((n, b) => n + Object.keys(b.items).length, 0);
+  const pct = capacity ? Math.round((filled / capacity) * 100) : 0;
+  const alertsN = allItems().filter(f => status(f.item, f.section)).length + stockFlagged().length;
+  const tile = (lbl, val, cls = '') => el('div', { className: `stat-tile ${cls}` }, el('span', { textContent: lbl }), el('strong', { textContent: String(val) }));
+  $('summary').replaceChildren(
+    tile('Cryo Units', units.length),
+    tile('Boxes / Occupancy', `${boxes.length} · ${pct}%`),
+    tile('Catalogued Slots', `${filled} / ${capacity}`),
+    tile('Needs Attention', alertsN, alertsN ? 'warn-tile' : 'ok-tile')
+  );
+}
+
 function renderSidebar() {
   $('sidebar').replaceChildren(
-    ...data.units.map(u => btn(u.name, () => { unitId = u.id; boxId = null; hit = null; render(); },
-      'unit' + (u.id === unitId ? ' active' : ''))),
+    el('h3', { textContent: 'Storage Units', style: 'margin:0 0 10px' }),
+    ...data.units.map(u => {
+      const nBoxes = u.sections.reduce((n, s) => n + s.boxes.length, 0);
+      const b = el('button', { type: 'button', className: 'unit' + (u.id === unitId ? ' active' : ''),
+        onclick: () => { unitId = u.id; boxId = null; hit = null; viewMode3D = 'unit'; render(); } });
+      b.append(el('span', { textContent: u.name }), el('small', { textContent: `${nBoxes} box${nBoxes === 1 ? '' : 'es'}` }));
+      return b;
+    }),
     btn('+ Add fridge / freezer', () => { $('unitForm').reset(); syncCombo(); $('unitDlg').showModal(); }, 'unit'));
 }
 $('unitCancel').onclick = () => $('unitDlg').close();
@@ -410,7 +613,7 @@ $('unitForm').onsubmit = () => {
     sections = freezerPos === 'top' ? [...freezer, ...fridge] : [...fridge, ...freezer];
   } else sections = make('Shelf', Number(shelves));
   const unit = { id: uid(), name: name.trim() || (temp === 'combo' ? 'Fridge + freezer' : `${temp} °C unit`), temp, sections };
-  data.units.push(unit); unitId = unit.id; boxId = null; hit = null; save(); render();
+  data.units.push(unit); unitId = unit.id; boxId = null; hit = null; viewMode3D = 'unit'; save(); render();
 };
 
 function renderContent() {
@@ -419,7 +622,7 @@ function renderContent() {
   root.replaceChildren();
   if (!unit) return;
   unitId = unit.id;
-  root.append(el('div', { className: 'panel row' }, el('h2', { textContent: unit.name }),
+  root.append(el('div', { className: 'panel panel-hud row' }, el('h2', { textContent: unit.name }),
     btn('+ Shelf', () => {
       const name = ask('Shelf name', `Shelf ${unit.sections.length + 1}`); if (!name) return;
       unit.sections.push({ id: uid(), name, boxes: [] }); save(); render();
@@ -428,7 +631,7 @@ function renderContent() {
     btn('Delete', () => removeFrom(data.units, unit), 'danger')));
 
   unit.sections.forEach(section => {
-    const panel = el('div', { className: 'panel' },
+    const panel = el('div', { className: 'panel panel-hud' },
       el('div', { className: 'row' }, el('h3', { textContent: shelfName(section) }),
         btn('+ Add reagent box', () => {
           const name = ask('Box name'); if (!name) return;
@@ -440,16 +643,21 @@ function renderContent() {
         btn('Set temp', () => setTemp(section)),
         btn('Rename', () => rename(section)),
         btn('Delete', () => removeFrom(unit.sections, section), 'danger')),
-      el('div', { className: 'row' }, ...section.boxes.map(b =>
-        btn(`📦 ${b.name} (${Object.keys(b.items).length}/${b.size * b.size})`,
-          () => { boxId = b.id; hit = null; render(); }, b.id === boxId ? 'active' : ''))));
+      el('div', { className: 'row' }, ...section.boxes.map(b => {
+        const used = Object.keys(b.items).length, cap = b.size * b.size;
+        const pct = Math.round((used / cap) * 100);
+        const bb = el('button', { type: 'button', className: 'box-btn' + (b.id === boxId ? ' active' : ''),
+          onclick: () => { boxId = b.id; hit = null; render(); } });
+        bb.append(el('span', { textContent: `${b.name} (${used}/${cap})` }),
+          el('span', { className: 'occ' }, el('i', { style: `width:${pct}%` })));
+        return bb;
+      })));
     const box = section.boxes.find(b => b.id === boxId);
     if (box) panel.append(renderBox(section, box));
     root.append(panel);
   });
 }
 
-// Multi-select state, tied to one box
 let selecting = false, selBox = null, anchor = null;
 const picked = new Set();
 function resetSelection() { selecting = false; picked.clear(); anchor = null; }
@@ -473,7 +681,7 @@ function selectionBar(box) {
   }, 'danger');
   fill.disabled = empty.disabled = !picked.size;
   return el('div', {},
-    el('p', { textContent: 'Tap positions to select or unselect them. On a computer, Shift-click selects everything in between.' }),
+    el('p', { textContent: 'Tap positions to select or unselect them. On a computer, Shift-click selects everything in between.', style: 'color:var(--steel);font-size:12px' }),
     el('div', { className: 'row' },
       btn('Pick next empty...', () => {
         const free = allPositions(box).filter(p => !box.items[p] && !picked.has(p));
@@ -487,51 +695,96 @@ function selectionBar(box) {
       btn('Done', () => { resetSelection(); render(); })));
 }
 
+const KNOWN_TYPES = ['Enzyme', 'Primer', 'gRNA', 'Antibody', 'Plasmid', 'Chemical', 'Buffer', 'Cells', 'Other'];
 function renderBox(section, box) {
   if (selBox !== box.id) { resetSelection(); selBox = box.id; }
-  const grid = el('div', { className: 'grid' });
-  grid.style.gridTemplateColumns = `repeat(${box.size}, minmax(58px, 1fr))`;
-  for (let r = 0; r < box.size; r++) for (let c = 0; c < box.size; c++) {
-    const pos = `${r}-${c}`, item = box.items[pos];
-    const cell = btn(item ? `${label(pos)} ${item.name}` : label(pos),
-      e => selecting ? pick(box, pos, e.shiftKey) : openForm(box, [pos]), 'cell');
-    if (picked.has(pos)) cell.classList.add('picked');
-    if (selecting) cell.setAttribute('aria-pressed', picked.has(pos));
-    if (item) {
-      cell.classList.add(['Enzyme','Primer','Antibody','Plasmid','Chemical','Buffer','Cells'].includes(item.type) ? item.type : 'Other');
-      if (status(item, section)) cell.classList.add('warn');
-      cell.title = [item.name, item.type, item.conc, item.aliquot, status(item, section)].filter(Boolean).join(' | ');
-      cell.draggable = !selecting && !viewer;
-      cell.ondragstart = e => e.dataTransfer.setData('text/plain', pos);
-    } else cell.classList.add('empty');
-    if (pos === hit) cell.classList.add('hit');
-    // Drag to move; dropping on a filled position swaps the two
-    cell.ondragover = e => e.preventDefault();
-    cell.ondrop = e => {
-      e.preventDefault();
-      const from = e.dataTransfer.getData('text/plain');
-      if (viewer || selecting || !box.items[from] || from === pos) return;
-      const moving = box.items[from];
-      if (box.items[pos]) box.items[from] = box.items[pos]; else delete box.items[from];
-      box.items[pos] = moving; save(); render();
-    };
-    grid.append(cell);
+  const inspector = el('div', { className: 'inspector' },
+    el('span', { textContent: 'Hover a slot to inspect metadata · Drag filled slots to swap positions.' }));
+
+  const typesPresent = [...new Set(Object.values(box.items).map(it => KNOWN_TYPES.includes(it.type) ? it.type : 'Other'))];
+  const filterBar = el('div', { className: 'filter-bar' },
+    el('span', { textContent: 'Filter:', style: 'font:10.5px ui-monospace,Consolas,monospace;color:var(--steel);letter-spacing:.12em;text-transform:uppercase' }),
+    ...['ALL', ...typesPresent, 'FLAGGED'].map(f => {
+      const chip = el('button', { type: 'button', textContent: f === 'ALL' ? 'All' : f === 'FLAGGED' ? 'Alerts' : f,
+        className: 'fchip' + (typeFilter === f ? ' on' : '') + (KNOWN_TYPES.includes(f) ? ' ' + f : ''),
+        onclick: () => { typeFilter = f; render(); } });
+      return chip;
+    }));
+
+  const grid = el('div', { className: 'coord-grid' });
+  grid.style.gridTemplateColumns = `26px repeat(${box.size}, minmax(66px, 1fr))`;
+  grid.append(el('div', { className: 'coord-hdr' }));
+  for (let c = 0; c < box.size; c++) grid.append(el('div', { className: 'coord-hdr', textContent: String(c + 1) }));
+
+  for (let r = 0; r < box.size; r++) {
+    grid.append(el('div', { className: 'coord-hdr', textContent: String.fromCharCode(65 + r) }));
+    for (let c = 0; c < box.size; c++) {
+      const pos = `${r}-${c}`, item = box.items[pos];
+      const cell = el('button', { type: 'button', className: 'cell',
+        onclick: e => selecting ? pick(box, pos, e.shiftKey) : openForm(box, [pos]) });
+      if (picked.has(pos)) cell.classList.add('picked');
+      if (selecting) cell.setAttribute('aria-pressed', picked.has(pos));
+      if (item) {
+        const tCls = KNOWN_TYPES.includes(item.type) ? item.type : 'Other';
+        cell.classList.add(tCls);
+        const st = status(item, section);
+        if (st) cell.classList.add('warn');
+        if (typeFilter !== 'ALL') {
+          const match = typeFilter === 'FLAGGED' ? !!st : tCls === typeFilter;
+          if (!match) cell.classList.add('dim');
+        }
+        const metaParts = [item.qty !== undefined && item.qty !== '' ? `×${item.qty}` : '', item.conc || item.aliquot].filter(Boolean);
+        cell.append(
+          el('span', { className: 'cpos', textContent: `${label(pos)} · ${tCls}` }),
+          el('span', { className: 'cname', textContent: item.name }),
+          el('span', { className: 'cmeta', textContent: metaParts.join(' · ') || '—' })
+        );
+        cell.title = [item.name, item.type, item.conc, item.aliquot, st].filter(Boolean).join(' | ');
+        cell.draggable = !selecting && !viewer;
+        cell.ondragstart = e => e.dataTransfer.setData('text/plain', pos);
+        cell.onmouseenter = () => {
+          inspector.replaceChildren(
+            el('span', {}, el('b', { textContent: `${label(pos)} — ${item.name}` }), ` (${tCls})`),
+            el('span', { textContent: [item.lot && `Lot: ${item.lot}`, item.conc, item.qty !== undefined && item.qty !== '' && `Qty: ${item.qty}`, item.expiry && `Exp: ${item.expiry}`, st && `⚠ ${st}`].filter(Boolean).join(' · ') || 'No extra metadata' })
+          );
+        };
+      } else {
+        cell.classList.add('empty');
+        if (typeFilter !== 'ALL') cell.classList.add('dim');
+        cell.append(el('span', { className: 'cpos', textContent: label(pos) }));
+        cell.onmouseenter = () => {
+          inspector.replaceChildren(el('span', {}, el('b', { textContent: `${label(pos)}` }), ' — Empty cryo-slot (click to add item)'));
+        };
+      }
+      if (pos === hit) cell.classList.add('hit');
+      cell.ondragover = e => e.preventDefault();
+      cell.ondrop = e => {
+        e.preventDefault();
+        const from = e.dataTransfer.getData('text/plain');
+        if (viewer || selecting || !box.items[from] || from === pos) return;
+        const moving = box.items[from];
+        if (box.items[pos]) box.items[from] = box.items[pos]; else delete box.items[from];
+        box.items[pos] = moving; save(); render();
+      };
+      grid.append(cell);
+    }
   }
-  return el('div', {},
-    el('div', { className: 'row' }, el('h3', { textContent: box.name }),
+  return el('div', { style: 'margin-top:8px' },
+    el('div', { className: 'row' }, el('h3', { textContent: `${box.name} (${box.size}×${box.size})` }),
+      btn('Inspect 3D Tubes', () => { viewMode3D = 'box'; update3D(); $('view3d').scrollIntoView({ behavior: 'smooth' }); }),
       btn('Download Excel', () => exportExcel(box)),
       btn('Rename box', () => rename(box)),
       btn('Delete box', () => removeFrom(section.boxes, box), 'danger')),
     selectionBar(box),
+    filterBar,
+    inspector,
     el('div', { className: 'scroll' }, grid));
 }
 
-// One form for a single position or many at once
 function openForm(box, positions) {
   editing = { box, positions };
   const f = $('form'), many = positions.length > 1;
   f.reset();
-  // Prefill only the values that every selected position already shares
   const items = positions.map(p => box.items[p]);
   if (viewer && !items[0]) return;
   [...f.elements].forEach(input => { if (input.name) input.disabled = viewer; });
@@ -548,6 +801,8 @@ function openForm(box, positions) {
   $('useOne').hidden = viewer || many || !items[0];
   $('revComp').hidden = viewer; seqInfo(); $('dlg').showModal();
 }
+window.openSlot3D = (box, pos) => openForm(box, [pos]);
+
 const SEQ_OK = { DNA: /^[ACGTNRYSWKMBDHV]*$/, RNA: /^[ACGUNRYSWKMBDHV]*$/, gRNA: /^[ACGUTN]*$/, Protein: /^[ACDEFGHIKLMNPQRSTVWYXBZUJO*]*$/ };
 const cleanSeq = v => v.replace(/[\s\d]/g, '').toUpperCase();
 function seqInfo() {
@@ -597,10 +852,9 @@ $('remove').onclick = () => {
 function renderSearch() {
   const q = $('search').value.trim().toLowerCase();
   $('results').hidden = !q || tab !== 'reagents';
-  if (tab !== 'reagents') return;
-  if (!q) return;
+  if (tab !== 'reagents' || !q) return;
   const found = allItems().filter(f => Object.values(f.item).join(' ').toLowerCase().includes(q));
-  $('results').replaceChildren(el('h3', { textContent: `${found.length} result(s)` }),
+  $('results').replaceChildren(el('h3', { textContent: `${found.length} match${found.length === 1 ? '' : 'es'}` }),
     ...found.map(f => resultButton(f, '')));
 }
 $('search').oninput = renderSearch;
@@ -609,7 +863,7 @@ function renderAlerts() {
   const flagged = allItems().filter(f => status(f.item, f.section));
   const days = store.lastBackup ? Math.floor((Date.now() - store.lastBackup) / 86400000) : null;
   const nag = !viewer && !cloudOn() && (days === null || days >= 30)
-    ? [el('p', { style: 'color:#ff6a1a;margin:0 0 8px', textContent: days === null ? 'No backup yet. Click Backup (top) to save a copy.' : `Last backup was ${days} days ago. Click Backup (top) to save a new copy.` })] : [];
+    ? [el('p', { style: 'color:#ff6a1a;margin:0 0 8px;font-size:12px', textContent: days === null ? 'No backup yet. Click Backup (top) to save a copy.' : `Last backup was ${days} days ago. Click Backup (top) to save a new copy.` })] : [];
   $('alerts').replaceChildren(el('h3', { textContent: `Needs attention (${flagged.length + stockFlagged().length})` }), ...nag,
     ...flagged.map(f => resultButton(f, ` (${status(f.item, f.section)})`)),
     ...stockFlagged().map(({ k, item }) => btn(`${item.name} [${k}] (${status(item)})`, () => { tab = k; render(); openStock(k, item); }, 'link')));
@@ -628,7 +882,6 @@ $('exportCsv').onclick = () => {
     ...allItems().map(f => [f.unit.name, f.section.name, f.section.temp === undefined ? '' : tempLabel(f.section.temp), f.box.name, label(f.pos), ...keys.map(k => f.item[k])])];
   download('inventory.csv', '\ufeff' + rows.map(r => r.map(quote).join(',')).join('\n'), 'text/csv');
 };
-// Excel export: the library is loaded only when first needed
 function loadExcel() {
   if (window.XLSX) return Promise.resolve();
   return new Promise((resolve, reject) => {
@@ -641,7 +894,6 @@ const FIELDS = [['name','Name'],['type','Type'],['lot','Lot number'],['conc','Co
   ['min','Low-stock level'],['owner','Owner'],['expiry','Expiry date'],['storeAt','Store at (°C)'],['lastUsed','Last used'],['seqKind','Sequence type'],['seq','Sequence'],['target','Target'],['notes','Notes']];
 const sortPos = (a, b) => { const x = a.split('-').map(Number), y = b.split('-').map(Number); return x[0] - y[0] || x[1] - y[1]; };
 
-// With a box given, export only that box; otherwise every box in the open profile
 async function exportExcel(only) {
   try { await loadExcel(); } catch (e) { alert('Excel download needs an internet connection. CSV works offline.'); return; }
   const boxes = [];
@@ -662,7 +914,6 @@ async function exportExcel(only) {
     ...boxes.flatMap(b => itemRows(b.box).map(r => [b.unit.name, b.section.name, b.section.temp === undefined ? '' : tempLabel(b.section.temp), b.box.name, ...r]))],
     [20, 12, 12, 18, 9, 24, 10, 14, 14, 16, 9, 15, 12, 12, 12, 12, 12, 40, 16, 30]);
   boxes.forEach(({ unit, section, box }, i) => {
-    // Excel sheet names: 31 characters at most, some symbols banned; the number keeps them unique
     const sheetName = `${i + 1} ${box.name}`.replace(/[\\/?*:\[\]']/g, ' ').slice(0, 31).trim();
     const numbers = Array.from({ length: box.size }, (_, c) => c + 1);
     const map = numbers.map((_, r) => [String.fromCharCode(65 + r), ...numbers.map((_, c) => box.items[`${r}-${c}`]?.name ?? '')]);
@@ -677,8 +928,6 @@ async function exportExcel(only) {
 }
 $('exportXlsx').onclick = () => exportExcel();
 
-// ---- Live sync: the owner's saves are pushed to shared.json in the GitHub repository ----
-// Owner and Notes are never published.
 function publicCopy(profile) {
   const copy = JSON.parse(JSON.stringify(profile));
   copy.units.forEach(u => u.sections.forEach(sec => sec.boxes.forEach(b =>
@@ -690,7 +939,7 @@ const SYNC_KEY = 'azizlab.sync';
 let sync = null, syncTimer = null, syncBusy = false, syncDirty = false, lastPushed = '', fileSha = null;
 try { if (!SNAP) sync = JSON.parse(localStorage.getItem(SYNC_KEY)); } catch (e) {}
 const setStatus = text => { $('syncStatus').textContent = text; };
-if (sync) { try { localStorage.removeItem(SYNC_KEY); } catch (e) {} sync = null; } // sharing is switched off: forget any stored token
+if (sync) { try { localStorage.removeItem(SYNC_KEY); } catch (e) {} sync = null; }
 
 function toBase64(text) {
   let bin = '';
@@ -718,12 +967,12 @@ async function pushShared(force) {
     if (fileSha === null) {
       const r = await github('GET');
       if (r.ok) fileSha = (await r.json()).sha;
-      else if (r.status === 404) fileSha = '';       // file does not exist yet
+      else if (r.status === 404) fileSha = '';
       else throw new Error(explain(r.status));
     }
     const r = await github('PUT', { message: 'Update inventory', content, branch: sync.branch, ...(fileSha ? { sha: fileSha } : {}) });
     if (r.ok) { fileSha = (await r.json()).content.sha; lastPushed = key; return; }
-    fileSha = null;                                  // stale version: look it up again and retry once
+    fileSha = null;
     if (r.status !== 409 && r.status !== 422) throw new Error(explain(r.status));
   }
   throw new Error('the file changed on GitHub, will retry on the next change');
@@ -770,7 +1019,6 @@ $('syncForm').onsubmit = async e => {
   } catch (err) { sync = previous; $('syncMsg').textContent = `Could not sync: ${err.message}`; }
 };
 
-// Download ONE self-contained, read-only copy of this page with the open profile baked in
 $('publish').onclick = async () => {
   if (!confirm(`Create a shareable snapshot of "${data.name}"?\n\nIt becomes a single file (inventory-view.html). Anyone who gets that file or its link can read everything in it. Owner and Notes fields are left out.`)) return;
   const copy = publicCopy(data);
@@ -780,7 +1028,7 @@ $('publish').onclick = async () => {
     const r = await fetch(location.href.split(/[?#]/)[0], { cache: 'no-store' });
     if (!r.ok) throw new Error('not served');
     page = await r.text();
-  } catch (e) { page = '<!DOCTYPE html>\n' + document.documentElement.outerHTML; }  // opened from a file
+  } catch (e) { page = '<!DOCTYPE html>\n' + document.documentElement.outerHTML; }
   const slot = /(<script id="snapshot"[^>]*>)[\s\S]*?(<\/script>)/;
   if (!slot.test(page)) { alert('Could not build the snapshot.'); return; }
   download('inventory-view.html', page.replace(slot, (m, open, close) => open + snapshot + close), 'text/html');
@@ -799,18 +1047,36 @@ $('importFile').onchange = async e => {
   e.target.value = '';
 };
 
-// Illustrative shapes by temperature; the shelf count comes from the unit itself
 const SHAPES = {
-  '4':   { w: 0.9, h: 1.7, d: 0.7, across: 2, color: 0x424650 },
-  '-20': { w: 1.0, h: 1.9, d: 0.8, across: 2, color: 0x3a3e48 },
-  '-80': { w: 1.3, h: 1.9, d: 0.9, across: 3, color: 0x32363f },
-  combo: { w: 1.0, h: 1.9, d: 0.8, across: 2, color: 0x3a3e48 }
+  '4':   { w: 0.95, h: 1.75, d: 0.72, across: 2, color: 0x1c2838, tempTxt: '4 °C' },
+  '-20': { w: 1.05, h: 1.92, d: 0.82, across: 2, color: 0x172233, tempTxt: '-20 °C' },
+  '-80': { w: 1.35, h: 1.96, d: 0.92, across: 3, color: 0x131d2d, tempTxt: '-80 °C' },
+  combo: { w: 1.05, h: 1.94, d: 0.82, across: 2, color: 0x172233, tempTxt: '4 / -20 °C' }
 };
-// Units saved earlier have no temperature field, so read it from the name
 const shapeOf = unit => SHAPES[unit.temp] || SHAPES[unit.name.includes('80') ? '-80' : unit.name.includes('4 °C') ? '4' : '-20'];
+
+function findSelectedBox() {
+  for (const u of data.units) for (const s of u.sections) for (const b of s.boxes) if (b.id === boxId) return { u, s, b };
+  return null;
+}
+
+$('mode3d').onclick = () => {
+  viewMode3D = viewMode3D === 'box' ? 'unit' : 'box';
+  update3D();
+};
+
 function update3D() {
   const unit = data.units.find(u => u.id === unitId);
-  window.draw3D?.(unit, unit && shapeOf(unit), boxId, hit !== null);
+  const foundBox = findSelectedBox();
+  if (!foundBox && viewMode3D === 'box') viewMode3D = 'unit';
+  const modeBtn = $('mode3d');
+  modeBtn.hidden = !foundBox;
+  modeBtn.textContent = viewMode3D === 'box' ? '← Back to Cryo-Unit' : 'Inspect Box Tubes in 3D';
+  $('door').hidden = viewMode3D === 'box';
+  $('view3dTitle').textContent = viewMode3D === 'box' && foundBox
+    ? `3D Cryo-Box // ${foundBox.b.name} (${foundBox.b.size}×${foundBox.b.size})`
+    : `3D Cryo-Chamber${unit ? ' // ' + unit.name : ''}`;
+  window.draw3D?.(unit, unit && shapeOf(unit), boxId, hit, viewMode3D === 'box' ? foundBox : null);
 }
 window.update3D = update3D;
 window.pick3D = id => { boxId = id; hit = null; render(); };
@@ -839,9 +1105,8 @@ function renderNote() {
   if (!viewer || !store.updated) return;
   $('viewNote').textContent = `View only · last updated ${new Date(store.updated).toLocaleString()}` + (SNAP ? '' : ' · refreshes automatically');
 }
-$('view3d').parentElement.classList.add('reagentonly'); $('results').classList.add('reagentonly');
+$('view3d').closest('.panel').classList.add('reagentonly'); $('results').classList.add('reagentonly');
 
-// ---- Equipment and chemicals: stored per profile as data.equipment and data.chemicals ----
 let tab = 'reagents', stockEdit = null;
 const UNITS = ['', 'g', 'kg', 'mL', 'L', 'bottles'];
 const STOCK = {
@@ -922,21 +1187,21 @@ function renderStock() {
   const groups = [...names, ''].map(n => ({ n, items: list.filter(i => (i.location || '') === n && match(i))
       .sort((a, b) => (a.category || '').localeCompare(b.category || '') || a.name.localeCompare(b.name)) }))
     .filter(g => g.items.length || (!q && shelves.includes(g.n)));
-  const td = (t, extra = '') => el('td', { textContent: t, style: 'padding:6px 8px;border-top:1px solid var(--line);' + extra });
+  const td = (t, extra = '') => el('td', { textContent: t, style: 'padding:8px 10px;border-top:1px solid var(--line);' + extra });
   const row = i => el('tr', { style: 'cursor:pointer', tabIndex: 0, onclick: () => openStock(tab, i), onkeydown: e => { if (e.key === 'Enter') openStock(tab, i); } },
     td(i.conc ? `${i.name} (${i.conc})` : i.name), td(i.category || ''), td([i.qty, i.unit].filter(Boolean).join(' ')),
     td(i.hazard || ''), td(status(i), 'color:#ff6a1a'),
-    el('td', { style: 'padding:6px 8px;border-top:1px solid var(--line)' }, btn('Use one', e => { e.stopPropagation(); useOne(i); save(); render(); })));
-  const table = items => el('div', { className: 'scroll' }, el('table', { style: 'width:100%;border-collapse:collapse;font-size:14px' },
-    el('thead', {}, el('tr', {}, ...['Name', 'Category', 'Amount', 'Hazard', 'Status', ''].map(h => el('th', { textContent: h, style: 'text-align:left;padding:6px 8px' })))),
+    el('td', { style: 'padding:8px 10px;border-top:1px solid var(--line)' }, btn('Use one', e => { e.stopPropagation(); useOne(i); save(); render(); })));
+  const table = items => el('div', { className: 'scroll' }, el('table', { style: 'width:100%;border-collapse:collapse;font-size:13.5px' },
+    el('thead', {}, el('tr', {}, ...['Name', 'Category', 'Amount', 'Hazard', 'Status', ''].map(h => el('th', { textContent: h, style: 'text-align:left;padding:8px 10px;font:11px ui-monospace,Consolas,monospace;color:var(--cyan);text-transform:uppercase;letter-spacing:.1em' })))),
     el('tbody', {}, ...items.map(row))));
   const group = g => el('div', { style: 'margin-bottom:14px' },
     el('div', { className: 'row' }, el('h3', { textContent: g.n || (shelves.length ? 'No shelf' : 'All items') }),
       ...(shelves.includes(g.n) ? [btn('Rename', () => renameShelf(g.n)), btn('Delete', () => deleteShelf(g.n))] : [])),
-    g.items.length ? table(g.items) : el('small', { textContent: 'Empty shelf', style: 'color:#9aa4b8' }));
-  $('content').replaceChildren(el('div', { className: 'panel' },
+    g.items.length ? table(g.items) : el('small', { textContent: 'Empty shelf', style: 'color:var(--steel)' }));
+  $('content').replaceChildren(el('div', { className: 'panel panel-hud' },
     el('div', { className: 'row' }, el('h2', { textContent: cfg.title }), btn(cfg.add, () => openStock(tab)), btn('+ Shelf', addShelf)),
-    ...(groups.length ? groups.map(group) : [el('p', { textContent: list.length ? 'No matches.' : 'Nothing here yet. Add a shelf or an item.', style: 'color:#9aa4b8' })])));
+    ...(groups.length ? groups.map(group) : [el('p', { textContent: list.length ? 'No matches.' : 'Nothing here yet. Add a shelf or an item.', style: 'color:var(--steel)' })])));
 }
 function renderTabs() {
   document.body.classList.toggle('stock', tab !== 'reagents');
@@ -972,7 +1237,6 @@ $('shop').onclick = () => {
   download('shopping-list.csv', toCsv([['kind', 'name', 'type/category', 'quantity', 'unit', 'low-stock level', 'why', 'supplier', 'catalog/CAS', 'location'], ...rows]), 'text/csv');
 };
 
-// Bulk import: CSV works offline; Excel files need the internet (same library as the Excel export)
 function parseCSV(text) {
   const rows = []; let row = [], cell = '', q = false;
   const d = !text.includes(',') && text.includes('\t') ? '\t' : ',';
@@ -1030,9 +1294,9 @@ $('bulkFile').onchange = async () => {
 };
 $('search').oninput = () => tab === 'reagents' ? renderSearch() : renderStock();
 
-function render() { renderTabs(); renderProfiles(); if (tab === 'reagents') { update3D(); renderSidebar(); renderContent(); } else renderStock(); renderSearch(); renderAlerts(); renderNote(); }
-// ---- Cloud database (Supabase): private rows, protected by login. URL and key are public identifiers. ----
-const CLOUD = { url: 'https://oghknjqpynleotghteav.supabase.co', key: 'sb_publishable_FOExlwlcolEhrdKGRsA36w_1sKQIGyG' };   // optional: paste your Project URL and anon key here once, so other devices only need email + password
+function render() { renderSummary(); renderTabs(); renderProfiles(); if (tab === 'reagents') { update3D(); renderSidebar(); renderContent(); } else renderStock(); renderSearch(); renderAlerts(); renderNote(); }
+
+const CLOUD = { url: 'https://oghknjqpynleotghteav.supabase.co', key: 'sb_publishable_FOExlwlcolEhrdKGRsA36w_1sKQIGyG' };
 const CLOUD_KEY = 'azizlab.cloud', CLOUD_SESS = 'azizlab.cloudsess', CLOUD_STAMP = 'azizlab.cloudstamp', CLOUD_PEND = 'azizlab.cloudpending';
 let cloud = {}, sess = null, stamp = null, pending = false, cloudTimer = null, cloudBusy = false, cloudDirty = false, seq = 0;
 try { cloud = JSON.parse(localStorage.getItem(CLOUD_KEY)) || {}; sess = JSON.parse(localStorage.getItem(CLOUD_SESS)); stamp = localStorage.getItem(CLOUD_STAMP); pending = localStorage.getItem(CLOUD_PEND) === '1'; } catch (e) {}
@@ -1057,13 +1321,13 @@ async function db(method, query, body, prefer, table = 'azizlab_inventory') {
   if (!r.ok) { const j = await r.json().catch(() => ({})); const e = new Error(`Cloud error ${r.status}${j.message ? ': ' + j.message : ''}`); e.status = r.status; throw e; }
   const t = await r.text(); return t ? JSON.parse(t) : null;
 }
-// Replace the local copy with a cloud row, keeping the visitor's place
 function adopt(row) {
   const next = upgrade(row.data); if (!next) throw new Error('Cloud data is not a valid inventory');
   const keep = { profile: data.id, unit: unitId, box: boxId };
   store = next; data = store.profiles.find(p => p.id === keep.profile) || store.profiles[0]; store.current = data.id;
   unitId = data.units.some(u => u.id === keep.unit) ? keep.unit : data.units[0]?.id;
   boxId = data.units.some(u => u.sections.some(s => s.boxes.some(b => b.id === keep.box))) ? keep.box : null; hit = null;
+  if (!boxId) viewMode3D = 'unit';
   setStamp(row.updated_at); setPending(false);
   try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) {}
   render();
@@ -1106,7 +1370,6 @@ async function cloudPush() {
   } catch (e) { setCloud(`Not saved to cloud (${e.message}). Kept on this device; retries on the next change.`); }
   finally { cloudBusy = false; if (cloudDirty) cloudSoon(); }
 }
-// On start and when the tab is shown again: pick up changes made on another device
 async function cloudStart() {
   if (!cloudOn()) { setCloud(cloudUrl() ? 'Cloud: signed out' : ''); return; }
   if (cloudBusy || document.querySelector('dialog[open]')) return;
@@ -1125,9 +1388,7 @@ $('cloudBtn').onclick = () => {
   const f = $('cloudForm').elements;
   f.url.value = cloudUrl(); f.key.value = cloudApiKey();
   f.email.value = viewer ? '' : (cloud.email || ''); f.password.value = '';
-  // A viewer who signs in keeps the public copy online if one is currently being shown
   f.share.checked = !!cloud.share || (viewer && !!lastShared);
-  // Visitors only see email + password. The fields stay filled in, just not shown.
   f.url.closest('label').style.display = viewer ? 'none' : '';
   f.key.closest('label').style.display = viewer ? 'none' : '';
   $('cloudMsg').textContent = viewer ? 'Sign in with the owner email and password to edit.'
@@ -1152,7 +1413,6 @@ $('cloudForm').onsubmit = async e => {
       const wasViewer = viewer;
       if (wasViewer) {
         if (!rows.length) throw new Error('Signed in, but no private inventory was found in the cloud.');
-        // Unlock editing only after the login and the private data both succeeded
         viewer = false;
         document.body.classList.remove('viewer');
         $('ownerBtn').hidden = true;
@@ -1171,107 +1431,257 @@ cloudStart();
 if (viewer && !SNAP) $('viewNote').textContent = 'Loading inventory…'; else render();
 loadShared();
 </script>
+
+<!-- Enhanced Three.js 3D Cryo-Chamber & Cryo-Box Vial Array -->
 <script type="module">
-const view = document.getElementById('view3d');
+const view = document.getElementById('view3d'), hud = document.getElementById('hud3d');
+const TYPE_HEX = {
+  Enzyme: 0xffb83d, Primer: 0x46a8ff, gRNA: 0x3dffc4, Antibody: 0xb184ff,
+  Plasmid: 0xff7a6b, Chemical: 0x8a93ff, Buffer: 0xf2e34c, Cells: 0xff6fa5, Other: 0x9aa8b4
+};
 try {
   const THREE = await import('https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js');
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-  renderer.setPixelRatio(devicePixelRatio);
+  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
   view.replaceChildren(renderer.domElement);
-  const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 50);
-  scene.add(new THREE.HemisphereLight(0xffffff, 0x667788, 2.2));
-  const sun = new THREE.DirectionalLight(0xffffff, 1.2); sun.position.set(2, 3, 4); scene.add(sun);
-  let root = new THREE.Group(), door, open = true, yaw = 0, pitch = 0.06, zoom = 1, height = 2, targets = [];
 
-  function block(parent, w, h, d, x, y, z, color, opacity = 1) {
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d),
-      new THREE.MeshStandardMaterial({ color, transparent: opacity < 1, opacity }));
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 60);
+  scene.add(new THREE.HemisphereLight(0xdff2ff, 0x1a2638, 1.5));
+  const keyLight = new THREE.DirectionalLight(0xffffff, 1.4); keyLight.position.set(2.5, 4, 4.5); scene.add(keyLight);
+  const rimLight = new THREE.DirectionalLight(0x4cc9ff, 1.1); rimLight.position.set(-3, 2, -2); scene.add(rimLight);
+  const cryoGlow = new THREE.PointLight(0x4cc9ff, 1.4, 5); cryoGlow.position.set(0, 0.4, 0.8); scene.add(cryoGlow);
+
+  let root = new THREE.Group(), door = null, doorAngle = -1.55, open = true;
+  let yaw = 0.22, pitch = 0.2, zoom = 1, height = 2, targets = [], hovered = null, mode = 'unit';
+
+  function makeMesh(parent, geo, x, y, z, matOpts) {
+    const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial(matOpts));
     mesh.position.set(x, y, z); parent.add(mesh); return mesh;
   }
-  function text(parent, value, width, x, y, z) {
-    const c = document.createElement('canvas'); c.width = 256; c.height = 64;
+  function makeLabel(parent, value, width, x, y, z, bg = '#060c16', fg = '#e6f0ff', accent = '#4cc9ff') {
+    const c = document.createElement('canvas'); c.width = 512; c.height = 128;
     const g = c.getContext('2d');
-    g.fillStyle = '#0b0d11'; g.fillRect(0, 0, 256, 64);
-    g.fillStyle = '#e8ecf4'; g.font = 'bold 30px system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillText(value, 128, 32, 244);
+    g.fillStyle = bg; g.fillRect(0, 0, 512, 128);
+    g.strokeStyle = accent; g.lineWidth = 4; g.strokeRect(4, 4, 504, 120);
+    g.fillStyle = fg; g.font = '600 44px ui-monospace, Consolas, monospace'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(value, 256, 64, 480);
     const m = new THREE.Mesh(new THREE.PlaneGeometry(width, width / 4),
       new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c) }));
-    m.position.set(x, y, z); parent.add(m);
+    m.position.set(x, y, z); parent.add(m); return m;
   }
-  function paint() {
+  function addPedestal(yFloor) {
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.95, 1.02, 48),
+      new THREE.MeshBasicMaterial({ color: 0x4cc9ff, side: THREE.DoubleSide, transparent: true, opacity: 0.35 }));
+    ring.rotation.x = -Math.PI / 2; ring.position.y = yFloor; root.add(ring);
+    const grid = new THREE.GridHelper(3.4, 14, 0x2f6bff, 0x16263c);
+    grid.position.y = yFloor - 0.005; root.add(grid);
+  }
+
+  function renderFrame() {
     const w = view.clientWidth, h = view.clientHeight;
+    if (!w || !h) return;
     renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix();
-    const dist = height * 1.9 * Math.max(1, 0.9 / camera.aspect) / zoom;
-    camera.position.set(dist * Math.sin(yaw) * Math.cos(pitch), dist * Math.sin(pitch), dist * Math.cos(yaw) * Math.cos(pitch));
+    const dist = height * 1.85 * Math.max(1, 0.85 / camera.aspect) / zoom;
+    camera.position.set(dist * Math.sin(yaw) * Math.cos(pitch), dist * Math.sin(pitch) + 0.1, dist * Math.cos(yaw) * Math.cos(pitch));
     camera.lookAt(0, 0, 0);
-    if (door) door.rotation.y = open ? -1.6 : 0;
     renderer.render(scene, camera);
   }
-  window.draw3D = (unit, model, selected, found) => {
-    root.traverse(o => { o.geometry?.dispose(); o.material?.map?.dispose(); o.material?.dispose(); });
-    scene.remove(root); root = new THREE.Group(); scene.add(root); targets = []; door = null;
-    if (!unit) return paint();
-    const { w, h, d, across, color } = model, t = 0.05;
+
+  /* Smooth door swing + hover pulse loop */
+  function tick() {
+    let dirty = false;
+    if (door && mode === 'unit') {
+      const targetAngle = open ? -1.55 : 0;
+      if (Math.abs(doorAngle - targetAngle) > 0.005) {
+        doorAngle += (targetAngle - doorAngle) * 0.16;
+        door.rotation.y = doorAngle;
+        dirty = true;
+      } else if (door.rotation.y !== targetAngle) {
+        doorAngle = targetAngle; door.rotation.y = targetAngle; dirty = true;
+      }
+    }
+    if (dirty) renderFrame();
+    requestAnimationFrame(tick);
+  }
+  requestAnimationFrame(tick);
+
+  function drawUnit3D(unit, model, selected, hitPos) {
+    mode = 'unit';
+    const { w, h, d, across, color, tempTxt } = model, t = 0.055;
     height = h;
-    block(root, w, h, t, 0, 0, -d / 2, color);
-    block(root, t, h, d, -w / 2, 0, 0, color);
-    block(root, t, h, d, w / 2, 0, 0, color);
-    block(root, w, t, d, 0, h / 2, 0, color);
-    block(root, w, t, d, 0, -h / 2, 0, color);
+    addPedestal(-h / 2 - 0.05);
+
+    const metal = { color, metalness: 0.55, roughness: 0.38 };
+    makeMesh(root, new THREE.BoxGeometry(w, h, t), 0, 0, -d / 2, metal);
+    makeMesh(root, new THREE.BoxGeometry(t, h, d), -w / 2, 0, 0, metal);
+    makeMesh(root, new THREE.BoxGeometry(t, h, d), w / 2, 0, 0, metal);
+    makeMesh(root, new THREE.BoxGeometry(w + 0.04, t + 0.06, d + 0.04), 0, h / 2 + 0.02, 0, { color: 0x0e1828, metalness: 0.7, roughness: 0.3 });
+    makeMesh(root, new THREE.BoxGeometry(w, t, d), 0, -h / 2, 0, metal);
+    /* Glowing vertical cryo strips & LED header display */
+    makeMesh(root, new THREE.BoxGeometry(0.015, h, 0.015), -w / 2 + 0.02, 0, d / 2 + 0.005, { color: 0x4cc9ff, emissive: 0x4cc9ff, emissiveIntensity: 0.7 });
+    makeMesh(root, new THREE.BoxGeometry(0.015, h, 0.015), w / 2 - 0.02, 0, d / 2 + 0.005, { color: 0x4cc9ff, emissive: 0x4cc9ff, emissiveIntensity: 0.7 });
+    makeLabel(root, tempTxt || unit.name.slice(0, 10), Math.min(0.46, w * 0.45), 0, h / 2 + 0.025, d / 2 + 0.03, '#040a14', '#4cc9ff', '#4cc9ff');
+
     const count = Math.max(1, unit.sections.length), gap = h / count;
     for (let i = 0; i < count; i++) {
       const floor = h / 2 - (i + 1) * gap + t / 2, section = unit.sections[i];
-      block(root, w - t, 0.02, d - t, 0, floor, 0, 0x2a303c);
-      block(root, w - t, 0.035, 0.03, 0, floor, d / 2 - 0.02, 0x4cc9ff);
+      makeMesh(root, new THREE.BoxGeometry(w - t, 0.022, d - t), 0, floor, 0, { color: 0x243248, metalness: 0.6, roughness: 0.3 });
+      const railCol = section?.temp === '4' ? 0x4cc9ff : section?.temp === '-80' ? 0x9b8cff : 0x2f6bff;
+      makeMesh(root, new THREE.BoxGeometry(w - t, 0.026, 0.024), 0, floor, d / 2 - 0.016, { color: railCol, emissive: railCol, emissiveIntensity: 0.55 });
       if (!section) continue;
-      const tag = Math.min(0.34, gap * 1.1);
-      text(root, section.temp === undefined ? section.name : `${section.name} ${section.temp}°`, tag, w / 2 - tag / 2 - 0.04, floor + tag / 8, d / 2 + 0.01);
+
+      const tag = Math.min(0.32, gap * 0.95);
+      makeLabel(root, section.temp === undefined ? section.name : `${section.name} ${section.temp}°`, tag, w / 2 - tag / 2 - 0.04, floor + tag / 8 + 0.01, d / 2 + 0.012);
+
       const slot = (w - 2 * t - 0.36) / across;
       const layers = Math.max(1, Math.ceil(section.boxes.length / (across * 2)));
-      const bh = Math.min(0.32, gap * 0.6, (gap - 0.1) / layers);
+      const bh = Math.min(0.30, gap * 0.58, (gap - 0.1) / layers);
+
       section.boxes.forEach((box, n) => {
         const col = n % across, row = Math.floor(n / across) % 2, layer = Math.floor(n / (across * 2));
-        const x = -w / 2 + t + slot * (col + 0.5), y = floor + 0.015 + bh * (layer + 0.5);
-        const z = d / 4 - row * d / 2.4;
-        const on = box.id === selected;
-        const mesh = block(root, slot * 0.85, bh * 0.92, d * 0.36, x, y, z, on ? (found ? 0xd6006c : 0xf08c00) : 0x5b6b8c);
-        mesh.userData.id = box.id; targets.push(mesh);
-        text(root, box.name, slot * 0.8, x, y, z + d * 0.18 + 0.003);
+        const x = -w / 2 + t + slot * (col + 0.5), y = floor + 0.018 + bh * (layer + 0.5), z = d / 4 - row * d / 2.4;
+        const on = box.id === selected, bw = slot * 0.84, bhh = bh * 0.88, bd = d * 0.35;
+        const used = Object.keys(box.items).length / (box.size * box.size);
+
+        const bodyCol = on ? (hitPos ? 0xd6006c : 0xff9f1c) : 0x2c4263;
+        const mesh = makeMesh(root, new THREE.BoxGeometry(bw, bhh * 0.82, bd), x, y - bhh * 0.08, z, {
+          color: bodyCol, metalness: 0.25, roughness: 0.45,
+          emissive: on ? (hitPos ? 0x6a0036 : 0x553000) : 0x06101c, emissiveIntensity: 0.7
+        });
+        /* Frost cryo-lid on top of each box */
+        makeMesh(root, new THREE.BoxGeometry(bw + 0.012, bhh * 0.22, bd + 0.012), x, y + bhh * 0.36, z, {
+          color: on ? 0xffe6b3 : 0xaad8ff, transparent: true, opacity: 0.72, roughness: 0.2
+        });
+        /* Occupancy bar across bottom of box face */
+        makeMesh(root, new THREE.BoxGeometry(Math.max(0.02, bw * used), 0.015, 0.01), x - bw * (1 - used) / 2, y - bhh * 0.42, z + bd / 2 + 0.004, {
+          color: 0x39ff88, emissive: 0x39ff88, emissiveIntensity: 0.7
+        });
+        if (on) {
+          const edges = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(bw + 0.025, bhh + 0.025, bd + 0.025)),
+            new THREE.LineBasicMaterial({ color: hitPos ? 0xff2bd6 : 0xffd166 }));
+          edges.position.set(x, y, z); root.add(edges);
+        }
+        mesh.userData = { kind: 'box', id: box.id, label: `${box.name} (${Object.keys(box.items).length}/${box.size * box.size})` };
+        targets.push(mesh);
+        makeLabel(root, box.name, slot * 0.78, x, y, z + bd / 2 + 0.005, '#07111f', '#e6f0ff', on ? '#ffd166' : '#4cc9ff');
       });
     }
-    door = new THREE.Group(); door.position.set(-w / 2, 0, d / 2 + 0.03); root.add(door);
-    block(door, w, h, 0.04, w / 2, 0, 0, 0x9fb4d0, 0.22);
-    block(door, 0.04, h * 0.35, 0.05, w - 0.1, 0, 0.04, 0x4cc9ff);
-    // A search result opens the door so the box is visible
-    if (found) open = true;
-    paint();
+
+    door = new THREE.Group(); door.position.set(-w / 2, 0, d / 2 + 0.03);
+    doorAngle = open ? -1.55 : 0; door.rotation.y = doorAngle;
+    root.add(door);
+    /* Tinted cryo-glass door + steel frame + handle bar */
+    makeMesh(door, new THREE.BoxGeometry(w, h, 0.032), w / 2, 0, 0, { color: 0x7fb4ff, transparent: true, opacity: 0.18, roughness: 0.1, metalness: 0.3 });
+    makeMesh(door, new THREE.BoxGeometry(0.05, h, 0.045), 0.025, 0, 0, metal);
+    makeMesh(door, new THREE.BoxGeometry(0.05, h, 0.045), w - 0.025, 0, 0, metal);
+    makeMesh(door, new THREE.CylinderGeometry(0.018, 0.018, h * 0.34, 12), w - 0.09, 0, 0.055, { color: 0x4cc9ff, emissive: 0x4cc9ff, emissiveIntensity: 0.45, metalness: 0.8 });
+    if (hitPos !== null) open = true;
+  }
+
+  function drawBox3D(found) {
+    mode = 'box';
+    const { s: section, b: box } = found;
+    const n = box.size, trayW = 1.65, step = (trayW - 0.14) / n, tubeR = Math.min(0.065, step * 0.36);
+    height = 1.5;
+    addPedestal(-0.24);
+
+    /* Cryo-box tray + translucent open lid tilted behind */
+    makeMesh(root, new THREE.BoxGeometry(trayW, 0.18, trayW), 0, -0.1, 0, { color: 0x16243a, metalness: 0.45, roughness: 0.4 });
+    makeLabel(root, `${box.name} · ${n}×${n}`, trayW * 0.72, 0, -0.1, trayW / 2 + 0.008);
+    const lid = makeMesh(root, new THREE.BoxGeometry(trayW + 0.04, 0.03, trayW + 0.04), 0, 0.42, -trayW * 0.65, { color: 0x8fd3ff, transparent: true, opacity: 0.22, roughness: 0.15 });
+    lid.rotation.x = -0.95;
+
+    for (let r = 0; r < n; r++) {
+      for (let c = 0; c < n; c++) {
+        const pos = `${r}-${c}`, item = box.items[pos];
+        const x = -trayW / 2 + 0.07 + step * (c + 0.5), z = -trayW / 2 + 0.07 + step * (r + 0.5);
+        /* Slot socket ring */
+        const sock = new THREE.Mesh(new THREE.RingGeometry(tubeR * 0.75, tubeR * 1.05, 16),
+          new THREE.MeshBasicMaterial({ color: 0x3b5882, side: THREE.DoubleSide }));
+        sock.rotation.x = -Math.PI / 2; sock.position.set(x, 0.001, z); root.add(sock);
+
+        if (item) {
+          const tCol = TYPE_HEX[item.type] || TYPE_HEX.Other;
+          const isHit = pos === hitPos;
+          const tubeH = tubeR * 3.4;
+          const tube = makeMesh(root, new THREE.CylinderGeometry(tubeR * 0.85, tubeR * 0.72, tubeH, 14), x, tubeH / 2, z, {
+            color: 0xdff2ff, transparent: true, opacity: 0.55, roughness: 0.15
+          });
+          makeMesh(root, new THREE.CylinderGeometry(tubeR * 0.7, tubeR * 0.62, tubeH * 0.55, 12), x, tubeH * 0.3, z, {
+            color: tCol, emissive: tCol, emissiveIntensity: isHit ? 0.9 : 0.35
+          });
+          const cap = makeMesh(root, new THREE.CylinderGeometry(tubeR, tubeR, tubeR * 0.75, 14), x, tubeH + tubeR * 0.35, z, {
+            color: isHit ? 0xff2bd6 : tCol, emissive: isHit ? 0xff2bd6 : tCol, emissiveIntensity: 0.55
+          });
+          tube.userData = cap.userData = { kind: 'slot', box, pos, label: `${String.fromCharCode(65 + r)}${c + 1} · ${item.name} (${item.type})` };
+          targets.push(tube, cap);
+        } else {
+          const pad = makeMesh(root, new THREE.CylinderGeometry(tubeR * 0.9, tubeR * 0.9, 0.015, 12), x, 0.008, z, {
+            color: 0x0b1424, transparent: true, opacity: 0.6
+          });
+          pad.userData = { kind: 'slot', box, pos, label: `${String.fromCharCode(65 + r)}${c + 1} · Empty slot (click to add)` };
+          targets.push(pad);
+        }
+      }
+    }
+  }
+
+  window.draw3D = (unit, model, selected, hitPos, foundBox) => {
+    const prevMode = mode;
+    root.traverse(o => { o.geometry?.dispose(); o.material?.map?.dispose(); o.material?.dispose(); });
+    scene.remove(root); root = new THREE.Group(); scene.add(root);
+    targets = []; door = null; hovered = null; hud.textContent = '';
+    if (foundBox) {
+      drawBox3D(foundBox);
+      if (prevMode !== 'box') { yaw = 0.28; pitch = 0.62; zoom = 1.05; }
+    } else if (unit) {
+      drawUnit3D(unit, model, selected, hitPos);
+      if (prevMode !== 'unit') { yaw = 0.22; pitch = 0.16; zoom = 1; }
+    }
+    renderFrame();
   };
 
   let start = null, last = null;
+  const ray = new THREE.Raycaster(), ptr = new THREE.Vector2();
+  function hitTest(e) {
+    const r = view.getBoundingClientRect();
+    ptr.set((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1);
+    ray.setFromCamera(ptr, camera);
+    const pool = (mode === 'unit' && !open && door) ? [...targets, ...door.children] : targets;
+    return ray.intersectObjects(pool)[0]?.object || null;
+  }
+
   view.onpointerdown = e => { start = last = [e.clientX, e.clientY]; view.setPointerCapture(e.pointerId); };
   view.onpointermove = e => {
-    if (!last) return;
-    yaw = Math.max(-1.4, Math.min(1.4, yaw - (e.clientX - last[0]) * 0.008));
-    pitch = Math.max(-0.5, Math.min(1, pitch + (e.clientY - last[1]) * 0.006));
-    last = [e.clientX, e.clientY]; paint();
+    if (last) {
+      yaw = Math.max(-1.6, Math.min(1.6, yaw - (e.clientX - last[0]) * 0.008));
+      pitch = Math.max(-0.4, Math.min(1.15, pitch + (e.clientY - last[1]) * 0.006));
+      last = [e.clientX, e.clientY]; renderFrame();
+      return;
+    }
+    const hitObj = hitTest(e);
+    const next = hitObj?.userData?.label ? hitObj : null;
+    if (next !== hovered) {
+      hovered = next;
+      view.style.cursor = hovered ? 'pointer' : 'grab';
+      hud.textContent = hovered ? hovered.userData.label : '';
+    }
   };
   view.onpointerup = e => {
     const tap = start && Math.hypot(e.clientX - start[0], e.clientY - start[1]) < 6;
     start = last = null;
     if (!tap) return;
-    const r = view.getBoundingClientRect(), ray = new THREE.Raycaster();
-    ray.setFromCamera(new THREE.Vector2((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1), camera);
-    // A closed door blocks taps on the boxes behind it
-    const first = ray.intersectObjects(open ? targets : [...targets, ...door.children])[0];
-    if (first?.object.userData.id) window.pick3D(first.object.userData.id);
+    const hitObj = hitTest(e);
+    if (hitObj?.userData?.kind === 'box') window.pick3D(hitObj.userData.id);
+    else if (hitObj?.userData?.kind === 'slot') window.openSlot3D(hitObj.userData.box, hitObj.userData.pos);
   };
   view.onpointercancel = () => { start = last = null; };
-  document.getElementById('front').onclick = () => { yaw = 0; pitch = 0.06; zoom = 1; paint(); };
-  document.getElementById('door').onclick = () => { open = !open; paint(); };
-  document.getElementById('zoomIn').onclick = () => { zoom = Math.min(2.5, zoom * 1.2); paint(); };
-  document.getElementById('zoomOut').onclick = () => { zoom = Math.max(0.6, zoom / 1.2); paint(); };
-  addEventListener('resize', paint);
+  document.getElementById('front').onclick = () => { yaw = mode === 'box' ? 0 : 0.22; pitch = mode === 'box' ? 0.55 : 0.14; zoom = 1; renderFrame(); };
+  document.getElementById('door').onclick = () => { open = !open; };
+  document.getElementById('zoomIn').onclick = () => { zoom = Math.min(2.6, zoom * 1.2); renderFrame(); };
+  document.getElementById('zoomOut').onclick = () => { zoom = Math.max(0.55, zoom / 1.2); renderFrame(); };
+  addEventListener('resize', renderFrame);
   window.update3D();
 } catch (err) {
   console.error(err);
