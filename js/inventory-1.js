@@ -827,8 +827,8 @@ function fillRooms() {
   $('roomSel').replaceChildren(...roomsOf().map(r => el('option', { value: r.id, textContent: r.name })), el('option', { value: '__all', textContent: 'All rooms (side by side)' }));
   $('roomSel').value = roomId;
 }
-$('roomSel').onchange = e => { roomId = e.target.value; update3D(); };
-$('roomAdd').onclick = () => { const n = ask('Room name'); if (!n) return; const id = uid(); roomsOf().push({ id, name: n }); roomId = id; save(); render(); };
+if ($('roomSel')) $('roomSel').onchange = e => { roomId = e.target.value; update3D(); };
+if ($('roomAdd')) $('roomAdd').onclick = () => { const n = ask('Room name'); if (!n) return; const id = uid(); roomsOf().push({ id, name: n }); roomId = id; save(); render(); };
 function single() { if (roomId !== '__all') return true; alert('Pick a single room first.'); return false; }
 function roomDims() { const r = roomsOf().find(x => x.id === roomId) || {}; return { w: r.w || 12, d: r.d || 7.6 }; }
 function roomLayout(list) {
@@ -836,7 +836,7 @@ function roomLayout(list) {
   let x = -total / 2;
   return list.map(r => { const w = r.w || 12, d = r.d || 7.6, o = { id: r.id, name: r.name, w, d, cx: x + w / 2, cz: 0 }; x += w + g; return o; });
 }
-$('roomSize').onclick = () => {
+if ($('roomSize')) $('roomSize').onclick = () => {
   if (!single()) return;
   const r = roomsOf().find(x => x.id === roomId), v = ask('Room size in metres: width x depth', `${r.w || 12} x ${r.d || 7.6}`);
   if (!v) return;
@@ -844,8 +844,8 @@ $('roomSize').onclick = () => {
   if (!m) { alert('Type it like 14 x 8'); return; }
   r.w = Math.min(40, Math.max(3, +m[1])); r.d = Math.min(40, Math.max(3, +m[2])); save(); render();
 };
-$('roomRen').onclick = () => { if (!single()) return; const r = roomsOf().find(x => x.id === roomId), n = ask('New name', r.name); if (!n) return; r.name = n; save(); render(); };
-$('roomDel').onclick = () => {
+if ($('roomRen')) $('roomRen').onclick = () => { if (!single()) return; const r = roomsOf().find(x => x.id === roomId), n = ask('New name', r.name); if (!n) return; r.name = n; save(); render(); };
+if ($('roomDel')) $('roomDel').onclick = () => {
   if (!single()) return;
   const l = roomsOf();
   if (l.length < 2) { alert('Keep at least one room.'); return; }
@@ -879,8 +879,8 @@ function getProfileFloorNodes() {
 
 function update3D() {
   const showRooms = tab === 'reagents' && viewMode3D === 'map';
-  $('roomBar').style.display = showRooms ? '' : 'none';
-  if (showRooms) fillRooms();
+  if ($('roomBar')) $('roomBar').style.display = showRooms ? '' : 'none';
+  if (showRooms && $('roomSel')) fillRooms();
   const unit = data.units.find(u => u.id === unitId);
   const foundBox = findSelectedBox();
   const q = $('search').value.trim().toLowerCase();
@@ -995,7 +995,7 @@ window.pickStockItem3D = (kind, item) => {
     { const R = roomDims(); SCALE = Math.min(46, (W - 28) / R.w, (H - 28) / R.d); }
     draft = getProfileFloorNodes().map(n => ({ ...n }));
     selKey = vis()[0]?.key || null;
-    $('moveRoom').replaceChildren(el('option', { value: '', textContent: 'Move selected to…' }), ...roomsOf().filter(r => r.id !== roomId).map(r => el('option', { value: r.id, textContent: r.name })));
+    $('moveRoom')?.replaceChildren(el('option', { value: '', textContent: 'Move selected to…' }), ...roomsOf().filter(r => r.id !== roomId).map(r => el('option', { value: r.id, textContent: r.name })));
     drawPlan();
     $('floorDlg').showModal();
   };
@@ -1025,7 +1025,7 @@ window.pickStockItem3D = (kind, item) => {
     inv.forEach(n => { n.x = defs[n.key].x; n.z = defs[n.key].z; n.rot = 0; });
     drawPlan();
   };
-  $('moveRoom').onchange = e => {
+  if ($('moveRoom')) $('moveRoom').onchange = e => {
     const s = draft.find(n => n.key === selKey);
     if (s && e.target.value) { s.room = e.target.value; selKey = vis()[0]?.key || null; drawPlan(); }
     e.target.value = '';
