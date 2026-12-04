@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AzizLab | Cryo-Inventory</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 2l12 7v14l-12 7-12-7V9z' fill='%2304070d' stroke='%234cc9ff' stroke-width='2.5'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="css/inventory.css">
+</head>
+<body>
+<div class="bg-grid" aria-hidden="true"></div>
+<div class="bg-vignette" aria-hidden="true"></div>
+<div class="bg-scan" aria-hidden="true"></div>
+
+<header>
+  <h1>
+    <svg width="26" height="26" viewBox="0 0 32 32" fill="none" stroke="#4cc9ff" stroke-width="2" stroke-linejoin="round" aria-hidden="true">
+      <path d="M16 2l12 7v14l-12 7-12-7V9z"/>
+      <path d="M16 9l6 3.5v7L16 23l-6-3.5v-7z" fill="rgba(76,201,255,.22)"/>
+    </svg>
+    <span>AzizLab <span class="subbrand">// Cryo-Inventory</span></span>
+  </h1>
+  <a id="home" href="index.html">&#8962; Command Deck</a>
+  <select id="profile" aria-label="PI profile"></select>
+  <label id="pubWrap" title="Needs 'Share a read-only public copy' ticked in Cloud sync" style="font-size:12px;display:flex;gap:4px;align-items:center;color:var(--steel)"><input type="checkbox" id="pubProfile" style="padding:0"> Visible to viewers</label>
+  <button id="addProfile">+ PI profile</button>
+  <button id="renameProfile">Rename profile</button>
+  <button id="deleteProfile">Delete profile</button>
+  <button id="publish">Publish view</button>
+  <button id="syncBtn">Live sync</button><span id="syncStatus" style="font-size:12px;color:#9aa4b8"></span>
+  <span id="viewNote">View only: a snapshot shared by the owner.</span>
+  <input id="search" type="search" placeholder="Search name, lot, target, owner...">
+  <button id="seqBtn" type="button">Sequence Match</button>
+  <button id="mixBtn" type="button">Mastermix Calc</button>
+  <button id="cloudBtn">Cloud sync</button><span id="cloudStatus" style="font-size:11px;color:var(--steel);font-family:ui-monospace,Consolas,monospace"></span>
+  <button id="ownerBtn" hidden>🔒 Owner sign in to edit</button>
+  <button id="shop">Shopping list</button>
+  <button id="printBox">Print box map</button>
+  <button id="bulkBtn">Bulk import</button><button id="bulkTpl">Template</button><input id="bulkFile" type="file" accept=".csv,.tsv,.xlsx,.xls" hidden>
+  <button id="exportJson">Backup</button>
+  <button id="exportXlsx">Excel (all boxes)</button>
+  <button id="exportCsv">CSV</button>
+  <button id="importBtn">Restore</button>
+  <input id="importFile" type="file" accept=".json" hidden>
+</header>
+
+<div class="shell">
+  <section id="summary" aria-label="Inventory summary telemetry"></section>
+  <nav id="tabs"></nav>
+  <main>
+    <aside class="panel panel-hud" id="sidebar"></aside>
+    <section>
+      <div class="panel panel-hud" id="results" hidden></div>
+      <div class="panel panel-hud">
+        <div class="row">
+          <h3 id="view3dTitle" style="margin:0 auto 0 0">3D Cryo-Chamber</h3>
+          <button type="button" id="btnMap3d">Full Lab 3D Map</button>
+          <button type="button" id="btnUnit3d" class="active">Active View</button>
+          <button type="button" id="floorBtn" class="editonly">Floorplan</button>
+          <button type="button" id="mode3d" class="primary" hidden>Inspect Box Tubes in 3D</button>
+          <button type="button" id="door">Open / close door</button>
+          <button type="button" id="front">Front view</button>
+          <button type="button" id="zoomIn" aria-label="Zoom in">+</button>
+          <button type="button" id="zoomOut" aria-label="Zoom out">−</button>
+        </div>
+        <div class="view-wrap">
+          <div id="view3d">Loading 3D view (needs an internet connection)...</div>
+          <div class="hud3d" id="hud3d"></div>
+        </div>
+        <small id="view3dHint" style="display:block;margin-top:6px;color:var(--steel);font:11px ui-monospace,Consolas,monospace">Drag to orbit · Switch to Lab 3D Map to see all units side-by-side · Click a 3D box, vial, or cabinet item to inspect.</small>
+      </div>
+      <div id="content"></div>
+      <div class="panel panel-hud" id="alerts"></div>
+    </section>
+  </main>
+</div>
+
+<dialog id="unitDlg">
+  <form id="unitForm" method="dialog">
+    <h3>Add fridge / freezer</h3>
+    <label>Name <input name="name" required placeholder="e.g. Freezer by the window"></label>
+    <label>Model no. (optional — shapes 3D style)
+      <input name="modelNo" list="unitModels" placeholder="e.g. TSX600, CryoCube F570, MDF-C2156, DW-86">
+      <datalist id="unitModels">
+        <option value="Thermo TSX600 (-80 °C Upright)">
+        <option value="Eppendorf CryoCube F570 (-80 °C Upright)">
+        <option value="Eppendorf CryoCube FC660 (-80 °C Chest)">
+        <option value="PHCbi MDF-U76V (-80 °C Upright)">
+        <option value="Haier DW-86W420 (-80 °C Chest)">
+        <option value="VWR Glass 4 °C Double-Door">
+        <option value="Fisher Isotemp -20 °C">
+      </datalist>
+    </label>
+    <label>Temperature <select name="temp">
+      <option value="4">4 °C fridge (upright)</option><option value="-20">-20 °C freezer (upright)</option><option value="-80">-80 °C freezer (upright)</option>
+      <option value="chest-20">-20 °C horizontal chest freezer</option><option value="chest-80">-80 °C horizontal chest freezer</option>
+      <option value="combo">Combo: 4 °C fridge + -20 °C freezer</option>
+    </select></label>
+    <label><span id="shelvesText">Number of shelves</span> <input name="shelves" type="number" min="1" max="10" step="1" value="4" required></label>
+    <div id="comboFields" hidden>
+      <label>Freezer shelves <input name="freezerShelves" type="number" min="1" max="10" step="1" value="2"></label>
+      <label>The freezer part is <select name="freezerPos"><option value="bottom">at the bottom</option><option value="top">at the top</option></select></label>
+    </div>
+    <div class="row">
+      <button class="primary" value="save">Create</button>
+      <button type="button" id="unitCancel">Cancel</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dlg">
+  <form id="form" method="dialog">
+    <h3 id="dlgTitle"></h3>
+    <label>Name <input name="name" required></label>
+    <label>Type <select name="type">
+      <option>Enzyme</option><option>Primer</option><option>gRNA</option><option>Antibody</option><option>Plasmid</option>
+      <option>Chemical</option><option>Buffer</option><option>Cells</option><option>Other</option>
+    </select></label>
+    <label>Lot number <input name="lot"></label>
+    <label>Concentration <input name="conc"></label>
+    <label>Aliquot amount (per tube) <input name="aliquot" placeholder="e.g. 50 µL"></label>
+    <label>Quantity in each position <input name="qty" type="number" min="0" step="any"></label>
+    <label>Low-stock alert at or below <input name="min" type="number" min="0" step="any"></label>
+    <label>Owner <input name="owner"></label>
+    <label>Expiry date <input name="expiry" type="date"></label>
+    <label>Store at (°C) <input name="storeAt" type="number" step="any" placeholder="e.g. -20"></label>
+    <label>Last used <input name="lastUsed" type="date"></label>
+    <fieldset style="border:1px solid var(--line);border-radius:3px;margin:0 0 8px;padding:6px 8px">
+      <legend style="font-size:11px;color:var(--cyan)">Sequence (primer, gRNA, antibody, plasmid)</legend>
+      <label>Sequence type <select name="seqKind"><option value="">None</option><option>DNA</option><option>RNA</option><option>gRNA</option><option>Protein</option></select></label>
+      <label>Sequence (5'→3' for nucleic acids, N→C for protein) <textarea name="seq" rows="3" spellcheck="false" style="font-family:ui-monospace,Consolas,monospace;word-break:break-all"></textarea></label>
+      <label>Target gene / epitope <input name="target" placeholder="e.g. TP53 exon 4, or CD3 epsilon"></label>
+      <button type="button" id="revComp">Reverse complement</button> <small id="seqInfo" style="color:var(--steel)"></small>
+    </fieldset>
+    <label>Notes <textarea name="notes" rows="2"></textarea></label>
+    <label>Features / Resistance Tags <input name="features" placeholder="e.g. AmpR, KanR, GFP, mCherry, His6"></label>
+    <div class="row">
+      <button class="primary" value="save">Save</button>
+      <button type="button" id="quickAliquot">Aliquot → N slots</button>
+      <button type="button" id="cancel">Cancel</button>
+      <button type="button" id="useOne">Use one</button>
+      <button type="button" id="remove" class="danger">Delete item</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="stockDlg">
+  <form id="stockForm" method="dialog">
+    <h3 id="stockTitle"></h3>
+    <datalist id="stockCats"></datalist><datalist id="stockShelfList"></datalist>
+    <div id="stockFields"></div>
+    <div class="row">
+      <button class="primary" value="save" id="stockSave">Save</button>
+      <button type="button" id="stockCancel">Cancel</button>
+      <button type="button" id="stockRemove" class="danger">Delete</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="cloudDlg">
+  <form id="cloudForm" method="dialog">
+    <h3>Cloud sync (Supabase)</h3>
+    <p style="font-size:13px;margin-top:0;color:var(--steel)">Your inventory is saved to your private cloud database after every change, and loads on any device where you log in.</p>
+    <label>Project URL <input name="url" required placeholder="https://xxxx.supabase.co"></label>
+    <label>Anon / publishable key <input name="key" required autocomplete="off"></label>
+    <label>Email <input name="email" type="email" required autocomplete="username"></label>
+    <label>Password <input name="password" type="password" autocomplete="current-password" placeholder="leave empty if already signed in"></label>
+    <label style="display:flex;gap:8px;align-items:flex-start"><input name="share" type="checkbox" style="width:auto;margin-top:3px"> <span>Share a read-only public copy (no notes, owner names or sequences) with anyone who has the page link</span></label>
+    <p id="cloudMsg" style="min-height:1.2em;color:#ff6b81"></p>
+    <div class="row">
+      <button class="primary" value="save">Connect</button>
+      <button type="button" id="cloudCancel">Cancel</button>
+      <button type="button" id="cloudOff" class="danger">Sign out</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="syncDlg">
+  <form id="syncForm" method="dialog">
+    <h3>Live sync to GitHub Pages</h3>
+    <p style="font-size:13px;margin-top:0;color:var(--steel)">Every change is published to a file in your repository (Owner and Notes are left out). Visitors' pages then refresh by themselves about once a minute.</p>
+    <label>GitHub username or organization <input name="owner" required placeholder="e.g. azizlab"></label>
+    <label>Repository <input name="repo" required></label>
+    <label>Branch <input name="branch" value="main" required></label>
+    <label>File path (next to inventory.html) <input name="path" value="shared.json" required></label>
+    <label>Profile to share <select name="profile" id="syncProfile"></select></label>
+    <label>Access token <input name="token" type="password" autocomplete="off" required placeholder="github_pat_..."></label>
+    <small style="color:var(--steel)">GitHub → Settings → Developer settings → Fine-grained tokens. Limit it to this one repository, with "Contents: Read and write". It is kept only in this browser.</small>
+    <p id="syncMsg" style="min-height:1.2em;color:#ff6b81"></p>
+    <div class="row">
+      <button class="primary" value="save">Save &amp; sync now</button>
+      <button type="button" id="syncCancel">Cancel</button>
+      <button type="button" id="syncOff" class="danger">Disconnect</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="floorDlg" style="width:min(660px,96vw)">
+  <form id="floorForm" method="dialog">
+    <h3 style="margin-top:0">Custom Lab 3D Floorplan &amp; Room Landmarks</h3>
+    <p style="font-size:12px;color:var(--steel);margin:0 0 10px">Drag fridges, chest freezers, cabinets, and room landmarks to match your physical lab. Click an item to select and rotate 90°.</p>
+    <div class="row">
+      <select id="lmType" style="width:auto;flex:1">
+        <option value="fume">Landmark: Fume Hood</option>
+        <option value="pcr">Landmark: PCR Bench</option>
+        <option value="bsc">Landmark: Biosafety Cabinet</option>
+        <option value="bench">Landmark: Wet Bench / Island</option>
+        <option value="sink">Landmark: Sink Station</option>
+        <option value="door">Landmark: Doorway</option>
+        <option value="wall">Landmark: Lab Wall / Partition</option>
+        <option value="wallcab">Landmark: Wall-Mounted Cabinet</option>
+        <option value="scope">Landmark: Microscope Station</option>
+      </select>
+      <button type="button" id="lmAdd">+ Add Landmark</button>
+      <button type="button" id="lmDel" class="danger" disabled>Remove Landmark</button>
+    </div>
+    <canvas id="floorCv" width="580" height="360" style="width:100%;background:#040812;border:1px solid var(--line);cursor:grab;display:block;margin-bottom:10px;touch-action:none"></canvas>
+    <div class="row">
+      <span id="floorSelInfo" style="margin-right:auto;font:11.5px ui-monospace,Consolas,monospace;color:var(--cyan)">Select an item to rotate</span>
+      <button type="button" id="floorRot">Rotate 90°</button>
+      <button type="button" id="floorReset">Auto-Arrange</button>
+      <button class="primary" value="save">Save Floorplan</button>
+      <button type="button" id="floorCancel">Cancel</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="seqDlg" style="width:min(620px,96vw)">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+    <h3 style="margin:0">Sequence Quick-Search &amp; Primer Pair Matcher</h3>
+    <button type="button" id="seqClose">Close</button>
+  </div>
+  <div class="row">
+    <button type="button" id="sqTab1" class="active">Find Sequence in Stock</button>
+    <button type="button" id="sqTab2">Primer Pair &amp; Amplicon Check</button>
+  </div>
+  <div id="sqPanel1">
+    <label>Paste DNA / RNA / gRNA / Protein sequence (checks exact, reverse complement, and ≥12-nt overlap)
+      <textarea id="sqInput" rows="3" spellcheck="false" placeholder="5'→3' sequence, e.g. ATGGCTAAAGGTGAACTG..." style="font-family:ui-monospace,Consolas,monospace"></textarea>
+    </label>
+    <div id="sqStats" style="font:11.5px ui-monospace,Consolas,monospace;color:var(--cyan);margin-bottom:8px"></div>
+    <div id="sqResults" style="max-height:240px;overflow-y:auto;display:grid;gap:6px"></div>
+  </div>
+  <div id="sqPanel2" hidden>
+    <label>Forward primer (5'→3') <input id="ppFwd" spellcheck="false" placeholder="e.g. ATGGCTAAAGGTGAACTG" style="font-family:ui-monospace,Consolas,monospace"></label>
+    <label>Reverse primer (5'→3') <input id="ppRev" spellcheck="false" placeholder="e.g. TTACCAGGTGAACAGTTC" style="font-family:ui-monospace,Consolas,monospace"></label>
+    <label>Optional template DNA (5'→3') to check binding &amp; amplicon size
+      <textarea id="ppTpl" rows="2" spellcheck="false" placeholder="Optional template sequence..." style="font-family:ui-monospace,Consolas,monospace"></textarea>
+    </label>
+    <div id="ppOut" style="padding:10px;border:1px solid var(--line);background:rgba(4,8,18,.8);font:12px/1.6 ui-monospace,Consolas,monospace;color:var(--steel)"></div>
+  </div>
+</dialog>
+
+<dialog id="mixDlg" style="width:min(540px,96vw)">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+    <h3 style="margin:0">PCR / Gibson Mastermix Calculator</h3>
+    <button type="button" id="mixClose">Close</button>
+  </div>
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+    <label>Reactions (N) <input id="mxN" type="number" min="1" max="384" value="8"></label>
+    <label>Rxn Volume (µL) <input id="mxVol" type="number" min="5" max="200" value="25"></label>
+  </div>
+  <label>Polymerase / Mix <select id="mxPol"></select></label>
+  <label>Buffer <select id="mxBuf"></select></label>
+  <label>Forward Primer <select id="mxFwd"></select></label>
+  <label>Reverse Primer <select id="mxRev"></select></label>
+  <label>Template <select id="mxTpl"></select></label>
+  <div id="mxOut" style="padding:10px;border:1px solid var(--line);background:rgba(4,8,18,.8);font:12px/1.6 ui-monospace,Consolas,monospace;color:var(--ice);margin:8px 0"></div>
+  <div class="row">
+    <button type="button" id="mxDeduct" class="primary editonly">Deduct 1× from selected stocks</button>
+  </div>
+</dialog>
+
+<script id="snapshot" type="application/json"></script>
+<script src="js/inventory-1.js"></script>
+
+<!-- Enhanced Three.js 3D Cryo-Chamber & Cryo-Box Vial Array -->
+<script src="js/inventory-2.js" type="module"></script>
+</body>
+</html>
