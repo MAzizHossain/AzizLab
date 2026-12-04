@@ -30,6 +30,7 @@
   .warn { border: 3px solid #d9480f; }
   .hit { outline: 4px solid #d6006c; }
   .link { display: block; width: 100%; text-align: left; margin-bottom: 4px; }
+  #view3d { height: 440px; touch-action: none; cursor: grab; border-radius: 8px; overflow: hidden; background: #e9eef2; }
   dialog { border: 0; border-radius: 10px; width: min(420px, 94vw); }
   dialog label { display: block; font-size: 13px; margin-bottom: 8px; }
   dialog input, dialog select, dialog textarea { width: 100%; }
@@ -38,6 +39,10 @@
 <body>
 <header>
   <h1>Lab Inventory</h1>
+  <select id="profile" aria-label="PI profile"></select>
+  <button id="addProfile">+ PI profile</button>
+  <button id="renameProfile">Rename profile</button>
+  <button id="deleteProfile">Delete profile</button>
   <input id="search" type="search" placeholder="Search name, lot, owner...">
   <button id="exportJson">Backup</button>
   <button id="exportCsv">CSV</button>
@@ -48,10 +53,34 @@
   <aside class="panel" id="sidebar"></aside>
   <section>
     <div class="panel" id="results" hidden></div>
+    <div class="panel">
+      <div class="row">
+        <button type="button" id="door">Open / close door</button>
+        <button type="button" id="zoomIn" aria-label="Zoom in">+</button>
+        <button type="button" id="zoomOut" aria-label="Zoom out">−</button>
+      </div>
+      <div id="view3d">Loading 3D view (needs an internet connection)...</div>
+      <small>Drag to rotate. Tap a box to open it. Shapes are illustrative, not to scale.</small>
+    </div>
     <div id="content"></div>
     <div class="panel" id="alerts"></div>
   </section>
 </main>
+
+<dialog id="unitDlg">
+  <form id="unitForm" method="dialog">
+    <h3>Add fridge / freezer</h3>
+    <label>Name <input name="name" required placeholder="e.g. Freezer by the window"></label>
+    <label>Temperature <select name="temp">
+      <option value="4">4 °C fridge</option><option value="-20">-20 °C freezer</option><option value="-80">-80 °C freezer</option>
+    </select></label>
+    <label>Number of shelves <input name="shelves" type="number" min="1" max="10" step="1" value="4" required></label>
+    <div class="row">
+      <button class="primary" value="save">Create</button>
+      <button type="button" id="unitCancel">Cancel</button>
+    </div>
+  </form>
+</dialog>
 
 <dialog id="dlg">
   <form id="form" method="dialog">
@@ -102,13 +131,24 @@ function valid(d) {
       s.boxes.every(b => b.size >= 1 && b.size <= 12 && b.items && typeof b.items === 'object')));
 }
 
-let data;
-try { data = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
-if (!valid(data)) data = sample();
-let unitId = data.units[0]?.id, boxId = null, hit = null, editing = null;
+// store holds every profile; data is the one currently open
+const validStore = s => s && Array.isArray(s.profiles) && s.profiles.length > 0 &&
+  s.profiles.every(p => p && typeof p.id === 'string' && typeof p.name === 'string' && valid(p));
+// Inventories saved before profiles existed become the first profile
+const upgrade = d => validStore(d) ? d : valid(d) ? { current: 'first', profiles: [{ id: 'first', name: 'My lab', units: d.units }] } : null;
+
+let store;
+try { store = upgrade(JSON.parse(localStorage.getItem(KEY))); } catch (e) {}
+if (!store) store = upgrade(sample());
+let data, unitId, boxId = null, hit = null, editing = null;
+function openProfile(id) {
+  data = store.profiles.find(p => p.id === id) || store.profiles[0];
+  store.current = data.id; unitId = data.units[0]?.id; boxId = null; hit = null;
+}
+openProfile(store.current);
 
 function save() {
-  try { localStorage.setItem(KEY, JSON.stringify(data)); }
+  try { localStorage.setItem(KEY, JSON.stringify(store)); }
   catch (e) { alert('Could not save in this browser. Use Backup to keep a copy.'); }
 }
 
@@ -151,7 +191,7 @@ function removeFrom(list, obj) {
 
 function goTo(found) {
   unitId = found.unit.id; boxId = found.box.id; hit = found.pos; render();
-  $('content').scrollIntoView({ behavior: 'smooth' });
+  $('view3d').scrollIntoView({ behavior: 'smooth' });
 }
 const resultButton = (f, extra) => btn(
   `${f.item.name} → ${f.unit.name} / ${f.section.name} / ${f.box.name} / ${label(f.pos)}${extra}`,
@@ -161,12 +201,15 @@ function renderSidebar() {
   $('sidebar').replaceChildren(
     ...data.units.map(u => btn(u.name, () => { unitId = u.id; boxId = null; hit = null; render(); },
       'unit' + (u.id === unitId ? ' active' : ''))),
-    btn('+ Add fridge / freezer', () => {
-      const name = ask('Name of the fridge or freezer'); if (!name) return;
-      const u = { id: uid(), name, sections: [] };
-      data.units.push(u); unitId = u.id; boxId = null; save(); render();
-    }, 'unit'));
+    btn('+ Add fridge / freezer', () => { $('unitForm').reset(); $('unitDlg').showModal(); }, 'unit'));
 }
+$('unitCancel').onclick = () => $('unitDlg').close();
+$('unitForm').onsubmit = () => {
+  const { name, temp, shelves } = Object.fromEntries(new FormData($('unitForm')));
+  const unit = { id: uid(), name: name.trim() || `${temp} °C unit`, temp,
+    sections: Array.from({ length: Number(shelves) }, (_, i) => ({ id: uid(), name: `Shelf ${i + 1}`, boxes: [] })) };
+  data.units.push(unit); unitId = unit.id; boxId = null; hit = null; save(); render();
+};
 
 function renderContent() {
   const unit = data.units.find(u => u.id === unitId) || data.units[0];
@@ -175,8 +218,8 @@ function renderContent() {
   if (!unit) return;
   unitId = unit.id;
   root.append(el('div', { className: 'panel row' }, el('h2', { textContent: unit.name }),
-    btn('+ Section', () => {
-      const name = ask('Section name (shelf, rack, drawer)'); if (!name) return;
+    btn('+ Shelf', () => {
+      const name = ask('Shelf name', `Shelf ${unit.sections.length + 1}`); if (!name) return;
       unit.sections.push({ id: uid(), name, boxes: [] }); save(); render();
     }),
     btn('Rename', () => rename(unit)),
@@ -185,7 +228,7 @@ function renderContent() {
   unit.sections.forEach(section => {
     const panel = el('div', { className: 'panel' },
       el('div', { className: 'row' }, el('h3', { textContent: section.name }),
-        btn('+ Box', () => {
+        btn('+ Add reagent box', () => {
           const name = ask('Box name'); if (!name) return;
           const size = Number(ask('Grid size from 1 to 12 (9 means 9 × 9)', '9'));
           if (!Number.isInteger(size) || size < 1 || size > 12) return;
@@ -276,7 +319,7 @@ function download(name, text, type) {
   el('a', { href: url, download: name }).click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
-$('exportJson').onclick = () => download('inventory-backup.json', JSON.stringify(data, null, 2), 'application/json');
+$('exportJson').onclick = () => download('inventory-backup.json', JSON.stringify(store, null, 2), 'application/json');
 $('exportCsv').onclick = () => {
   const keys = ['name','type','lot','conc','qty','min','owner','expiry','notes'];
   const quote = v => { let s = String(v ?? ''); if (/^[=+\-@]/.test(s)) s = "'" + s; return `"${s.replace(/"/g, '""')}"`; };
@@ -288,17 +331,154 @@ $('importBtn').onclick = () => $('importFile').click();
 $('importFile').onchange = async e => {
   const file = e.target.files[0]; if (!file) return;
   try {
-    const incoming = JSON.parse(await file.text());
-    if (!valid(incoming)) throw new Error('bad file');
-    if (confirm('Replace the current inventory with this backup?')) {
-      data = incoming; unitId = data.units[0]?.id; boxId = null; save(); render();
+    const incoming = upgrade(JSON.parse(await file.text()));
+    if (!incoming) throw new Error('bad file');
+    if (confirm('Replace ALL profiles with this backup?')) {
+      store = incoming; switchProfile(store.current);
     }
   } catch (err) { alert('That is not a valid inventory backup.'); }
   e.target.value = '';
 };
 
-function render() { renderSidebar(); renderContent(); renderSearch(); renderAlerts(); }
+// Illustrative shapes by temperature; the shelf count comes from the unit itself
+const SHAPES = {
+  '4':   { w: 0.9, h: 1.7, d: 0.7, across: 3, color: 0xf2f2ee },
+  '-20': { w: 1.0, h: 1.9, d: 0.8, across: 3, color: 0xdfe5ea },
+  '-80': { w: 1.3, h: 1.9, d: 0.9, across: 4, color: 0xc9d6e2 }
+};
+// Units saved earlier have no temperature field, so read it from the name
+const shapeOf = unit => SHAPES[unit.temp] || SHAPES[unit.name.includes('80') ? '-80' : unit.name.includes('4 °C') ? '4' : '-20'];
+function update3D() {
+  const unit = data.units.find(u => u.id === unitId);
+  window.draw3D?.(unit, unit && shapeOf(unit), boxId, hit !== null);
+}
+window.update3D = update3D;
+window.pick3D = id => { boxId = id; hit = null; render(); };
+
+function switchProfile(id) { openProfile(id); $('search').value = ''; save(); render(); }
+function renderProfiles() {
+  $('profile').replaceChildren(...store.profiles.map(p => el('option', { value: p.id, textContent: p.name })));
+  $('profile').value = data.id;
+  $('deleteProfile').disabled = store.profiles.length === 1;
+}
+$('profile').onchange = () => switchProfile($('profile').value);
+$('addProfile').onclick = () => {
+  const name = ask('Profile name (for example, the PI or lab name)'); if (!name) return;
+  const p = { id: uid(), name, units: [] };
+  store.profiles.push(p); switchProfile(p.id);
+};
+$('renameProfile').onclick = () => rename(data);
+$('deleteProfile').onclick = () => {
+  if (store.profiles.length === 1 || !confirm(`Delete the profile "${data.name}" and all its fridges and reagents?`)) return;
+  store.profiles.splice(store.profiles.indexOf(data), 1); switchProfile(store.profiles[0].id);
+};
+
+function render() { renderProfiles(); update3D(); renderSidebar(); renderContent(); renderSearch(); renderAlerts(); }
 render();
+</script>
+<script type="module">
+const view = document.getElementById('view3d');
+try {
+  const THREE = await import('https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js');
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+  renderer.setPixelRatio(devicePixelRatio);
+  view.replaceChildren(renderer.domElement);
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 50);
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x667788, 2.2));
+  const sun = new THREE.DirectionalLight(0xffffff, 1.2); sun.position.set(2, 3, 4); scene.add(sun);
+  let root = new THREE.Group(), door, open = true, yaw = -0.35, pitch = 0.12, zoom = 1, height = 2, targets = [];
+
+  function block(parent, w, h, d, x, y, z, color, opacity = 1) {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d),
+      new THREE.MeshStandardMaterial({ color, transparent: opacity < 1, opacity }));
+    mesh.position.set(x, y, z); parent.add(mesh); return mesh;
+  }
+  function text(parent, value, width, x, y, z) {
+    const c = document.createElement('canvas'); c.width = 256; c.height = 64;
+    const g = c.getContext('2d');
+    g.fillStyle = '#fff'; g.fillRect(0, 0, 256, 64);
+    g.fillStyle = '#1d2733'; g.font = 'bold 30px system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(value, 128, 32, 244);
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(width, width / 4),
+      new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c) }));
+    m.position.set(x, y, z); parent.add(m);
+  }
+  function paint() {
+    const w = view.clientWidth, h = view.clientHeight;
+    renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix();
+    const dist = height * 2.2 * Math.max(1, 0.9 / camera.aspect) / zoom;
+    camera.position.set(dist * Math.sin(yaw) * Math.cos(pitch), dist * Math.sin(pitch), dist * Math.cos(yaw) * Math.cos(pitch));
+    camera.lookAt(0, 0, 0);
+    if (door) door.rotation.y = open ? -1.9 : 0;
+    renderer.render(scene, camera);
+  }
+  window.draw3D = (unit, model, selected, found) => {
+    root.traverse(o => { o.geometry?.dispose(); o.material?.map?.dispose(); o.material?.dispose(); });
+    scene.remove(root); root = new THREE.Group(); scene.add(root); targets = []; door = null;
+    if (!unit) return paint();
+    const { w, h, d, across, color } = model, t = 0.05;
+    height = h;
+    block(root, w, h, t, 0, 0, -d / 2, color);
+    block(root, t, h, d, -w / 2, 0, 0, color);
+    block(root, t, h, d, w / 2, 0, 0, color);
+    block(root, w, t, d, 0, h / 2, 0, color);
+    block(root, w, t, d, 0, -h / 2, 0, color);
+    const count = Math.max(1, unit.sections.length), gap = h / count;
+    for (let i = 0; i < count; i++) {
+      const floor = h / 2 - (i + 1) * gap + t / 2, section = unit.sections[i];
+      block(root, w - t, 0.02, d - t, 0, floor, 0, 0x8fa0ae);
+      if (!section) continue;
+      text(root, section.name, 0.28, w / 2 - 0.18, floor - 0.04, d / 2 + 0.01);
+      const slot = (w - 2 * t) / across;
+      const layers = Math.max(1, Math.ceil(section.boxes.length / (across * 2)));
+      const bh = Math.min(gap * 0.6, (gap - 0.1) / layers);
+      section.boxes.forEach((box, n) => {
+        const col = n % across, row = Math.floor(n / across) % 2, layer = Math.floor(n / (across * 2));
+        const x = -w / 2 + t + slot * (col + 0.5), y = floor + 0.015 + bh * (layer + 0.5);
+        const z = d / 4 - row * d / 2.4;
+        const on = box.id === selected;
+        const mesh = block(root, slot * 0.85, bh * 0.92, d * 0.36, x, y, z, on ? (found ? 0xd6006c : 0xf08c00) : 0x2f8f9d);
+        mesh.userData.id = box.id; targets.push(mesh);
+        text(root, box.name, slot * 0.8, x, y, z + d * 0.18 + 0.003);
+      });
+    }
+    door = new THREE.Group(); door.position.set(-w / 2, 0, d / 2 + 0.03); root.add(door);
+    block(door, w, h, 0.04, w / 2, 0, 0, 0x9fc4d8, 0.45);
+    block(door, 0.04, h * 0.35, 0.05, w - 0.1, 0, 0.04, 0x44515c);
+    // A search result opens the door so the box is visible
+    if (found) open = true;
+    paint();
+  };
+
+  let start = null, last = null;
+  view.onpointerdown = e => { start = last = [e.clientX, e.clientY]; view.setPointerCapture(e.pointerId); };
+  view.onpointermove = e => {
+    if (!last) return;
+    yaw = Math.max(-1.4, Math.min(1.4, yaw - (e.clientX - last[0]) * 0.008));
+    pitch = Math.max(-0.5, Math.min(1, pitch + (e.clientY - last[1]) * 0.006));
+    last = [e.clientX, e.clientY]; paint();
+  };
+  view.onpointerup = e => {
+    const tap = start && Math.hypot(e.clientX - start[0], e.clientY - start[1]) < 6;
+    start = last = null;
+    if (!tap) return;
+    const r = view.getBoundingClientRect(), ray = new THREE.Raycaster();
+    ray.setFromCamera(new THREE.Vector2((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1), camera);
+    // A closed door blocks taps on the boxes behind it
+    const first = ray.intersectObjects(open ? targets : [...targets, ...door.children])[0];
+    if (first?.object.userData.id) window.pick3D(first.object.userData.id);
+  };
+  view.onpointercancel = () => { start = last = null; };
+  document.getElementById('door').onclick = () => { open = !open; paint(); };
+  document.getElementById('zoomIn').onclick = () => { zoom = Math.min(2.5, zoom * 1.2); paint(); };
+  document.getElementById('zoomOut').onclick = () => { zoom = Math.max(0.6, zoom / 1.2); paint(); };
+  addEventListener('resize', paint);
+  window.update3D();
+} catch (err) {
+  console.error(err);
+  view.textContent = '3D view could not load. The box lists below still work.';
+}
 </script>
 </body>
 </html>
