@@ -27,6 +27,7 @@
   .empty { color: #8896a4; border-style: dashed; }
   .Enzyme { background: #ffe3b3; } .Primer { background: #cfe8ff; } .Antibody { background: #e8d5ff; }
   .Plasmid { background: #d4f2cf; } .Buffer { background: #fff4a8; } .Cells { background: #ffd1dc; } .Other { background: #e3e7eb; }
+  .Chemical { background: #c9efe9; } .picked { box-shadow: inset 0 0 0 4px #1259c3; }
   .warn { border: 3px solid #d9480f; }
   .hit { outline: 4px solid #d6006c; }
   .link { display: block; width: 100%; text-align: left; margin-bottom: 4px; }
@@ -90,11 +91,11 @@
     <label>Name <input name="name" required></label>
     <label>Type <select name="type">
       <option>Enzyme</option><option>Primer</option><option>Antibody</option><option>Plasmid</option>
-      <option>Buffer</option><option>Cells</option><option>Other</option>
+      <option>Chemical</option><option>Buffer</option><option>Cells</option><option>Other</option>
     </select></label>
     <label>Lot number <input name="lot"></label>
     <label>Concentration <input name="conc"></label>
-    <label>Quantity (number of tubes or aliquots) <input name="qty" type="number" min="0" step="any"></label>
+    <label>Quantity in each position <input name="qty" type="number" min="0" step="any"></label>
     <label>Low-stock alert at or below <input name="min" type="number" min="0" step="any"></label>
     <label>Owner <input name="owner"></label>
     <label>Expiry date <input name="expiry" type="date"></label>
@@ -248,17 +249,59 @@ function renderContent() {
   });
 }
 
+// Multi-select state, tied to one box
+let selecting = false, selBox = null, anchor = null;
+const picked = new Set();
+function resetSelection() { selecting = false; picked.clear(); anchor = null; }
+const allPositions = box => Array.from({ length: box.size * box.size },
+  (_, i) => `${Math.floor(i / box.size)}-${i % box.size}`);
+function pick(box, pos, range) {
+  const all = allPositions(box);
+  if (range && anchor) {
+    const [a, b] = [all.indexOf(anchor), all.indexOf(pos)].sort((x, y) => x - y);
+    all.slice(a, b + 1).forEach(p => picked.add(p));
+  } else if (picked.has(pos)) picked.delete(pos);
+  else picked.add(pos);
+  anchor = pos; render();
+}
+function selectionBar(box) {
+  if (!selecting) return el('div', { className: 'row' }, btn('Select multiple', () => { selecting = true; render(); }, 'primary'));
+  const fill = btn(`Fill ${picked.size} selected`, () => openForm(box, [...picked]), 'primary');
+  const empty = btn('Empty selected', () => {
+    if (!confirm(`Remove the contents of ${picked.size} selected positions?`)) return;
+    picked.forEach(p => delete box.items[p]); resetSelection(); save(); render();
+  }, 'danger');
+  fill.disabled = empty.disabled = !picked.size;
+  return el('div', {},
+    el('p', { textContent: 'Tap positions to select or unselect them. On a computer, Shift-click selects everything in between.' }),
+    el('div', { className: 'row' },
+      btn('Pick next empty...', () => {
+        const free = allPositions(box).filter(p => !box.items[p] && !picked.has(p));
+        const n = Number(ask(`How many empty positions? (${free.length} available)`));
+        if (!Number.isInteger(n) || n < 1) return;
+        if (n > free.length) { alert(`Only ${free.length} empty positions are available in this box.`); return; }
+        free.slice(0, n).forEach(p => picked.add(p)); render();
+      }),
+      btn('Clear', () => { picked.clear(); anchor = null; render(); }),
+      fill, empty,
+      btn('Done', () => { resetSelection(); render(); })));
+}
+
 function renderBox(section, box) {
+  if (selBox !== box.id) { resetSelection(); selBox = box.id; }
   const grid = el('div', { className: 'grid' });
   grid.style.gridTemplateColumns = `repeat(${box.size}, minmax(58px, 1fr))`;
   for (let r = 0; r < box.size; r++) for (let c = 0; c < box.size; c++) {
     const pos = `${r}-${c}`, item = box.items[pos];
-    const cell = btn(item ? `${label(pos)} ${item.name}` : label(pos), () => openItem(box, pos), 'cell');
+    const cell = btn(item ? `${label(pos)} ${item.name}` : label(pos),
+      e => selecting ? pick(box, pos, e.shiftKey) : openForm(box, [pos]), 'cell');
+    if (picked.has(pos)) cell.classList.add('picked');
+    if (selecting) cell.setAttribute('aria-pressed', picked.has(pos));
     if (item) {
-      cell.classList.add(['Enzyme','Primer','Antibody','Plasmid','Buffer','Cells'].includes(item.type) ? item.type : 'Other');
+      cell.classList.add(['Enzyme','Primer','Antibody','Plasmid','Chemical','Buffer','Cells'].includes(item.type) ? item.type : 'Other');
       if (status(item)) cell.classList.add('warn');
       cell.title = [item.name, item.type, status(item)].filter(Boolean).join(' | ');
-      cell.draggable = true;
+      cell.draggable = !selecting;
       cell.ondragstart = e => e.dataTransfer.setData('text/plain', pos);
     } else cell.classList.add('empty');
     if (pos === hit) cell.classList.add('hit');
@@ -267,7 +310,7 @@ function renderBox(section, box) {
     cell.ondrop = e => {
       e.preventDefault();
       const from = e.dataTransfer.getData('text/plain');
-      if (!box.items[from] || from === pos) return;
+      if (selecting || !box.items[from] || from === pos) return;
       const moving = box.items[from];
       if (box.items[pos]) box.items[from] = box.items[pos]; else delete box.items[from];
       box.items[pos] = moving; save(); render();
@@ -279,26 +322,40 @@ function renderBox(section, box) {
       btn('Download Excel', () => exportExcel(box)),
       btn('Rename box', () => rename(box)),
       btn('Delete box', () => removeFrom(section.boxes, box), 'danger')),
+    selectionBar(box),
     el('div', { className: 'scroll' }, grid));
 }
 
-function openItem(box, pos) {
-  editing = { box, pos };
-  const item = box.items[pos], f = $('form');
+// One form for a single position or many at once
+function openForm(box, positions) {
+  editing = { box, positions };
+  const f = $('form'), many = positions.length > 1;
   f.reset();
-  if (item) for (const [k, v] of Object.entries(item)) if (f.elements[k]) f.elements[k].value = v;
-  $('dlgTitle').textContent = `${box.name}: position ${label(pos)}`;
-  $('remove').hidden = !item;
+  // Prefill only the values that every selected position already shares
+  const items = positions.map(p => box.items[p]);
+  if (items.every(Boolean)) [...f.elements].forEach(input => {
+    const v = items[0][input.name];
+    if (input.name && v !== undefined && items.every(i => i[input.name] === v)) input.value = v;
+  });
+  else if (many) f.elements.qty.value = 1;
+  $('dlgTitle').textContent = many ? `${box.name}: ${positions.length} positions`
+    : `${box.name}: position ${label(positions[0])}`;
+  $('remove').hidden = many || !items[0];
   $('dlg').showModal();
 }
 $('form').onsubmit = () => {
   const item = Object.fromEntries(new FormData($('form')));
-  editing.box.items[editing.pos] = item; save(); render();
+  const { box, positions } = editing;
+  const filled = positions.filter(p => box.items[p]).length;
+  if (positions.length > 1 && filled &&
+      !confirm(`${filled} selected position(s) already have contents. Replace them?`)) return;
+  positions.forEach(p => { box.items[p] = { ...item }; });
+  resetSelection(); save(); render();
 };
 $('cancel').onclick = () => $('dlg').close();
 $('remove').onclick = () => {
   if (!confirm('Delete this item?')) return;
-  delete editing.box.items[editing.pos]; $('dlg').close(); save(); render();
+  delete editing.box.items[editing.positions[0]]; $('dlg').close(); save(); render();
 };
 
 function renderSearch() {
