@@ -87,6 +87,7 @@
   <span id="viewNote">View only: a snapshot shared by the owner.</span>
   <input id="search" type="search" placeholder="Search name, lot, owner...">
   <button id="cloudBtn">Cloud sync</button><span id="cloudStatus" style="font-size:12px;color:#9aa4b8"></span>
+  <button id="ownerBtn" hidden>🔒 Owner sign in to edit</button>
   <button id="shop">Shopping list</button>
   <button id="printBox">Print box map</button>
   <button id="bulkBtn">Bulk import</button><button id="bulkTpl">Template</button><input id="bulkFile" type="file" accept=".csv,.tsv,.xlsx,.xls" hidden>
@@ -276,6 +277,7 @@ try {
 } catch (e) {}
 let viewer = !!SNAP || params.has('view') || !isOwner;
 document.body.classList.toggle('viewer', viewer);
+$('ownerBtn').hidden = !viewer || !!SNAP;   // a published snapshot file stays read-only
 if (SNAP) $('home').hidden = true;
 let lastShared = '';
 async function fetchShared() {
@@ -1121,10 +1123,14 @@ window.addEventListener('online', cloudStart);
 
 $('cloudBtn').onclick = () => {
   const f = $('cloudForm').elements;
-  f.url.value = cloudUrl(); f.key.value = cloudApiKey(); f.email.value = cloud.email || ''; f.password.value = ''; f.share.checked = !!cloud.share;
-  $('cloudMsg').textContent = sess ? 'Connected. Sign in again to change account.' : '';
+  f.url.value = cloudUrl(); f.key.value = cloudApiKey(); f.email.value = cloud.email || ''; f.password.value = '';
+  // A viewer who signs in keeps the public copy online if one is currently being shown
+  f.share.checked = !!cloud.share || (viewer && !!lastShared);
+  $('cloudMsg').textContent = viewer ? 'Sign in with the owner email and password to edit.'
+    : sess ? 'Connected. Sign in again to change account.' : '';
   $('cloudDlg').showModal();
 };
+$('ownerBtn').onclick = () => $('cloudBtn').onclick();
 $('cloudCancel').onclick = () => $('cloudDlg').close();
 $('cloudOff').onclick = () => { sess = null; localStorage.removeItem(CLOUD_SESS); setCloud('Cloud: signed out'); $('cloudDlg').close(); };
 $('cloudForm').onsubmit = async e => {
@@ -1139,8 +1145,17 @@ $('cloudForm').onsubmit = async e => {
       await authCall('password', { email: cloud.email, password: f.password.value });
       f.password.value = '';
       const rows = await db('GET', '?select=data,updated_at');
+      const wasViewer = viewer;
+      if (wasViewer) {
+        if (!rows.length) throw new Error('Signed in, but no private inventory was found in the cloud.');
+        // Unlock editing only after the login and the private data both succeeded
+        viewer = false;
+        document.body.classList.remove('viewer');
+        $('ownerBtn').hidden = true;
+        try { localStorage.setItem('azizlab.owner', '1'); } catch (e) {}
+      }
       if (!rows.length) { setStamp(null); cloudSoon(); }
-      else if (localStorage.getItem(KEY) === null || confirm("The cloud already has an inventory.\n\nOK = load it here (replaces this device's data).\nCancel = overwrite the cloud with this device's data.")) adopt(rows[0]);
+      else if (wasViewer || localStorage.getItem(KEY) === null || confirm("The cloud already has an inventory.\n\nOK = load it here (replaces this device's data).\nCancel = overwrite the cloud with this device's data.")) adopt(rows[0]);
       else { setStamp(rows[0].updated_at); cloudSoon(); }
     }
     await applyShare();
