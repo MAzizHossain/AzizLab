@@ -58,7 +58,6 @@
 <main>
   <div class="eyebrow">PUB-04 // Mohammed Aziz Hossain</div>
   <h1>Research Showcase</h1>
-  <p class="sub">Loaded directly from your <code>publications.json</code> on <code>mazizhossain.github.io</code>, paired with generated molecular &amp; cellular visuals for each study.</p>
 
   <div id="publications">
     <div class="status-msg">Loading publications from publications.json...</div>
@@ -71,6 +70,15 @@
 
   function esc(s) {
     return String(s || '').replace(/[&<>"']/g, m => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[m]));
+  }
+  function sanitizeInline(html) {
+    const tmp = document.createElement('div');
+    tmp.innerHTML = String(html || '');
+    tmp.querySelectorAll('*').forEach(el => {
+      if (!/^(I|EM|B|STRONG|SUB|SUP)$/i.test(el.tagName)) el.replaceWith(document.createTextNode(el.textContent));
+      else for (const a of [...el.attributes]) el.removeAttribute(a.name);
+    });
+    return tmp.innerHTML;
   }
 
   function visualFor(title, journal) {
@@ -163,8 +171,8 @@
         <div class="vis" aria-hidden="true">${visualFor(p.title, p.journal)}</div>
         <div>
           <div class="meta">${esc(p.journal)}${p.year ? ' · ' + esc(p.year) : ''}</div>
-          <h2><a href="${doiUrl}" target="_blank" rel="noopener noreferrer">${esc(p.title)}</a></h2>
-          <div class="authors">${esc(p.authors)}</div>
+          <h2><a href="${doiUrl}" target="_blank" rel="noopener noreferrer">${sanitizeInline(p.title)}</a></h2>
+          <div class="authors">${sanitizeInline(p.authors)}</div>
           <div class="links">
             ${p.doi ? `<a class="btn" href="${doiUrl}" target="_blank" rel="noopener noreferrer">Open DOI &#8599;</a>` : ''}
           </div>
