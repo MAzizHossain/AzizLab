@@ -447,60 +447,67 @@ try {
     return grp;
   }
 
-  const ROOM_W = 12, ROOM_D = 7.6;
-  function buildRoomShell(name, nodes, fy) {
+  function buildRoomShell(r, doors, fy) {
     const wallM = { color: 0x2a3d58, metalness: 0.3, roughness: 0.6 };
     const trim = { color: 0x4cc9ff, emissive: 0x4cc9ff, emissiveIntensity: 0.5 };
-    const H = 0.55, T = 0.12, hw = ROOM_W / 2, hd = ROOM_D / 2, doors = nodes.filter(n => n.lmKind === 'door');
-    const nop = m => { m.userData.nopick = true; return m; };
-    nop(makeMesh(root, new THREE.BoxGeometry(ROOM_W, 0.06, ROOM_D), 0, fy - 0.04, 0, { color: 0x0d1626, metalness: 0.2, roughness: 0.8 }));
-    const wall = (len, x, z, alongX) => {
-      const gaps = doors.filter(d => alongX ? Math.abs(d.z - z) < 0.6 : Math.abs(d.x - x) < 0.6)
-        .map(d => { const c = alongX ? d.x : d.z; return [c - d.w / 2, c + d.w / 2]; }).sort((a, b) => a[0] - b[0]);
-      const hi = len / 2; let cur = -len / 2;
+    const H = 0.55, T = 0.12, nop = m => { m.userData.nopick = true; return m; };
+    const x0 = r.cx - r.w / 2, x1 = r.cx + r.w / 2, z0 = r.cz - r.d / 2, z1 = r.cz + r.d / 2;
+    nop(makeMesh(root, new THREE.BoxGeometry(r.w, 0.06, r.d), r.cx, fy - 0.04, r.cz, { color: 0x0d1626, metalness: 0.2, roughness: 0.8 }));
+    const wall = (a0, a1, fixed, alongX) => {
+      const gaps = doors.filter(d => (alongX ? Math.abs(d.z - fixed) : Math.abs(d.x - fixed)) < 0.6)
+        .map(d => { const c = alongX ? d.x : d.z, h = (alongX ? d.aw : d.az) / 2; return [c - h, c + h]; }).sort((a, b) => a[0] - b[0]);
+      let cur = a0;
       const seg = (a, b) => {
         if (b - a < 0.05) return;
-        const m = (a + b) / 2, l = b - a, px = alongX ? m : x, pz = alongX ? z : m;
+        const m = (a + b) / 2, l = b - a, px = alongX ? m : fixed, pz = alongX ? fixed : m;
         nop(makeMesh(root, new THREE.BoxGeometry(alongX ? l : T, H, alongX ? T : l), px, fy + H / 2, pz, wallM));
         nop(makeMesh(root, new THREE.BoxGeometry(alongX ? l : T + 0.02, 0.025, alongX ? T + 0.02 : l), px, fy + H + 0.012, pz, trim));
       };
-      gaps.forEach(([a, b]) => { seg(cur, Math.min(a, hi)); cur = Math.max(cur, Math.min(b, hi)); });
-      seg(cur, hi);
+      gaps.forEach(([a, b]) => { seg(cur, Math.min(a, a1)); cur = Math.max(cur, Math.min(b, a1)); });
+      seg(cur, a1);
     };
-    wall(ROOM_W, 0, -hd, true); wall(ROOM_W, 0, hd, true); wall(ROOM_D, -hw, 0, false); wall(ROOM_D, hw, 0, false);
-    if (name) nop(makeLabel(root, name, 2.4, -hw + 1.4, fy + 0.95, -hd));
+    wall(x0, x1, z0, true); wall(x0, x1, z1, true); wall(z0, z1, x0, false); wall(z0, z1, x1, false);
+    if (r.name) nop(makeLabel(root, r.name, 2.4, x0 + 1.4, fy + 0.95, z0));
   }
 
   function drawFullMap(cfg) {
     mode = 'map';
-    const { nodes, activeUnitId, selected, hitPos, searchQ } = cfg;
-    const maxH = 1.98;
-    const xs = [0, ...nodes.map(n => Math.abs(n.x) + n.w)];
-    const zs = [0, ...nodes.map(n => Math.abs(n.z) + n.d)];
+    const { activeUnitId, selected, hitPos, searchQ, rooms } = cfg;
+    if (!rooms?.length) return;
+    const maxH = 1.98, fy = -maxH / 2 - 0.05;
+    const minX = Math.min(...rooms.map(r => r.cx - r.w / 2)), maxX = Math.max(...rooms.map(r => r.cx + r.w / 2));
+    const maxD = Math.max(...rooms.map(r => r.d));
     height = maxH;
-    spanX = Math.max(ROOM_W + 0.8, Math.max(...xs) * 2.1, Math.max(...zs) * 2.2);
-    addPedestal(-maxH / 2 - 0.05, spanX);
-    buildRoomShell(cfg.roomName || '', nodes, -maxH / 2 - 0.05);
+    spanX = Math.max(maxX - minX, maxD * 1.5) + 0.8;
+    addPedestal(fy, spanX);
+    const doors = rooms.flatMap(r => r.nodes.filter(n => n.lmKind === 'door').map(n => {
+      const q = Math.abs(Math.sin(n.rot || 0)) > 0.7;
+      return { x: n.x + r.cx, z: n.z + r.cz, aw: q ? n.d : n.w, az: q ? n.w : n.d };
+    }));
 
-    nodes.forEach(n => {
-      let g;
-      if (n.type === 'unit') {
-        const isAct = n.unit.id === activeUnitId;
-        g = buildUnitGroup(root, n.unit, n.model, selected, hitPos, searchQ, isAct, true);
-        g.position.set(n.x, -(maxH - n.model.h) / 2, n.z);
-        if (isAct) {
-          const pad = new THREE.Mesh(new THREE.RingGeometry(n.w * 0.55, n.w * 0.62, 32),
-            new THREE.MeshBasicMaterial({ color: 0x4cc9ff, side: THREE.DoubleSide, transparent: true, opacity: 0.55 }));
-          pad.rotation.x = -Math.PI / 2; pad.position.set(n.x, -maxH / 2 - 0.04, n.z); root.add(pad);
+    rooms.forEach(r => {
+      buildRoomShell(r, doors, fy);
+      r.nodes.forEach(n => {
+        const X = n.x + r.cx, Z = n.z + r.cz;
+        let g;
+        if (n.type === 'unit') {
+          const isAct = n.unit.id === activeUnitId;
+          g = buildUnitGroup(root, n.unit, n.model, selected, hitPos, searchQ, isAct, true);
+          g.position.set(X, -(maxH - n.model.h) / 2, Z);
+          if (isAct) {
+            const pad = new THREE.Mesh(new THREE.RingGeometry(n.w * 0.55, n.w * 0.62, 32),
+              new THREE.MeshBasicMaterial({ color: 0x4cc9ff, side: THREE.DoubleSide, transparent: true, opacity: 0.55 }));
+            pad.rotation.x = -Math.PI / 2; pad.position.set(X, -maxH / 2 - 0.04, Z); root.add(pad);
+          }
+        } else if (n.type === 'landmark') {
+          g = buildLandmarkGroup(root, n);
+          g.position.set(X, 0, Z);
+        } else {
+          g = buildCabinetGroup(root, n.type, n.cab.name, n.cab.items, searchQ);
+          g.position.set(X, -(maxH - 1.9) / 2, Z);
         }
-      } else if (n.type === 'landmark') {
-        g = buildLandmarkGroup(root, n);
-        g.position.set(n.x, 0, n.z);
-      } else {
-        g = buildCabinetGroup(root, n.type, n.cab.name, n.cab.items, searchQ);
-        g.position.set(n.x, -(maxH - 1.9) / 2, n.z);
-      }
-      g.rotation.y = -(n.rot || 0);
+        g.rotation.y = -(n.rot || 0);
+      });
     });
     if (hitPos !== null || searchQ) open = true;
   }
