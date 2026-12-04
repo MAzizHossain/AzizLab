@@ -67,7 +67,7 @@
   #tabs button { min-width: 120px; }
   #viewNote { display: none; width: 100%; color: #4cc9ff; }
   body.viewer #viewNote { display: block; }
-  body.viewer :is(.editonly, #addProfile, #renameProfile, #deleteProfile, #importBtn, #exportJson, #publish, #syncBtn, #syncStatus) { display: none; }
+  body.viewer :is(.editonly, #addProfile, #renameProfile, #deleteProfile, #importBtn, #bulkBtn, #bulkTpl, #bulkFile, #exportJson, #publish, #syncBtn, #syncStatus) { display: none; }
 </style>
 </head>
 <body>
@@ -82,6 +82,8 @@
   <button id="syncBtn">Live sync</button><span id="syncStatus" style="font-size:12px;color:#9aa4b8"></span>
   <span id="viewNote">View only: a snapshot shared by the owner.</span>
   <input id="search" type="search" placeholder="Search name, lot, owner...">
+  <button id="shop">Shopping list</button>
+  <button id="bulkBtn">Bulk import</button><button id="bulkTpl">Template</button><input id="bulkFile" type="file" accept=".csv,.tsv,.xlsx,.xls" hidden>
   <button id="exportJson">Backup</button>
   <button id="exportXlsx">Excel (all boxes)</button>
   <button id="exportCsv">CSV</button>
@@ -165,7 +167,7 @@
 <dialog id="stockDlg">
   <form id="stockForm" method="dialog">
     <h3 id="stockTitle"></h3>
-    <datalist id="stockCats"></datalist>
+    <datalist id="stockCats"></datalist><datalist id="stockShelfList"></datalist>
     <div id="stockFields"></div>
     <div class="row">
       <button class="primary" value="save" id="stockSave">Save</button>
@@ -596,7 +598,7 @@ function loadExcel() {
   });
 }
 const FIELDS = [['name','Name'],['type','Type'],['lot','Lot number'],['conc','Concentration'],['aliquot','Aliquot amount'],['qty','Quantity'],
-  ['min','Low-stock level'],['owner','Owner'],['expiry','Expiry date'],['seqKind','Sequence type'],['seq','Sequence'],['target','Target'],['notes','Notes']];
+  ['min','Low-stock level'],['owner','Owner'],['expiry','Expiry date'],['storeAt','Store at (°C)'],['lastUsed','Last used'],['seqKind','Sequence type'],['seq','Sequence'],['target','Target'],['notes','Notes']];
 const sortPos = (a, b) => { const x = a.split('-').map(Number), y = b.split('-').map(Number); return x[0] - y[0] || x[1] - y[1]; };
 
 // With a box given, export only that box; otherwise every box in the open profile
@@ -618,7 +620,7 @@ async function exportExcel(only) {
   const titles = ['Position', ...FIELDS.map(f => f[1])];
   if (!only) addSheet('All items', [['Fridge / freezer', 'Shelf', 'Temperature', 'Box', ...titles],
     ...boxes.flatMap(b => itemRows(b.box).map(r => [b.unit.name, b.section.name, b.section.temp === undefined ? '' : tempLabel(b.section.temp), b.box.name, ...r]))],
-    [20, 12, 12, 18, 9, 24, 10, 14, 14, 16, 9, 15, 12, 12, 12, 40, 16, 30]);
+    [20, 12, 12, 18, 9, 24, 10, 14, 14, 16, 9, 15, 12, 12, 12, 12, 12, 40, 16, 30]);
   boxes.forEach(({ unit, section, box }, i) => {
     // Excel sheet names: 31 characters at most, some symbols banned; the number keeps them unique
     const sheetName = `${i + 1} ${box.name}`.replace(/[\\/?*:\[\]']/g, ' ').slice(0, 31).trim();
@@ -804,12 +806,12 @@ const STOCK = {
   equipment: { title: 'Equipment & consumables', singular: 'Equipment item', add: '+ Add equipment',
     cats: ['Pipettes', 'Pipette tips', 'Tubes & falcons', 'Microplates & dishes', 'Glassware', 'Instruments', 'Gloves & PPE', 'Other'],
     fields: [['name', 'Name', 'text'], ['category', 'Category', 'cat'], ['qty', 'Quantity', 'number'], ['unit', 'Counted in', 'select', ['', 'pieces', 'packs', 'boxes']],
-      ['min', 'Low-stock alert at or below', 'number'], ['lastUsed', 'Last used', 'date'], ['location', 'Location (cabinet, drawer, bench)', 'text'], ['supplier', 'Supplier', 'text'],
+      ['min', 'Low-stock alert at or below', 'number'], ['lastUsed', 'Last used', 'date'], ['location', 'Shelf / location', 'shelf'], ['supplier', 'Supplier', 'text'],
       ['catalog', 'Catalog number', 'text'], ['notes', 'Notes', 'area']] },
   chemicals: { title: 'Chemical bottles', singular: 'Chemical', add: '+ Add chemical',
     cats: ['Salts & powders', 'Acids', 'Bases', 'Solvents', 'Media & agar', 'Detergents & solutions', 'Stains & dyes', 'Other'],
     fields: [['name', 'Name', 'text'], ['category', 'Category', 'cat'], ['conc', 'Concentration (if a solution)', 'text'], ['qty', 'Amount left', 'number'], ['unit', 'Unit', 'select', UNITS],
-      ['min', 'Low-stock alert at or below', 'number'], ['lastUsed', 'Last used', 'date'], ['location', 'Location (cabinet, shelf)', 'text'], ['cas', 'CAS number', 'text'], ['lot', 'Lot number', 'text'],
+      ['min', 'Low-stock alert at or below', 'number'], ['lastUsed', 'Last used', 'date'], ['location', 'Shelf / location', 'shelf'], ['cas', 'CAS number', 'text'], ['lot', 'Lot number', 'text'],
       ['expiry', 'Expiry date', 'date'], ['hazard', 'Hazard', 'select', ['', 'Corrosive', 'Flammable', 'Toxic', 'Irritant', 'Oxidiser', 'Other']],
       ['supplier', 'Supplier', 'text'], ['notes', 'Notes', 'area']] }
 };
@@ -820,14 +822,16 @@ function openStock(kind, item) {
   $('stockTitle').textContent = item ? `${cfg.singular}: ${item.name}` : `Add ${cfg.singular.toLowerCase()}`;
   const used = [...new Set((data[kind] || []).map(i => i.category).filter(Boolean))];
   $('stockCats').replaceChildren(...[...new Set([...cfg.cats, ...used])].map(c => el('option', { value: c })));
+  $('stockShelfList').replaceChildren(...(data.stockShelves?.[kind] || []).map(c => el('option', { value: c })));
   $('stockFields').replaceChildren(...cfg.fields.map(([k, text, type, opts]) => {
     let input;
     if (type === 'area') input = el('textarea', { name: k, rows: 2 });
     else if (type === 'select') input = el('select', { name: k }, ...opts.map(o => el('option', { value: o, textContent: o || '—' })));
     else {
-      input = el('input', { name: k, type: type === 'cat' ? 'text' : type, required: k === 'name' });
+      input = el('input', { name: k, type: ['cat', 'shelf'].includes(type) ? 'text' : type, required: k === 'name' });
       if (type === 'number') { input.min = 0; input.step = 'any'; }
       if (type === 'cat') input.setAttribute('list', 'stockCats');
+      if (type === 'shelf') input.setAttribute('list', 'stockShelfList');
     }
     if (item && item[k] !== undefined) input.value = item[k];
     input.disabled = viewer;
@@ -850,21 +854,47 @@ $('stockRemove').onclick = () => {
   $('stockDlg').close(); save(); render();
 };
 
+const shelfList = () => ((data.stockShelves ||= {})[tab] ||= []);
+function addShelf() {
+  const n = ask('Shelf or cabinet name'); if (!n) return;
+  if (shelfList().includes(n)) { alert('That shelf already exists.'); return; }
+  shelfList().push(n); save(); render();
+}
+function renameShelf(old) {
+  const n = ask('New name', old); if (!n || n === old) return;
+  if (shelfList().includes(n)) { alert('That shelf already exists.'); return; }
+  const l = shelfList(); l[l.indexOf(old)] = n;
+  (data[tab] || []).forEach(i => { if (i.location === old) i.location = n; });
+  save(); render();
+}
+function deleteShelf(name) {
+  if (!confirm(`Delete the shelf "${name}"? Its items stay in the list under "No shelf".`)) return;
+  const l = shelfList(); l.splice(l.indexOf(name), 1);
+  (data[tab] || []).forEach(i => { if (i.location === name) i.location = ''; });
+  save(); render();
+}
 function renderStock() {
-  const cfg = STOCK[tab], list = data[tab] || [], q = $('search').value.trim().toLowerCase();
-  const shown = list.filter(i => !q || Object.values(i).join(' ').toLowerCase().includes(q))
-    .sort((a, b) => (a.category || '').localeCompare(b.category || '') || a.name.localeCompare(b.name));
+  const cfg = STOCK[tab], list = data[tab] || [], shelves = shelfList(), q = $('search').value.trim().toLowerCase();
+  const match = i => !q || Object.values(i).join(' ').toLowerCase().includes(q);
+  const names = [...shelves, ...new Set(list.map(i => i.location).filter(l => l && !shelves.includes(l)))];
+  const groups = [...names, ''].map(n => ({ n, items: list.filter(i => (i.location || '') === n && match(i))
+      .sort((a, b) => (a.category || '').localeCompare(b.category || '') || a.name.localeCompare(b.name)) }))
+    .filter(g => g.items.length || (!q && shelves.includes(g.n)));
   const td = (t, extra = '') => el('td', { textContent: t, style: 'padding:6px 8px;border-top:1px solid var(--line);' + extra });
   const row = i => el('tr', { style: 'cursor:pointer', tabIndex: 0, onclick: () => openStock(tab, i), onkeydown: e => { if (e.key === 'Enter') openStock(tab, i); } },
     td(i.conc ? `${i.name} (${i.conc})` : i.name), td(i.category || ''), td([i.qty, i.unit].filter(Boolean).join(' ')),
-    td([i.location, i.hazard].filter(Boolean).join(' · ')), td(status(i), 'color:#ff6a1a'),
+    td(i.hazard || ''), td(status(i), 'color:#ff6a1a'),
     el('td', { style: 'padding:6px 8px;border-top:1px solid var(--line)' }, btn('Use one', e => { e.stopPropagation(); useOne(i); save(); render(); })));
+  const table = items => el('div', { className: 'scroll' }, el('table', { style: 'width:100%;border-collapse:collapse;font-size:14px' },
+    el('thead', {}, el('tr', {}, ...['Name', 'Category', 'Amount', 'Hazard', 'Status', ''].map(h => el('th', { textContent: h, style: 'text-align:left;padding:6px 8px' })))),
+    el('tbody', {}, ...items.map(row))));
+  const group = g => el('div', { style: 'margin-bottom:14px' },
+    el('div', { className: 'row' }, el('h3', { textContent: g.n || (shelves.length ? 'No shelf' : 'All items') }),
+      ...(shelves.includes(g.n) ? [btn('Rename', () => renameShelf(g.n)), btn('Delete', () => deleteShelf(g.n))] : [])),
+    g.items.length ? table(g.items) : el('small', { textContent: 'Empty shelf', style: 'color:#9aa4b8' }));
   $('content').replaceChildren(el('div', { className: 'panel' },
-    el('div', { className: 'row' }, el('h2', { textContent: cfg.title }), btn(cfg.add, () => openStock(tab))),
-    shown.length ? el('div', { className: 'scroll' }, el('table', { style: 'width:100%;border-collapse:collapse;font-size:14px' },
-      el('thead', {}, el('tr', {}, ...['Name', 'Category', 'Amount', 'Location / hazard', 'Status', ''].map(h => el('th', { textContent: h, style: 'text-align:left;padding:6px 8px' })))),
-      el('tbody', {}, ...shown.map(row))))
-      : el('p', { textContent: list.length ? 'No matches.' : 'Nothing here yet.', style: 'color:#9aa4b8' })));
+    el('div', { className: 'row' }, el('h2', { textContent: cfg.title }), btn(cfg.add, () => openStock(tab)), btn('+ Shelf', addShelf)),
+    ...(groups.length ? groups.map(group) : [el('p', { textContent: list.length ? 'No matches.' : 'Nothing here yet. Add a shelf or an item.', style: 'color:#9aa4b8' })])));
 }
 function renderTabs() {
   document.body.classList.toggle('stock', tab !== 'reagents');
@@ -872,6 +902,74 @@ function renderTabs() {
   $('tabs').replaceChildren(...[['reagents', 'Reagents'], ['equipment', 'Equipment'], ['chemicals', 'Chemicals']]
     .map(([k, t]) => btn(`${t} (${count[k]})`, () => { tab = k; hit = null; render(); }, k === tab ? 'active' : '')));
 }
+const csvQuote = v => { let t = String(v ?? ''); if (/^[=+\-@]/.test(t)) t = "'" + t; return `"${t.replace(/"/g, '""')}"`; };
+const toCsv = rows => '\ufeff' + rows.map(r => r.map(csvQuote).join(',')).join('\n');
+$('shop').onclick = () => {
+  const need = f => /low stock|expired|expires soon/.test(f);
+  const rows = [
+    ...allItems().filter(f => need(status(f.item, f.section))).map(f => ['Reagent', f.item.name, f.item.type, f.item.qty, '', f.item.min, status(f.item, f.section), '', '', `${f.unit.name} / ${f.section.name} / ${f.box.name} ${label(f.pos)}`]),
+    ...['equipment', 'chemicals'].flatMap(k => (data[k] || []).filter(i => need(status(i))).map(i =>
+      [k === 'equipment' ? 'Equipment' : 'Chemical', i.name, i.category, i.qty, i.unit, i.min, status(i), i.supplier, i.catalog || i.cas, i.location]))];
+  if (!rows.length) { alert('Nothing is low or expired right now.'); return; }
+  download('shopping-list.csv', toCsv([['kind', 'name', 'type/category', 'quantity', 'unit', 'low-stock level', 'why', 'supplier', 'catalog/CAS', 'location'], ...rows]), 'text/csv');
+};
+
+// Bulk import: CSV works offline; Excel files need the internet (same library as the Excel export)
+function parseCSV(text) {
+  const rows = []; let row = [], cell = '', q = false;
+  const d = !text.includes(',') && text.includes('\t') ? '\t' : ',';
+  text = text.replace(/^\ufeff/, '');
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) { if (c === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += c; }
+    else if (c === '"') q = true;
+    else if (c === d) { row.push(cell); cell = ''; }
+    else if (c === '\n' || c === '\r') { if (c === '\r' && text[i + 1] === '\n') i++; row.push(cell); rows.push(row); row = []; cell = ''; }
+    else cell += c;
+  }
+  if (cell || row.length) { row.push(cell); rows.push(row); }
+  return rows.filter(r => r.some(x => x.trim()));
+}
+async function readTable(file) {
+  if (/\.(csv|tsv|txt)$/i.test(file.name)) return parseCSV(await file.text());
+  await loadExcel();
+  const book = XLSX.read(await file.arrayBuffer(), { cellDates: true });
+  const iso = v => v instanceof Date ? new Date(v - v.getTimezoneOffset() * 60000).toISOString().slice(0, 10) : String(v);
+  return XLSX.utils.sheet_to_json(book.Sheets[book.SheetNames[0]], { header: 1, raw: true, defval: '' })
+    .map(r => r.map(iso)).filter(r => r.some(x => x.trim()));
+}
+const bulkFields = () => tab === 'reagents' ? [['box', 'Box'], ...FIELDS] : STOCK[tab].fields.map(f => [f[0], f[1]]);
+$('bulkTpl').onclick = () => download(`${tab}-template.csv`, toCsv([bulkFields().map(f => f[0])]), 'text/csv');
+$('bulkBtn').onclick = () => $('bulkFile').click();
+$('bulkFile').onchange = async () => {
+  const file = $('bulkFile').files[0]; $('bulkFile').value = ''; if (!file) return;
+  let rows;
+  try { rows = await readTable(file); } catch (e) { alert('Could not read that file. Excel files need an internet connection; CSV works offline.'); return; }
+  const norm = t => String(t).toLowerCase().replace(/[^a-z0-9]/g, '');
+  const map = { shelf: 'location' };
+  bulkFields().forEach(([k, l]) => { map[norm(k)] = k; map[norm(l)] = k; });
+  const cols = (rows.shift() || []).map(h => map[norm(h)]);
+  const objs = rows.map(r => { const o = {}; cols.forEach((k, i) => { if (k && String(r[i] ?? '').trim()) o[k] = String(r[i]).trim(); }); return o; }).filter(o => o.name);
+  if (!objs.length) { alert('No rows with a name were found. Use the Template button for the right columns.'); return; }
+  if (!confirm(`Import ${objs.length} row(s) into ${tab}?`)) return;
+  let done = 0, skipped = 0;
+  if (tab === 'reagents') {
+    const boxes = data.units.flatMap(u => u.sections.flatMap(s => s.boxes));
+    const types = ['Enzyme', 'Primer', 'gRNA', 'Antibody', 'Plasmid', 'Chemical', 'Buffer', 'Cells', 'Other'];
+    objs.forEach(o => {
+      const box = boxes.find(b => b.name.toLowerCase() === (o.box || '').toLowerCase());
+      let pos = null;
+      if (box) for (let r = 0; r < box.size && !pos; r++) for (let c = 0; c < box.size && !pos; c++) if (!box.items[`${r}-${c}`]) pos = `${r}-${c}`;
+      if (!pos) { skipped++; return; }
+      delete o.box;
+      o.type = types.find(t => t.toLowerCase() === (o.type || '').toLowerCase()) || 'Other';
+      if (o.seq) { o.seq = cleanSeq(o.seq); if (!SEQ_OK[o.seqKind]?.test(o.seq)) { delete o.seq; delete o.seqKind; } } else delete o.seqKind;
+      box.items[pos] = o; done++;
+    });
+  } else { objs.forEach(o => { (data[tab] ||= []).push({ id: uid(), ...o }); done++; }); }
+  save(); render();
+  alert(`Imported ${done} row(s).` + (skipped ? ` Skipped ${skipped}: the box name was not found or the box is full.` : ''));
+};
 $('search').oninput = () => tab === 'reagents' ? renderSearch() : renderStock();
 
 function render() { renderTabs(); renderProfiles(); if (tab === 'reagents') { update3D(); renderSidebar(); renderContent(); } else renderStock(); renderSearch(); renderAlerts(); renderNote(); }
