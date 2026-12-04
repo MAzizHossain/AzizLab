@@ -63,6 +63,12 @@
           <button type="button" id="zoomIn" aria-label="Zoom in">+</button>
           <button type="button" id="zoomOut" aria-label="Zoom out">−</button>
         </div>
+        <div class="row" id="roomBar" style="display:none">
+          <select id="roomSel" style="width:auto"></select>
+          <button type="button" id="roomAdd" class="editonly">+ Room</button>
+          <button type="button" id="roomRen" class="editonly">Rename</button>
+          <button type="button" id="roomDel" class="editonly danger">Delete room</button>
+        </div>
         <div class="view-wrap">
           <div id="view3d">Loading 3D view (needs an internet connection)...</div>
           <div class="hud3d" id="hud3d"></div>
@@ -217,6 +223,7 @@
     <canvas id="floorCv" width="580" height="360" style="width:100%;background:#040812;border:1px solid var(--line);cursor:grab;display:block;margin-bottom:10px;touch-action:none"></canvas>
     <div class="row">
       <span id="floorSelInfo" style="margin-right:auto;font:11.5px ui-monospace,Consolas,monospace;color:var(--cyan)">Select an item to rotate</span>
+      <select id="moveRoom" style="width:auto"></select>
       <button type="button" id="floorRot">Rotate 90°</button>
       <button type="button" id="floorReset">Auto-Arrange</button>
       <button class="primary" value="save">Save Floorplan</button>
