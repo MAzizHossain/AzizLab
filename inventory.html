@@ -143,6 +143,8 @@
     <label>Low-stock alert at or below <input name="min" type="number" min="0" step="any"></label>
     <label>Owner <input name="owner"></label>
     <label>Expiry date <input name="expiry" type="date"></label>
+    <label>Store at (°C) <input name="storeAt" type="number" step="any" placeholder="e.g. -20"></label>
+    <label>Last used <input name="lastUsed" type="date"></label>
     <fieldset style="border:1px solid var(--line);border-radius:6px;margin:0 0 8px;padding:6px 8px">
       <legend style="font-size:12px;color:var(--neon)">Sequence (primer, gRNA, antibody, plasmid)</legend>
       <label>Sequence type <select name="seqKind"><option value="">None</option><option>DNA</option><option>RNA</option><option>gRNA</option><option>Protein</option></select></label>
@@ -154,6 +156,7 @@
     <div class="row">
       <button class="primary" value="save">Save</button>
       <button type="button" id="cancel">Cancel</button>
+      <button type="button" id="useOne">Use one</button>
       <button type="button" id="remove" class="danger">Delete item</button>
     </div>
   </form>
@@ -300,7 +303,7 @@ function el(tag, props = {}, ...kids) {
   node.append(...kids);
   return node;
 }
-const EDIT_BUTTONS = ['+ Add fridge / freezer', '+ Shelf', '+ Add reagent box', 'Rename', 'Delete', 'Rename box', 'Delete box', 'Select multiple', 'Set temp', '+ Add equipment', '+ Add chemical'];
+const EDIT_BUTTONS = ['+ Add fridge / freezer', '+ Shelf', '+ Add reagent box', 'Rename', 'Delete', 'Rename box', 'Delete box', 'Select multiple', 'Set temp', '+ Add equipment', '+ Add chemical', 'Use one'];
 const btn = (text, onclick, className = '') => el('button', { type: 'button', textContent: text, onclick,
   className: EDIT_BUTTONS.includes(text) ? `${className} editonly` : className });
 
@@ -323,8 +326,9 @@ function setTemp(section) {
 }
 const label = pos => { const [r, c] = pos.split('-').map(Number); return String.fromCharCode(65 + r) + (c + 1); };
 
-function status(item) {
+function status(item, section) {
   const flags = [];
+  if (section && section.temp !== undefined && item.storeAt !== undefined && item.storeAt !== '' && Number(item.storeAt) !== Number(section.temp)) flags.push('wrong temperature');
   if (item.expiry) {
     const days = (new Date(item.expiry + 'T23:59:59') - Date.now()) / 86400000;
     if (days < 0) flags.push('expired');
@@ -465,8 +469,8 @@ function renderBox(section, box) {
     if (selecting) cell.setAttribute('aria-pressed', picked.has(pos));
     if (item) {
       cell.classList.add(['Enzyme','Primer','Antibody','Plasmid','Chemical','Buffer','Cells'].includes(item.type) ? item.type : 'Other');
-      if (status(item)) cell.classList.add('warn');
-      cell.title = [item.name, item.type, item.conc, item.aliquot, status(item)].filter(Boolean).join(' | ');
+      if (status(item, section)) cell.classList.add('warn');
+      cell.title = [item.name, item.type, item.conc, item.aliquot, status(item, section)].filter(Boolean).join(' | ');
       cell.draggable = !selecting && !viewer;
       cell.ondragstart = e => e.dataTransfer.setData('text/plain', pos);
     } else cell.classList.add('empty');
@@ -511,6 +515,7 @@ function openForm(box, positions) {
   $('dlgTitle').textContent = many ? `${box.name}: ${positions.length} positions`
     : `${box.name}: position ${label(positions[0])}`;
   $('remove').hidden = viewer || many || !items[0];
+  $('useOne').hidden = viewer || many || !items[0];
   seqInfo(); $('dlg').showModal();
 }
 const SEQ_OK = { DNA: /^[ACGTNRYSWKMBDHV]*$/, RNA: /^[ACGUNRYSWKMBDHV]*$/, gRNA: /^[ACGUTN]*$/, Protein: /^[ACDEFGHIKLMNPQRSTVWYXBZUJO*]*$/ };
@@ -539,6 +544,9 @@ $('form').onsubmit = e => {
   resetSelection(); save(); render();
 };
 $('cancel').onclick = () => $('dlg').close();
+const today = () => new Date().toISOString().slice(0, 10);
+const useOne = it => { it.qty = String(Math.max(0, Number(it.qty || 0) - 1)); it.lastUsed = today(); };
+$('useOne').onclick = () => { useOne(editing.box.items[editing.positions[0]]); $('dlg').close(); save(); render(); };
 $('remove').onclick = () => {
   if (!confirm('Delete this item?')) return;
   delete editing.box.items[editing.positions[0]]; $('dlg').close(); save(); render();
@@ -556,12 +564,12 @@ function renderSearch() {
 $('search').oninput = renderSearch;
 
 function renderAlerts() {
-  const flagged = allItems().filter(f => status(f.item));
+  const flagged = allItems().filter(f => status(f.item, f.section));
   const days = store.lastBackup ? Math.floor((Date.now() - store.lastBackup) / 86400000) : null;
   const nag = !viewer && (days === null || days >= 30)
     ? [el('p', { style: 'color:#ff6a1a;margin:0 0 8px', textContent: days === null ? 'No backup yet. Click Backup (top) to save a copy.' : `Last backup was ${days} days ago. Click Backup (top) to save a new copy.` })] : [];
   $('alerts').replaceChildren(el('h3', { textContent: `Needs attention (${flagged.length + stockFlagged().length})` }), ...nag,
-    ...flagged.map(f => resultButton(f, ` (${status(f.item)})`)),
+    ...flagged.map(f => resultButton(f, ` (${status(f.item, f.section)})`)),
     ...stockFlagged().map(({ k, item }) => btn(`${item.name} [${k}] (${status(item)})`, () => { tab = k; render(); openStock(k, item); }, 'link')));
 }
 
@@ -796,12 +804,12 @@ const STOCK = {
   equipment: { title: 'Equipment & consumables', singular: 'Equipment item', add: '+ Add equipment',
     cats: ['Pipettes', 'Pipette tips', 'Tubes & falcons', 'Microplates & dishes', 'Glassware', 'Instruments', 'Gloves & PPE', 'Other'],
     fields: [['name', 'Name', 'text'], ['category', 'Category', 'cat'], ['qty', 'Quantity', 'number'], ['unit', 'Counted in', 'select', ['', 'pieces', 'packs', 'boxes']],
-      ['min', 'Low-stock alert at or below', 'number'], ['location', 'Location (cabinet, drawer, bench)', 'text'], ['supplier', 'Supplier', 'text'],
+      ['min', 'Low-stock alert at or below', 'number'], ['lastUsed', 'Last used', 'date'], ['location', 'Location (cabinet, drawer, bench)', 'text'], ['supplier', 'Supplier', 'text'],
       ['catalog', 'Catalog number', 'text'], ['notes', 'Notes', 'area']] },
   chemicals: { title: 'Chemical bottles', singular: 'Chemical', add: '+ Add chemical',
     cats: ['Salts & powders', 'Acids', 'Bases', 'Solvents', 'Media & agar', 'Detergents & solutions', 'Stains & dyes', 'Other'],
     fields: [['name', 'Name', 'text'], ['category', 'Category', 'cat'], ['conc', 'Concentration (if a solution)', 'text'], ['qty', 'Amount left', 'number'], ['unit', 'Unit', 'select', UNITS],
-      ['min', 'Low-stock alert at or below', 'number'], ['location', 'Location (cabinet, shelf)', 'text'], ['cas', 'CAS number', 'text'], ['lot', 'Lot number', 'text'],
+      ['min', 'Low-stock alert at or below', 'number'], ['lastUsed', 'Last used', 'date'], ['location', 'Location (cabinet, shelf)', 'text'], ['cas', 'CAS number', 'text'], ['lot', 'Lot number', 'text'],
       ['expiry', 'Expiry date', 'date'], ['hazard', 'Hazard', 'select', ['', 'Corrosive', 'Flammable', 'Toxic', 'Irritant', 'Oxidiser', 'Other']],
       ['supplier', 'Supplier', 'text'], ['notes', 'Notes', 'area']] }
 };
@@ -849,11 +857,12 @@ function renderStock() {
   const td = (t, extra = '') => el('td', { textContent: t, style: 'padding:6px 8px;border-top:1px solid var(--line);' + extra });
   const row = i => el('tr', { style: 'cursor:pointer', tabIndex: 0, onclick: () => openStock(tab, i), onkeydown: e => { if (e.key === 'Enter') openStock(tab, i); } },
     td(i.conc ? `${i.name} (${i.conc})` : i.name), td(i.category || ''), td([i.qty, i.unit].filter(Boolean).join(' ')),
-    td([i.location, i.hazard].filter(Boolean).join(' · ')), td(status(i), 'color:#ff6a1a'));
+    td([i.location, i.hazard].filter(Boolean).join(' · ')), td(status(i), 'color:#ff6a1a'),
+    el('td', { style: 'padding:6px 8px;border-top:1px solid var(--line)' }, btn('Use one', e => { e.stopPropagation(); useOne(i); save(); render(); })));
   $('content').replaceChildren(el('div', { className: 'panel' },
     el('div', { className: 'row' }, el('h2', { textContent: cfg.title }), btn(cfg.add, () => openStock(tab))),
     shown.length ? el('div', { className: 'scroll' }, el('table', { style: 'width:100%;border-collapse:collapse;font-size:14px' },
-      el('thead', {}, el('tr', {}, ...['Name', 'Category', 'Amount', 'Location / hazard', 'Status'].map(h => el('th', { textContent: h, style: 'text-align:left;padding:6px 8px' })))),
+      el('thead', {}, el('tr', {}, ...['Name', 'Category', 'Amount', 'Location / hazard', 'Status', ''].map(h => el('th', { textContent: h, style: 'text-align:left;padding:6px 8px' })))),
       el('tbody', {}, ...shown.map(row))))
       : el('p', { textContent: list.length ? 'No matches.' : 'Nothing here yet.', style: 'color:#9aa4b8' })));
 }
