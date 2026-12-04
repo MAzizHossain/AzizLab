@@ -809,7 +809,12 @@ const LANDMARK_SPECS = {
   door:    { label: 'Doorway', w: 1.1, d: 0.25 },
   wall:    { label: 'Lab Wall', w: 2.6, d: 0.16 },
   wallcab: { label: 'Wall Cabinet', w: 1.4, d: 0.42 },
-  scope:   { label: 'Microscope', w: 1.35, d: 0.8 }
+  scope:   { label: 'Microscope', w: 1.35, d: 0.8 },
+  island:  { label: 'Island Bench', w: 2.4, d: 1.0 },
+  column:  { label: 'Column', w: 0.45, d: 0.45 },
+  stool:   { label: 'Stool', w: 0.45, d: 0.45 },
+  shelf:   { label: 'Overhead Shelf', w: 2.0, d: 0.35 },
+  undercab:{ label: 'Under-bench Unit', w: 0.6, d: 0.6 }
 };
 
 function roomsOf() {
