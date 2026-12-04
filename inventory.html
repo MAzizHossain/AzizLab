@@ -62,7 +62,7 @@
   .warn { border: 3px solid #ff6a1a; } .hit { outline: 4px solid #ff2bd6; } .picked { box-shadow: inset 0 0 0 4px #fff; }
   #viewNote { display: none; width: 100%; color: #4cc9ff; }
   body.viewer #viewNote { display: block; }
-  body.viewer :is(.editonly, #addProfile, #renameProfile, #deleteProfile, #importBtn, #exportJson, #publish) { display: none; }
+  body.viewer :is(.editonly, #addProfile, #renameProfile, #deleteProfile, #importBtn, #exportJson, #publish, #syncBtn, #syncStatus) { display: none; }
 </style>
 </head>
 <body>
@@ -74,6 +74,7 @@
   <button id="renameProfile">Rename profile</button>
   <button id="deleteProfile">Delete profile</button>
   <button id="publish">Publish view</button>
+  <button id="syncBtn">Live sync</button><span id="syncStatus" style="font-size:12px;color:#9aa4b8"></span>
   <span id="viewNote">View only: a snapshot shared by the owner.</span>
   <input id="search" type="search" placeholder="Search name, lot, owner...">
   <button id="exportJson">Backup</button>
@@ -107,8 +108,13 @@
     <label>Name <input name="name" required placeholder="e.g. Freezer by the window"></label>
     <label>Temperature <select name="temp">
       <option value="4">4 °C fridge</option><option value="-20">-20 °C freezer</option><option value="-80">-80 °C freezer</option>
+      <option value="combo">Combo: 4 °C fridge + -20 °C freezer</option>
     </select></label>
-    <label>Number of shelves <input name="shelves" type="number" min="1" max="10" step="1" value="4" required></label>
+    <label><span id="shelvesText">Number of shelves</span> <input name="shelves" type="number" min="1" max="10" step="1" value="4" required></label>
+    <div id="comboFields" hidden>
+      <label>Freezer shelves <input name="freezerShelves" type="number" min="1" max="10" step="1" value="2"></label>
+      <label>The freezer part is <select name="freezerPos"><option value="bottom">at the bottom</option><option value="top">at the top</option></select></label>
+    </div>
     <div class="row">
       <button class="primary" value="save">Create</button>
       <button type="button" id="unitCancel">Cancel</button>
@@ -136,6 +142,26 @@
       <button class="primary" value="save">Save</button>
       <button type="button" id="cancel">Cancel</button>
       <button type="button" id="remove" class="danger">Delete item</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="syncDlg">
+  <form id="syncForm" method="dialog">
+    <h3>Live sync to GitHub Pages</h3>
+    <p style="font-size:13px;margin-top:0">Every change is published to a file in your repository (Owner and Notes are left out). Visitors' pages then refresh by themselves about once a minute.</p>
+    <label>GitHub username or organization <input name="owner" required placeholder="e.g. azizlab"></label>
+    <label>Repository <input name="repo" required></label>
+    <label>Branch <input name="branch" value="main" required></label>
+    <label>File path (next to inventory.html) <input name="path" value="shared.json" required></label>
+    <label>Profile to share <select name="profile" id="syncProfile"></select></label>
+    <label>Access token <input name="token" type="password" autocomplete="off" required placeholder="github_pat_..."></label>
+    <small>GitHub → Settings → Developer settings → Fine-grained tokens. Limit it to this one repository, with "Contents: Read and write". It is kept only in this browser.</small>
+    <p id="syncMsg" style="min-height:1.2em;color:#ff6b7d"></p>
+    <div class="row">
+      <button class="primary" value="save">Save &amp; sync now</button>
+      <button type="button" id="syncCancel">Cancel</button>
+      <button type="button" id="syncOff" class="danger">Disconnect</button>
     </div>
   </form>
 </dialog>
@@ -198,21 +224,49 @@ try {
 let viewer = !!SNAP || params.has('view') || !isOwner;
 document.body.classList.toggle('viewer', viewer);
 if (SNAP) $('home').hidden = true;
+let lastShared = '';
+async function fetchShared() {
+  const response = await fetch(`shared.json?t=${Date.now()}`, { cache: 'no-store' });
+  if (!response.ok) throw new Error('nothing published');
+  const text = await response.text();
+  return { text, shared: upgrade(JSON.parse(text)) };
+}
 async function loadShared() {
   if (!viewer || SNAP) return;
   try {
-    const response = await fetch('shared.json', { cache: 'no-store' });
-    const shared = response.ok ? upgrade(await response.json()) : null;
+    const { text, shared } = await fetchShared();
     if (!shared) throw new Error('nothing published');
-    store = shared; openProfile(store.current);
+    lastShared = text; store = shared; openProfile(store.current);
   } catch (e) { viewer = false; document.body.classList.remove('viewer'); }
   render();
+  if (viewer) {
+    setInterval(refreshShared, 60000);
+    document.addEventListener('visibilitychange', refreshShared);
+  }
+}
+// Pick up the owner's newest changes without losing the visitor's place
+async function refreshShared() {
+  if (!viewer || SNAP || document.hidden) return;
+  try {
+    const { text, shared } = await fetchShared();
+    if (!shared || text === lastShared) return;
+    lastShared = text;
+    const keep = { profile: data.id, unit: unitId, box: boxId, hit };
+    store = shared;
+    data = store.profiles.find(p => p.id === keep.profile) || store.profiles[0];
+    store.current = data.id;
+    unitId = data.units.some(u => u.id === keep.unit) ? keep.unit : data.units[0]?.id;
+    const stillThere = data.units.some(u => u.sections.some(s => s.boxes.some(b => b.id === keep.box)));
+    boxId = stillThere ? keep.box : null; hit = stillThere ? keep.hit : null;
+    render();
+  } catch (e) {}
 }
 
 function save() {
   if (viewer) return;
   try { localStorage.setItem(KEY, JSON.stringify(store)); }
   catch (e) { alert('Could not save in this browser. Use Backup to keep a copy.'); }
+  syncSoon();
 }
 
 // Build elements with textContent, so typed text is never run as HTML
@@ -221,7 +275,7 @@ function el(tag, props = {}, ...kids) {
   node.append(...kids);
   return node;
 }
-const EDIT_BUTTONS = ['+ Add fridge / freezer', '+ Shelf', '+ Add reagent box', 'Rename', 'Delete', 'Rename box', 'Delete box', 'Select multiple'];
+const EDIT_BUTTONS = ['+ Add fridge / freezer', '+ Shelf', '+ Add reagent box', 'Rename', 'Delete', 'Rename box', 'Delete box', 'Select multiple', 'Set temp'];
 const btn = (text, onclick, className = '') => el('button', { type: 'button', textContent: text, onclick,
   className: EDIT_BUTTONS.includes(text) ? `${className} editonly` : className });
 
@@ -230,6 +284,17 @@ function allItems() {
   data.units.forEach(unit => unit.sections.forEach(section => section.boxes.forEach(box =>
     Object.entries(box.items).forEach(([pos, item]) => out.push({ unit, section, box, pos, item })))));
   return out;
+}
+const tempLabel = t => `${String(t).replace('-', '\u2212')} °C`;
+const shelfName = s => s.temp === undefined ? s.name : `${s.name} (${tempLabel(s.temp)})`;
+function setTemp(section) {
+  const v = prompt('Temperature of this shelf in °C (for example 4, -20 or -80).\nLeave empty to clear.', section.temp ?? '');
+  if (v === null) return;
+  const t = v.trim();
+  if (t === '') delete section.temp;
+  else if (isNaN(Number(t))) { alert('Please type a number, for example 4 or -20.'); return; }
+  else section.temp = String(Number(t));
+  save(); render();
 }
 const label = pos => { const [r, c] = pos.split('-').map(Number); return String.fromCharCode(65 + r) + (c + 1); };
 
@@ -259,20 +324,33 @@ function goTo(found) {
   $('view3d').scrollIntoView({ behavior: 'smooth' });
 }
 const resultButton = (f, extra) => btn(
-  `${f.item.name} → ${f.unit.name} / ${f.section.name} / ${f.box.name} / ${label(f.pos)}${extra}`,
+  `${f.item.name} → ${f.unit.name} / ${shelfName(f.section)} / ${f.box.name} / ${label(f.pos)}${extra}`,
   () => goTo(f), 'link');
 
 function renderSidebar() {
   $('sidebar').replaceChildren(
     ...data.units.map(u => btn(u.name, () => { unitId = u.id; boxId = null; hit = null; render(); },
       'unit' + (u.id === unitId ? ' active' : ''))),
-    btn('+ Add fridge / freezer', () => { $('unitForm').reset(); $('unitDlg').showModal(); }, 'unit'));
+    btn('+ Add fridge / freezer', () => { $('unitForm').reset(); syncCombo(); $('unitDlg').showModal(); }, 'unit'));
 }
 $('unitCancel').onclick = () => $('unitDlg').close();
+function syncCombo() {
+  const combo = $('unitForm').elements.temp.value === 'combo';
+  $('comboFields').hidden = !combo;
+  $('shelvesText').textContent = combo ? 'Fridge shelves' : 'Number of shelves';
+}
+$('unitForm').elements.temp.onchange = syncCombo;
 $('unitForm').onsubmit = () => {
-  const { name, temp, shelves } = Object.fromEntries(new FormData($('unitForm')));
-  const unit = { id: uid(), name: name.trim() || `${temp} °C unit`, temp,
-    sections: Array.from({ length: Number(shelves) }, (_, i) => ({ id: uid(), name: `Shelf ${i + 1}`, boxes: [] })) };
+  const { name, temp, shelves, freezerShelves, freezerPos } = Object.fromEntries(new FormData($('unitForm')));
+  const make = (prefix, n, t) => Array.from({ length: n }, (_, i) =>
+    ({ id: uid(), name: `${prefix} ${i + 1}`, ...(t ? { temp: t } : {}), boxes: [] }));
+  let sections;
+  if (temp === 'combo') {
+    const fridge = make('Fridge shelf', Number(shelves), '4');
+    const freezer = make('Freezer shelf', Math.max(1, Number(freezerShelves) || 1), '-20');
+    sections = freezerPos === 'top' ? [...freezer, ...fridge] : [...fridge, ...freezer];
+  } else sections = make('Shelf', Number(shelves));
+  const unit = { id: uid(), name: name.trim() || (temp === 'combo' ? 'Fridge + freezer' : `${temp} °C unit`), temp, sections };
   data.units.push(unit); unitId = unit.id; boxId = null; hit = null; save(); render();
 };
 
@@ -292,7 +370,7 @@ function renderContent() {
 
   unit.sections.forEach(section => {
     const panel = el('div', { className: 'panel' },
-      el('div', { className: 'row' }, el('h3', { textContent: section.name }),
+      el('div', { className: 'row' }, el('h3', { textContent: shelfName(section) }),
         btn('+ Add reagent box', () => {
           const name = ask('Box name'); if (!name) return;
           const size = Number(ask('Grid size from 1 to 12 (9 means 9 × 9)', '9'));
@@ -300,6 +378,7 @@ function renderContent() {
           const b = { id: uid(), name, size, items: {} };
           section.boxes.push(b); boxId = b.id; save(); render();
         }),
+        btn('Set temp', () => setTemp(section)),
         btn('Rename', () => rename(section)),
         btn('Delete', () => removeFrom(unit.sections, section), 'danger')),
       el('div', { className: 'row' }, ...section.boxes.map(b =>
@@ -450,8 +529,8 @@ $('exportJson').onclick = () => download('inventory-backup.json', JSON.stringify
 $('exportCsv').onclick = () => {
   const keys = ['name','type','lot','conc','aliquot','qty','min','owner','expiry','notes'];
   const quote = v => { let s = String(v ?? ''); if (/^[=+\-@]/.test(s)) s = "'" + s; return `"${s.replace(/"/g, '""')}"`; };
-  const rows = [['storage','section','box','position', ...keys],
-    ...allItems().map(f => [f.unit.name, f.section.name, f.box.name, label(f.pos), ...keys.map(k => f.item[k])])];
+  const rows = [['storage','section','temperature','box','position', ...keys],
+    ...allItems().map(f => [f.unit.name, f.section.name, f.section.temp === undefined ? '' : tempLabel(f.section.temp), f.box.name, label(f.pos), ...keys.map(k => f.item[k])])];
   download('inventory.csv', '\ufeff' + rows.map(r => r.map(quote).join(',')).join('\n'), 'text/csv');
 };
 // Excel export: the library is loaded only when first needed
@@ -484,15 +563,15 @@ async function exportExcel(only) {
   const itemRows = box => Object.keys(box.items).sort(sortPos)
     .map(pos => [label(pos), ...FIELDS.map(([k]) => box.items[pos][k] ?? '')]);
   const titles = ['Position', ...FIELDS.map(f => f[1])];
-  if (!only) addSheet('All items', [['Fridge / freezer', 'Shelf', 'Box', ...titles],
-    ...boxes.flatMap(b => itemRows(b.box).map(r => [b.unit.name, b.section.name, b.box.name, ...r]))],
-    [20, 12, 18, 9, 24, 10, 14, 14, 16, 9, 15, 12, 12, 30]);
+  if (!only) addSheet('All items', [['Fridge / freezer', 'Shelf', 'Temperature', 'Box', ...titles],
+    ...boxes.flatMap(b => itemRows(b.box).map(r => [b.unit.name, b.section.name, b.section.temp === undefined ? '' : tempLabel(b.section.temp), b.box.name, ...r]))],
+    [20, 12, 12, 18, 9, 24, 10, 14, 14, 16, 9, 15, 12, 12, 30]);
   boxes.forEach(({ unit, section, box }, i) => {
     // Excel sheet names: 31 characters at most, some symbols banned; the number keeps them unique
     const sheetName = `${i + 1} ${box.name}`.replace(/[\\/?*:\[\]']/g, ' ').slice(0, 31).trim();
     const numbers = Array.from({ length: box.size }, (_, c) => c + 1);
     const map = numbers.map((_, r) => [String.fromCharCode(65 + r), ...numbers.map((_, c) => box.items[`${r}-${c}`]?.name ?? '')]);
-    addSheet(sheetName, [['Profile', data.name], ['Fridge / freezer', unit.name], ['Shelf', section.name], ['Box', box.name], [],
+    addSheet(sheetName, [['Profile', data.name], ['Fridge / freezer', unit.name], ['Shelf', section.name], ['Temperature', section.temp === undefined ? '' : tempLabel(section.temp)], ['Box', box.name], [],
       ['Box map'], ['', ...numbers], ...map, [], ['Contents'], titles, ...itemRows(box)],
       [16, ...Array(12).fill(18)]);
   });
@@ -501,13 +580,103 @@ async function exportExcel(only) {
 }
 $('exportXlsx').onclick = () => exportExcel();
 
+// ---- Live sync: the owner's saves are pushed to shared.json in the GitHub repository ----
+// Owner and Notes are never published.
+function publicCopy(profile) {
+  const copy = JSON.parse(JSON.stringify(profile));
+  copy.units.forEach(u => u.sections.forEach(sec => sec.boxes.forEach(b =>
+    Object.values(b.items).forEach(item => { delete item.owner; delete item.notes; }))));
+  return copy;
+}
+const SYNC_KEY = 'azizlab.sync';
+let sync = null, syncTimer = null, syncBusy = false, syncDirty = false, lastPushed = '', fileSha = null;
+try { if (!SNAP) sync = JSON.parse(localStorage.getItem(SYNC_KEY)); } catch (e) {}
+const setStatus = text => { $('syncStatus').textContent = text; };
+if (sync) setStatus('Live sync on');
+
+function toBase64(text) {
+  let bin = '';
+  for (const byte of new TextEncoder().encode(text)) bin += String.fromCharCode(byte);
+  return btoa(bin);
+}
+function github(method, body) {
+  const path = sync.path.split('/').map(encodeURIComponent).join('/');
+  const url = `https://api.github.com/repos/${encodeURIComponent(sync.owner)}/${encodeURIComponent(sync.repo)}/contents/${path}`;
+  return fetch(method === 'GET' ? `${url}?ref=${encodeURIComponent(sync.branch)}` : url, {
+    method, headers: { Authorization: `Bearer ${sync.token}`, Accept: 'application/vnd.github+json' },
+    body: body && JSON.stringify(body) });
+}
+const explain = status => status === 401 || status === 403 ? 'GitHub rejected the token (it needs "Contents: Read and write" on this repository)'
+  : status === 404 ? 'repository, branch or token access not found' : `GitHub answered ${status}`;
+
+async function pushShared(force) {
+  const profile = store.profiles.find(p => p.id === sync.profile);
+  if (!profile) throw new Error('the shared profile no longer exists');
+  const payload = { current: profile.id, profiles: [publicCopy(profile)] };
+  const key = JSON.stringify(payload);
+  if (!force && key === lastPushed) return;
+  const content = toBase64(JSON.stringify({ ...payload, updated: new Date().toISOString() }));
+  for (let attempt = 0; attempt < 2; attempt++) {
+    if (fileSha === null) {
+      const r = await github('GET');
+      if (r.ok) fileSha = (await r.json()).sha;
+      else if (r.status === 404) fileSha = '';       // file does not exist yet
+      else throw new Error(explain(r.status));
+    }
+    const r = await github('PUT', { message: 'Update inventory', content, branch: sync.branch, ...(fileSha ? { sha: fileSha } : {}) });
+    if (r.ok) { fileSha = (await r.json()).content.sha; lastPushed = key; return; }
+    fileSha = null;                                  // stale version: look it up again and retry once
+    if (r.status !== 409 && r.status !== 422) throw new Error(explain(r.status));
+  }
+  throw new Error('the file changed on GitHub, will retry on the next change');
+}
+async function runSync(force) {
+  if (syncBusy) { syncDirty = true; return; }
+  syncBusy = true; setStatus('Syncing…');
+  try { await pushShared(force); setStatus(`Synced ${new Date().toLocaleTimeString()}`); }
+  catch (e) { setStatus(`Sync failed: ${e.message}`); }
+  syncBusy = false;
+  if (syncDirty) { syncDirty = false; syncSoon(); }
+}
+function syncSoon() {
+  if (!sync || viewer) return;
+  setStatus('Changes waiting to sync…');
+  clearTimeout(syncTimer); syncTimer = setTimeout(runSync, 4000);
+}
+addEventListener('online', syncSoon);
+
+$('syncBtn').onclick = () => {
+  const f = $('syncForm');
+  $('syncProfile').replaceChildren(...store.profiles.map(p => el('option', { value: p.id, textContent: p.name })));
+  for (const [k, v] of Object.entries(sync || { branch: 'main', path: 'shared.json', profile: data.id })) if (f.elements[k]) f.elements[k].value = v;
+  $('syncMsg').textContent = ''; $('syncOff').hidden = !sync;
+  f.elements.owner.focus();
+  $('syncDlg').showModal();
+};
+$('syncCancel').onclick = () => $('syncDlg').close();
+$('syncOff').onclick = () => {
+  sync = null; clearTimeout(syncTimer); fileSha = null; lastPushed = '';
+  try { localStorage.removeItem(SYNC_KEY); } catch (e) {}
+  setStatus(''); $('syncDlg').close();
+};
+$('syncForm').onsubmit = async e => {
+  e.preventDefault();
+  const cfg = Object.fromEntries([...new FormData($('syncForm'))].map(([k, v]) => [k, v.trim()]));
+  const previous = sync;
+  sync = cfg; fileSha = null; lastPushed = '';
+  $('syncMsg').textContent = 'Checking…';
+  try {
+    await pushShared(true);
+    try { localStorage.setItem(SYNC_KEY, JSON.stringify(cfg)); } catch (err) {}
+    setStatus(`Synced ${new Date().toLocaleTimeString()}`); $('syncDlg').close();
+  } catch (err) { sync = previous; $('syncMsg').textContent = `Could not sync: ${err.message}`; }
+};
+
 // Download ONE self-contained, read-only copy of this page with the open profile baked in
 $('publish').onclick = async () => {
   if (!confirm(`Create a shareable snapshot of "${data.name}"?\n\nIt becomes a single file (inventory-view.html). Anyone who gets that file or its link can read everything in it. Owner and Notes fields are left out.`)) return;
-  const copy = JSON.parse(JSON.stringify(data));
-  copy.units.forEach(u => u.sections.forEach(sec => sec.boxes.forEach(b =>
-    Object.values(b.items).forEach(item => { delete item.owner; delete item.notes; }))));
-  const snapshot = JSON.stringify({ current: copy.id, profiles: [copy] }).replace(/</g, '\\u003c');
+  const copy = publicCopy(data);
+  const snapshot = JSON.stringify({ current: copy.id, profiles: [copy], updated: new Date().toISOString() }).replace(/</g, '\\u003c');
   let page;
   try {
     const r = await fetch(location.href.split(/[?#]/)[0], { cache: 'no-store' });
@@ -536,7 +705,8 @@ $('importFile').onchange = async e => {
 const SHAPES = {
   '4':   { w: 0.9, h: 1.7, d: 0.7, across: 2, color: 0x424650 },
   '-20': { w: 1.0, h: 1.9, d: 0.8, across: 2, color: 0x3a3e48 },
-  '-80': { w: 1.3, h: 1.9, d: 0.9, across: 3, color: 0x32363f }
+  '-80': { w: 1.3, h: 1.9, d: 0.9, across: 3, color: 0x32363f },
+  combo: { w: 1.0, h: 1.9, d: 0.8, across: 2, color: 0x3a3e48 }
 };
 // Units saved earlier have no temperature field, so read it from the name
 const shapeOf = unit => SHAPES[unit.temp] || SHAPES[unit.name.includes('80') ? '-80' : unit.name.includes('4 °C') ? '4' : '-20'];
@@ -565,7 +735,11 @@ $('deleteProfile').onclick = () => {
   store.profiles.splice(store.profiles.indexOf(data), 1); switchProfile(store.profiles[0].id);
 };
 
-function render() { renderProfiles(); update3D(); renderSidebar(); renderContent(); renderSearch(); renderAlerts(); }
+function renderNote() {
+  if (!viewer || !store.updated) return;
+  $('viewNote').textContent = `View only · last updated ${new Date(store.updated).toLocaleString()}` + (SNAP ? '' : ' · refreshes automatically');
+}
+function render() { renderProfiles(); update3D(); renderSidebar(); renderContent(); renderSearch(); renderAlerts(); renderNote(); }
 render();
 loadShared();
 </script>
@@ -624,7 +798,7 @@ try {
       block(root, w - t, 0.035, 0.03, 0, floor, d / 2 - 0.02, 0x4cc9ff);
       if (!section) continue;
       const tag = Math.min(0.34, gap * 1.1);
-      text(root, section.name, tag, w / 2 - tag / 2 - 0.04, floor + tag / 8, d / 2 + 0.01);
+      text(root, section.temp === undefined ? section.name : `${section.name} ${section.temp}°`, tag, w / 2 - tag / 2 - 0.04, floor + tag / 8, d / 2 + 0.01);
       const slot = (w - 2 * t - 0.36) / across;
       const layers = Math.max(1, Math.ceil(section.boxes.length / (across * 2)));
       const bh = Math.min(0.32, gap * 0.6, (gap - 0.1) / layers);
