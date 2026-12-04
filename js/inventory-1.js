@@ -777,7 +777,7 @@ function cabinetsFor(kind) {
   const list = data[kind] || [];
   const used = list.map(i => i.location).filter(l => l && !savedShelves.includes(l));
   const names = [...savedShelves, ...new Set(used)];
-  if (list.some(i => !i.location) || !names.length) names.push('General Cabinet');
+  if (list.some(i => !i.location)) names.push('General Cabinet');
   return names.map(name => ({ key: `${kind === 'chemicals' ? 'c' : 'e'}:${name}`, kind, name, items: list.filter(i => (i.location || 'General Cabinet') === name) }));
 }
 
@@ -1209,7 +1209,8 @@ function renderStock() {
     el('tbody', {}, ...items.map(row))));
   const group = g => el('div', { style: 'margin-bottom:14px' },
     el('div', { className: 'row' }, el('h3', { textContent: g.n || (shelves.length ? 'No shelf' : 'All items') }),
-      ...(shelves.includes(g.n) ? [btn('Rename', () => renameShelf(g.n)), btn('Delete', () => deleteShelf(g.n))] : [])),
+      ...(shelves.includes(g.n) ? [btn('Rename', () => renameShelf(g.n)), btn('Delete', () => deleteShelf(g.n))]
+        : !g.n && g.items.length ? [btn('Delete all', () => { if (!confirm(`Delete these ${g.items.length} unshelved items?`)) return; data[tab] = data[tab].filter(i => !g.items.includes(i)); save(); render(); })] : [])),
     g.items.length ? table(g.items) : el('small', { textContent: 'Empty shelf', style: 'color:var(--steel)' }));
   $('content').replaceChildren(el('div', { className: 'panel panel-hud' },
     el('div', { className: 'row' }, el('h2', { textContent: cfg.title }), btn(cfg.add, () => openStock(tab)), btn('+ Shelf', addShelf)),
@@ -1304,7 +1305,7 @@ $('bulkFile').onchange = async () => {
   } else { objs.forEach(o => { (data[tab] ||= []).push({ id: uid(), ...o }); done++; }); }
   save(); render();
   alert(`Imported ${done} row(s).` + (skipped ? ` Skipped ${skipped}: the box name was not found or the box is full.` : ''));
-};
+let _t3; $('search').oninput = () => { if (tab !== 'reagents') renderStock(); renderSearch(); clearTimeout(_t3); _t3 = setTimeout(update3D, 180); };
 $('search').oninput = () => { if (tab !== 'reagents') renderStock(); renderSearch(); update3D(); };
 $('search').onkeydown = e => { if (e.key === 'Enter') $('gresults').querySelector('button')?.click(); };
 
