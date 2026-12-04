@@ -68,7 +68,7 @@
 <body>
 <header>
   <h1><svg width="28" height="36" viewBox="0 0 28 36" fill="none" stroke-width="2" aria-hidden="true"><g stroke="#4a5263"><line x1="20.7" y1="5" x2="7.3" y2="5"/><line x1="21.4" y1="10" x2="6.6" y2="10"/><line x1="15.6" y1="15" x2="12.4" y2="15"/><line x1="8.3" y1="20" x2="19.7" y2="20"/><line x1="6.2" y1="25" x2="21.8" y2="25"/><line x1="10.9" y1="30" x2="17.1" y2="30"/></g><polyline stroke="#4cc9ff" points="17.1,2 19.7,4 21.4,6 22.0,8 21.4,10 19.7,12 17.1,14 14.0,16 10.9,18 8.3,20 6.6,22 6.0,24 6.6,26 8.3,28 10.9,30 14.0,32 17.1,34"/><polyline stroke="#c9d1e0" points="10.9,2 8.3,4 6.6,6 6.0,8 6.6,10 8.3,12 10.9,14 14.0,16 17.1,18 19.7,20 21.4,22 22.0,24 21.4,26 19.7,28 17.1,30 14.0,32 10.9,34"/></svg>Lab Inventory</h1>
-  <a href="index.html" style="color:#4cc9ff;text-decoration:none">⌂ Home</a>
+  <a id="home" href="index.html" style="color:#4cc9ff;text-decoration:none">⌂ Home</a>
   <select id="profile" aria-label="PI profile"></select>
   <button id="addProfile">+ PI profile</button>
   <button id="renameProfile">Rename profile</button>
@@ -140,6 +140,7 @@
   </form>
 </dialog>
 
+<script id="snapshot" type="application/json"></script>
 <script>
 const KEY = 'labInventory.v1';
 const $ = id => document.getElementById(id);
@@ -172,8 +173,12 @@ const validStore = s => s && Array.isArray(s.profiles) && s.profiles.length > 0 
 // Inventories saved before profiles existed become the first profile
 const upgrade = d => validStore(d) ? d : valid(d) ? { current: 'first', profiles: [{ id: 'first', name: 'My lab', units: d.units }] } : null;
 
+// A published snapshot (made by "Publish view") carries its data inside the page itself
+let SNAP = null;
+try { SNAP = upgrade(JSON.parse($('snapshot').textContent)); } catch (e) {}
 let store;
-try { store = upgrade(JSON.parse(localStorage.getItem(KEY))); } catch (e) {}
+if (SNAP) store = SNAP;
+else { try { store = upgrade(JSON.parse(localStorage.getItem(KEY))); } catch (e) {} }
 if (!store) store = upgrade(sample());
 let data, unitId, boxId = null, hit = null, editing = null;
 function openProfile(id) {
@@ -187,13 +192,14 @@ openProfile(store.current);
 const params = new URLSearchParams(location.search);
 let isOwner = false;
 try {
-  if (params.has('edit')) localStorage.setItem('azizlab.owner', '1');
+  if (!SNAP && params.has('edit')) localStorage.setItem('azizlab.owner', '1');
   isOwner = localStorage.getItem('azizlab.owner') === '1' || localStorage.getItem(KEY) !== null;
 } catch (e) {}
-let viewer = params.has('view') || !isOwner;
+let viewer = !!SNAP || params.has('view') || !isOwner;
 document.body.classList.toggle('viewer', viewer);
+if (SNAP) $('home').hidden = true;
 async function loadShared() {
-  if (!viewer) return;
+  if (!viewer || SNAP) return;
   try {
     const response = await fetch('shared.json', { cache: 'no-store' });
     const shared = response.ok ? upgrade(await response.json()) : null;
@@ -495,13 +501,22 @@ async function exportExcel(only) {
 }
 $('exportXlsx').onclick = () => exportExcel();
 
-// Download a snapshot of the open profile to upload next to this page
-$('publish').onclick = () => {
-  if (!confirm(`Create shared.json from "${data.name}"?\n\nOnce uploaded to a public repository, ANYONE can read it. Owner and Notes fields are left out.`)) return;
+// Download ONE self-contained, read-only copy of this page with the open profile baked in
+$('publish').onclick = async () => {
+  if (!confirm(`Create a shareable snapshot of "${data.name}"?\n\nIt becomes a single file (inventory-view.html). Anyone who gets that file or its link can read everything in it. Owner and Notes fields are left out.`)) return;
   const copy = JSON.parse(JSON.stringify(data));
   copy.units.forEach(u => u.sections.forEach(sec => sec.boxes.forEach(b =>
     Object.values(b.items).forEach(item => { delete item.owner; delete item.notes; }))));
-  download('shared.json', JSON.stringify({ current: copy.id, profiles: [copy] }, null, 2), 'application/json');
+  const snapshot = JSON.stringify({ current: copy.id, profiles: [copy] }).replace(/</g, '\\u003c');
+  let page;
+  try {
+    const r = await fetch(location.href.split(/[?#]/)[0], { cache: 'no-store' });
+    if (!r.ok) throw new Error('not served');
+    page = await r.text();
+  } catch (e) { page = '<!DOCTYPE html>\n' + document.documentElement.outerHTML; }  // opened from a file
+  const slot = /(<script id="snapshot"[^>]*>)[\s\S]*?(<\/script>)/;
+  if (!slot.test(page)) { alert('Could not build the snapshot.'); return; }
+  download('inventory-view.html', page.replace(slot, (m, open, close) => open + snapshot + close), 'text/html');
 };
 
 $('importBtn').onclick = () => $('importFile').click();
