@@ -53,3 +53,7 @@
   .pam-chip.active { border-color: var(--gfp); color: var(--gfp); }
 
   @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+  /* Specimen Chamber inside a tab panel */
+  #tab-specimen { padding: 0; background: none; border: 0; }
+  #tab-specimen .visual-lab { width: 100%; margin: 0; }
