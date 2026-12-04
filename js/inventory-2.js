@@ -472,8 +472,9 @@ try {
 
   function drawFullMap(cfg) {
     mode = 'map';
-    const { activeUnitId, selected, hitPos, searchQ, rooms } = cfg;
-    if (!rooms?.length) return;
+    const { activeUnitId, selected, hitPos, searchQ } = cfg;
+    const rooms = cfg.rooms || (cfg.nodes ? [{ id: 'r', name: '', w: 12, d: 7.6, cx: 0, cz: 0, nodes: cfg.nodes }] : []);
+    if (!rooms.length) return;
     const maxH = 1.98, fy = -maxH / 2 - 0.05;
     const minX = Math.min(...rooms.map(r => r.cx - r.w / 2)), maxX = Math.max(...rooms.map(r => r.cx + r.w / 2));
     const maxD = Math.max(...rooms.map(r => r.d));
@@ -583,7 +584,7 @@ try {
   window.drawFullMap3D = cfg => {
     const prevMode = mode;
     clearScene();
-    drawFullMap(cfg);
+    try { drawFullMap(cfg); } catch (err) { console.error(err); hud.textContent = '3D map error: ' + err.message; }
     if (prevMode !== 'map') { yaw = 0.25; pitch = 0.46; zoom = 0.95; }
     renderFrame();
   };
