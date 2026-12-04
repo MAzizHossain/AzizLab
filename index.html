@@ -75,8 +75,8 @@
     <path class="line" d="M18 23h28M18 40h28"/>
     <g class="door"><rect x="18" y="8" width="28" height="48" fill="#4cc9ff" fill-opacity=".35"/><path class="line" d="M41 26v12"/></g>
   </svg>
-  <h2>Reagent Inventory →</h2>
-  <div>Fridges, shelves, boxes and tubes</div>
+  <h2> Inventory Catalogue →</h2>
+  <div>Reagents, equipment and chemicals</div>
   <div id="stats" style="margin-top:10px;color:#9aa4b8"></div>
 </a>
 
@@ -100,7 +100,9 @@ try {
   const units = saved.profiles ? saved.profiles.flatMap(p => p.units) : saved.units;
   const boxes = units.flatMap(u => u.sections.flatMap(s => s.boxes));
   const filled = boxes.reduce((n, b) => n + Object.keys(b.items).length, 0);
-  document.getElementById('stats').textContent = `Fridges: ${units.length} · Boxes: ${boxes.length} · Filled positions: ${filled}`;
+  const ps = saved.profiles || [saved];
+  const eq = ps.reduce((n, p) => n + (p.equipment || []).length, 0), ch = ps.reduce((n, p) => n + (p.chemicals || []).length, 0);
+  document.getElementById('stats').textContent = `Fridges: ${units.length} · Boxes: ${boxes.length} · Filled positions: ${filled} · Equipment: ${eq} · Chemicals: ${ch}`;
 } catch (e) {}
 </script>
 </body>
