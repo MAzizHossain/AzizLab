@@ -1,9 +1,16 @@
-/* calm.css: load LAST. Keeps the home page to heading + cards + microscope.
+* calm.css: load LAST. Home page = heading + cards + microscope.
+   The gene editor and Specimen Chamber open with the "Open lab tools" button.
    To undo everything, delete the <link> to this file. */
-.bc, .gene, .visual-lab, .hud, .hint-bar, .ticker, .scan { display: none !important; }
+.bc, .hud, .hint-bar, .ticker, .scan { display: none !important; }
+body:not(.show-lab) .gene, body:not(.show-lab) .visual-lab { display: none !important; }
 #bg { opacity: .55; }
 .grid { opacity: .2; }
 main { padding-top: 4vh; }
 h1 { font-size: clamp(40px, 7vw, 72px); }
 .rule { margin: 18px 0 24px; }
 .layout aside { margin-top: -60px; }
+
+.lab-toggle { margin: 22px 0 0; }
+.lab-toggle button { font: 12px/1 ui-monospace, Consolas, monospace; letter-spacing: .2em; text-transform: uppercase; color: var(--cyan); background: rgba(8,14,26,.84); border: 1px solid var(--line); padding: 14px 22px; cursor: pointer; transition: border-color .2s, background .2s;
+  clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 12px 100%, 0 calc(100% - 12px)); }
+.lab-toggle button:hover, .lab-toggle button:focus-visible { border-color: var(--cyan); background: rgba(20,38,66,.85); outline: none; }
