@@ -1123,9 +1123,13 @@ window.addEventListener('online', cloudStart);
 
 $('cloudBtn').onclick = () => {
   const f = $('cloudForm').elements;
-  f.url.value = cloudUrl(); f.key.value = cloudApiKey(); f.email.value = cloud.email || ''; f.password.value = '';
+  f.url.value = cloudUrl(); f.key.value = cloudApiKey();
+  f.email.value = viewer ? '' : (cloud.email || ''); f.password.value = '';
   // A viewer who signs in keeps the public copy online if one is currently being shown
   f.share.checked = !!cloud.share || (viewer && !!lastShared);
+  // Visitors only see email + password. The fields stay filled in, just not shown.
+  f.url.closest('label').style.display = viewer ? 'none' : '';
+  f.key.closest('label').style.display = viewer ? 'none' : '';
   $('cloudMsg').textContent = viewer ? 'Sign in with the owner email and password to edit.'
     : sess ? 'Connected. Sign in again to change account.' : '';
   $('cloudDlg').showModal();
