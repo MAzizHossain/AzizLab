@@ -388,6 +388,32 @@ try {
     } else if (k === 'wall') {
       makeMesh(grp, new THREE.BoxGeometry(lm.w, 1.98, lm.d), 0, 0, 0, { color: 0x182538, metalness: 0.4, roughness: 0.6 });
       makeMesh(grp, new THREE.BoxGeometry(lm.w, 0.04, lm.d + 0.02), 0, 0.98, 0, { color: 0x4cc9ff, emissive: 0x4cc9ff, emissiveIntensity: 0.35 });
+    } else if (k === 'column') {
+      makeMesh(grp, new THREE.BoxGeometry(lm.w, maxH, lm.d), 0, 0, 0, { color: 0x3a4c66, metalness: 0.3, roughness: 0.55 });
+      makeMesh(grp, new THREE.BoxGeometry(lm.w + 0.02, 0.03, lm.d + 0.02), 0, maxH / 2 - 0.02, 0, { color: 0x4cc9ff, emissive: 0x4cc9ff, emissiveIntensity: 0.5 });
+      makeLabel(grp, lm.label, 0.85, 0, maxH / 2 + 0.25, 0, '#04120d', '#e6f0ff', '#39ff88');
+    } else if (k === 'stool') {
+      const F = -maxH / 2, seat = { color: 0x0b0f18, roughness: 0.8 };
+      makeMesh(grp, new THREE.CylinderGeometry(0.2, 0.2, 0.07, 18), 0, F + 0.62, 0, seat);
+      makeMesh(grp, new THREE.CylinderGeometry(0.03, 0.03, 0.6, 10), 0, F + 0.3, 0, { color: 0x9fb4d0, metalness: 0.8 });
+      makeMesh(grp, new THREE.CylinderGeometry(0.22, 0.22, 0.04, 18), 0, F + 0.02, 0, seat);
+    } else if (k === 'shelf' || k === 'island') {
+      const F = -maxH / 2, w = lm.w, d = lm.d, isl = k === 'island', rail = { color: 0x9fb4d0, metalness: 0.7, roughness: 0.4 };
+      if (isl) {
+        makeMesh(grp, new THREE.BoxGeometry(w, 0.06, d), 0, F + 0.9, 0, { color: 0x24344c, metalness: 0.55 });
+        [-1, 1].forEach(sx => makeMesh(grp, new THREE.BoxGeometry(w * 0.28, 0.84, d - 0.1), sx * w * 0.34, F + 0.45, 0, { color: 0x8fa3bf, metalness: 0.3, roughness: 0.5 }));
+        makeMesh(grp, new THREE.BoxGeometry(w, 0.02, 0.02), 0, F + 0.9, d / 2, { color: mint, emissive: mint, emissiveIntensity: 0.5 });
+      }
+      const base = isl ? F + 0.9 : F + 0.55, top = F + 1.52, sd = isl ? 0.34 : d;
+      [-1, 1].forEach(sx => makeMesh(grp, new THREE.BoxGeometry(0.04, top - base + 0.2, 0.04), sx * (w / 2 - 0.04), (base + top + 0.2) / 2, 0, rail));
+      makeMesh(grp, new THREE.BoxGeometry(w - 0.06, 0.04, sd), 0, top, 0, { color: 0x24344c, metalness: 0.5 });
+      makeMesh(grp, new THREE.BoxGeometry(w - 0.06, 0.02, 0.02), 0, top, sd / 2, { color: mint, emissive: mint, emissiveIntensity: 0.5 });
+      [0xff4d6d, 0x46a8ff, 0xffd166, 0x39ff88].forEach((c, i) => makeMesh(grp, new THREE.BoxGeometry(0.16, 0.1, 0.12), -w * 0.3 + i * w * 0.2, top + 0.07, 0, { color: c, roughness: 0.5 }));
+      makeLabel(grp, lm.label, Math.max(0.85, w * 0.5), 0, F + 1.95, 0, '#04120d', '#e6f0ff', '#39ff88');
+    } else if (k === 'undercab') {
+      const F = -maxH / 2;
+      makeMesh(grp, new THREE.BoxGeometry(lm.w, 0.72, lm.d), 0, F + 0.36, 0, { color: 0x8fa3bf, metalness: 0.3, roughness: 0.5 });
+      makeMesh(grp, new THREE.BoxGeometry(0.02, 0.3, 0.02), lm.w * 0.3, F + 0.45, lm.d / 2 + 0.01, { color: 0x4cc9ff, emissive: 0x4cc9ff, emissiveIntensity: 0.6 });
     } else if (k === 'wallcab') {
       const w = lm.w, d = lm.d, ch = 0.78;
       makeMesh(grp, new THREE.BoxGeometry(w, ch, d), 0, 0.48, 0, { color: 0x1a2a42, metalness: 0.55, roughness: 0.35 });
