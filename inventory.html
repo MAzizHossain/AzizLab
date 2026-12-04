@@ -65,6 +65,9 @@
   body.stock main { grid-template-columns: minmax(0, 1fr); }
   #tabs { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 16px 0; }
   #tabs button { min-width: 120px; }
+  #publish, #syncBtn, #syncStatus { display: none !important; }
+  #printArea { display: none; }
+  @media print { body > *:not(#printArea) { display: none !important; } body { background: #fff !important; } #printArea { display: block; color: #000; background: #fff; font: 13px system-ui, sans-serif; } #printArea table { border-collapse: collapse; } #printArea td, #printArea th { border: 1px solid #000; padding: 3px 5px; text-align: left; } }
   #viewNote { display: none; width: 100%; color: #4cc9ff; }
   body.viewer #viewNote { display: block; }
   body.viewer :is(.editonly, #addProfile, #renameProfile, #deleteProfile, #importBtn, #bulkBtn, #bulkTpl, #bulkFile, #exportJson, #publish, #syncBtn, #syncStatus) { display: none; }
@@ -83,6 +86,7 @@
   <span id="viewNote">View only: a snapshot shared by the owner.</span>
   <input id="search" type="search" placeholder="Search name, lot, owner...">
   <button id="shop">Shopping list</button>
+  <button id="printBox">Print box map</button>
   <button id="bulkBtn">Bulk import</button><button id="bulkTpl">Template</button><input id="bulkFile" type="file" accept=".csv,.tsv,.xlsx,.xls" hidden>
   <button id="exportJson">Backup</button>
   <button id="exportXlsx">Excel (all boxes)</button>
@@ -152,7 +156,7 @@
       <label>Sequence type <select name="seqKind"><option value="">None</option><option>DNA</option><option>RNA</option><option>gRNA</option><option>Protein</option></select></label>
       <label>Sequence (5'→3' for nucleic acids, N→C for protein) <textarea name="seq" rows="3" spellcheck="false" style="font-family:ui-monospace,Consolas,monospace;word-break:break-all"></textarea></label>
       <label>Target gene / epitope <input name="target" placeholder="e.g. TP53 exon 4, or CD3 epsilon"></label>
-      <small id="seqInfo" style="color:#9aa4b8"></small>
+      <button type="button" id="revComp">Reverse complement</button> <small id="seqInfo" style="color:#9aa4b8"></small>
     </fieldset>
     <label>Notes <textarea name="notes" rows="2"></textarea></label>
     <div class="row">
@@ -518,7 +522,7 @@ function openForm(box, positions) {
     : `${box.name}: position ${label(positions[0])}`;
   $('remove').hidden = viewer || many || !items[0];
   $('useOne').hidden = viewer || many || !items[0];
-  seqInfo(); $('dlg').showModal();
+  $('revComp').hidden = viewer; seqInfo(); $('dlg').showModal();
 }
 const SEQ_OK = { DNA: /^[ACGTNRYSWKMBDHV]*$/, RNA: /^[ACGUNRYSWKMBDHV]*$/, gRNA: /^[ACGUTN]*$/, Protein: /^[ACDEFGHIKLMNPQRSTVWYXBZUJO*]*$/ };
 const cleanSeq = v => v.replace(/[\s\d]/g, '').toUpperCase();
@@ -526,9 +530,21 @@ function seqInfo() {
   const f = $('form').elements, q = cleanSeq(f.seq.value), k = f.seqKind.value, out = $('seqInfo');
   if (!q) { out.textContent = ''; return; }
   const bad = k && !SEQ_OK[k].test(q);
+  const n = k === 'DNA' ? (q.match(/[ACGT]/g) || []) : [];
+  const gcN = (q.match(/[GC]/g) || []).length;
+  const tm = k === 'DNA' && n.length === q.length && q.length >= 8 ? ` · Tm ≈ ${(q.length < 14 ? 2 * (q.length - gcN) + 4 * gcN : 64.9 + 41 * (gcN - 16.4) / q.length).toFixed(1)} °C` : '';
+  const g20 = k === 'gRNA' && q.length !== 20 ? ' · spacer is usually 20 nt' : '';
   const gc = k && k !== 'Protein' ? ` · GC ${Math.round(100 * (q.match(/[GC]/g) || []).length / q.length)}%` : '';
-  out.textContent = `${q.length} ${k === 'Protein' ? 'aa' : 'nt'}${gc}` + (k ? '' : ' · pick a sequence type') + (bad ? ' · contains letters not valid for this type' : '');
+  out.textContent = `${q.length} ${k === 'Protein' ? 'aa' : 'nt'}${gc}` + tm + g20 + (k ? '' : ' · pick a sequence type') + (bad ? ' · contains letters not valid for this type' : '');
 }
+const COMP = { A: 'T', T: 'A', U: 'A', G: 'C', C: 'G', N: 'N', R: 'Y', Y: 'R', K: 'M', M: 'K', S: 'S', W: 'W', B: 'V', V: 'B', D: 'H', H: 'D' };
+$('revComp').onclick = () => {
+  const f = $('form').elements, q = cleanSeq(f.seq.value), k = f.seqKind.value;
+  if (!q || k === 'Protein') { alert('Enter a DNA, RNA or gRNA sequence first.'); return; }
+  const rna = k === 'RNA' || (k === 'gRNA' && q.includes('U') && !q.includes('T'));
+  f.seq.value = [...q].reverse().map(c => { const x = COMP[c] || c; return rna && x === 'T' ? 'U' : x; }).join('');
+  seqInfo();
+};
 $('form').elements.seq.oninput = $('form').elements.seqKind.onchange = seqInfo;
 $('form').onsubmit = e => {
   if (viewer) return;
@@ -650,7 +666,7 @@ const SYNC_KEY = 'azizlab.sync';
 let sync = null, syncTimer = null, syncBusy = false, syncDirty = false, lastPushed = '', fileSha = null;
 try { if (!SNAP) sync = JSON.parse(localStorage.getItem(SYNC_KEY)); } catch (e) {}
 const setStatus = text => { $('syncStatus').textContent = text; };
-if (sync) setStatus('Live sync on');
+if (sync) { try { localStorage.removeItem(SYNC_KEY); } catch (e) {} sync = null; } // sharing is switched off: forget any stored token
 
 function toBase64(text) {
   let bin = '';
@@ -902,6 +918,22 @@ function renderTabs() {
   $('tabs').replaceChildren(...[['reagents', 'Reagents'], ['equipment', 'Equipment'], ['chemicals', 'Chemicals']]
     .map(([k, t]) => btn(`${t} (${count[k]})`, () => { tab = k; hit = null; render(); }, k === tab ? 'active' : '')));
 }
+document.body.append(el('div', { id: 'printArea' }));
+$('printBox').onclick = () => {
+  let found = null;
+  data.units.forEach(unit => unit.sections.forEach(section => section.boxes.forEach(box => { if (box.id === boxId) found = { unit, section, box }; })));
+  if (!found) { alert('Open a box first (reagents tab, then click a box).'); return; }
+  const { unit, section, box } = found, n = Array.from({ length: box.size }, (_, i) => i);
+  const cell = (t, tag = 'td') => el(tag, { textContent: t });
+  const grid = el('table', {}, el('tr', {}, cell('', 'th'), ...n.map(c => cell(c + 1, 'th'))),
+    ...n.map(r => el('tr', {}, cell(String.fromCharCode(65 + r), 'th'), ...n.map(c => { const it = box.items[`${r}-${c}`]; const td = cell(it ? it.name : ''); td.style.cssText = 'height:34px;min-width:46px;font-size:10px;overflow-wrap:anywhere'; return td; }))));
+  const keys = ['name', 'type', 'lot', 'conc', 'aliquot', 'qty', 'expiry'];
+  const list = el('table', { style: 'margin-top:14px' }, el('tr', {}, cell('Pos', 'th'), ...['Name', 'Type', 'Lot', 'Conc.', 'Aliquot', 'Qty', 'Expiry'].map(h => cell(h, 'th'))),
+    ...Object.keys(box.items).sort(sortPos).map(pos => el('tr', {}, cell(label(pos)), ...keys.map(k => cell(box.items[pos][k] || '')))));
+  $('printArea').replaceChildren(el('h2', { textContent: box.name, style: 'margin:0 0 4px;color:#000' }),
+    el('div', { textContent: `${data.name} · ${unit.name} · ${shelfName(section)} · printed ${new Date().toLocaleDateString()}` }), el('div', { style: 'height:10px' }), grid, list);
+  window.print();
+};
 const csvQuote = v => { let t = String(v ?? ''); if (/^[=+\-@]/.test(t)) t = "'" + t; return `"${t.replace(/"/g, '""')}"`; };
 const toCsv = rows => '\ufeff' + rows.map(r => r.map(csvQuote).join(',')).join('\n');
 $('shop').onclick = () => {
