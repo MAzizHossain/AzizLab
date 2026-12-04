@@ -6,18 +6,25 @@
 <title>AzizLab | Biosciences Division</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 2l12 7v14l-12 7-12-7V9z' fill='%2304070d' stroke='%234cc9ff' stroke-width='2.5'/%3E%3C/svg%3E">
 <style>
-  :root { --bg:#04070d; --steel:#8fa3bf; --ice:#e6f0ff; --cyan:#4cc9ff; --blue:#2f6bff; --line:rgba(120,170,230,.22); }
+  :root { --bg:#04070d; --steel:#8fa3bf; --ice:#e6f0ff; --cyan:#4cc9ff; --blue:#2f6bff; --gfp:#39ff88; --mch:#ff4d6d; --warn:#ffc46b; --line:rgba(120,170,230,.22); }
   * { box-sizing: border-box; }
   html, body { margin: 0; }
-  body { min-height: 100vh; background: var(--bg); color: var(--ice); font-family: "Segoe UI", system-ui, sans-serif; display: flex; flex-direction: column; overflow-x: hidden; }
+  body { min-height: 100vh; background: var(--bg); color: var(--ice); font-family: "Segoe UI", system-ui, sans-serif; display: flex; flex-direction: column; overflow-x: hidden; transition: background .5s ease; }
+
+  /* ---------- fluorescence mode ---------- */
+  body.fluoro { --bg:#010306; --cyan:#39ff88; --line:rgba(57,255,136,.24); }
+  body.fluoro .grid { opacity: .14; }
+  body.fluoro .vignette { background: radial-gradient(ellipse at 50% 35%, transparent 25%, rgba(0,0,0,.94)); }
+  body.fluoro .scan { background: linear-gradient(transparent, rgba(57,255,136,.08), transparent); }
+  body.fluoro h1 b { background: linear-gradient(180deg, #eafff2, #39ff88); -webkit-background-clip: text; background-clip: text; }
 
   /* ---------- background ---------- */
   #bg { position: fixed; inset: 0; width: 100%; height: 100%; z-index: -3; }
-  .grid { position: fixed; inset: 0; z-index: -2; pointer-events: none;
+  .grid { position: fixed; inset: 0; z-index: -2; pointer-events: none; transition: opacity .5s;
     background-image: linear-gradient(var(--line) 1px, transparent 1px), linear-gradient(90deg, var(--line) 1px, transparent 1px);
     background-size: 64px 64px; opacity: .35;
     mask-image: radial-gradient(ellipse at 50% 40%, #000 20%, transparent 75%); -webkit-mask-image: radial-gradient(ellipse at 50% 40%, #000 20%, transparent 75%); }
-  .vignette { position: fixed; inset: 0; z-index: -1; pointer-events: none; background: radial-gradient(ellipse at 50% 30%, transparent 40%, rgba(2,4,8,.85)); }
+  .vignette { position: fixed; inset: 0; z-index: -1; pointer-events: none; background: radial-gradient(ellipse at 50% 30%, transparent 40%, rgba(2,4,8,.85)); transition: background .5s; }
   .scan { position: fixed; left: 0; right: 0; height: 120px; z-index: -1; pointer-events: none; background: linear-gradient(transparent, rgba(76,201,255,.07), transparent); animation: scan 9s linear infinite; }
   @keyframes scan { from { top: -120px; } to { top: 100%; } }
 
@@ -25,18 +32,35 @@
   .top { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 28px; border-bottom: 1px solid var(--line); background: rgba(4,7,13,.6); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); font: 12px/1 ui-monospace, Consolas, monospace; letter-spacing: .14em; color: var(--steel); text-transform: uppercase; }
   .brand { display: flex; align-items: center; gap: 12px; color: var(--ice); }
   .brand svg { width: 26px; height: 26px; }
-  .status { display: flex; align-items: center; gap: 18px; }
+  .status { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
   .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--cyan); box-shadow: 0 0 10px var(--cyan); margin-right: 8px; animation: pulse 2s ease-in-out infinite; }
   @keyframes pulse { 50% { opacity: .3; } }
+  .tbtn { background: rgba(8,14,26,.8); border: 1px solid var(--line); color: var(--steel); padding: 6px 10px; font: 11px/1 ui-monospace, Consolas, monospace; letter-spacing: .14em; text-transform: uppercase; cursor: pointer; transition: .2s; }
+  .tbtn:hover { color: var(--cyan); border-color: var(--cyan); }
+  .tbtn[aria-pressed="true"] { color: #04070d; background: var(--gfp); border-color: var(--gfp); box-shadow: 0 0 14px rgba(57,255,136,.5); }
   @media (max-width: 640px) { .top { padding: 12px 16px; } .hide-sm { display: none; } }
 
   /* ---------- hero ---------- */
-  main { flex: 1; width: 100%; max-width: 1040px; margin: 0 auto; padding: 8vh 20px 40px; }
+  main { flex: 1; width: 100%; max-width: 1080px; margin: 0 auto; padding: 6vh 20px 40px; }
   .eyebrow { font: 12px/1 ui-monospace, Consolas, monospace; letter-spacing: .4em; color: var(--cyan); text-transform: uppercase; }
   h1 { margin: 16px 0 10px; font-weight: 200; font-size: clamp(44px, 10vw, 104px); letter-spacing: .16em; line-height: 1; color: #fff; text-transform: none; }
   h1 b { font-weight: 600; background: linear-gradient(180deg, #fff, #7fb4ff); -webkit-background-clip: text; background-clip: text; color: transparent; }
-  .tag { max-width: 520px; margin: 0 0 8px; color: var(--steel); font-size: 17px; line-height: 1.6; }
-  .rule { width: 120px; height: 2px; margin: 26px 0 44px; background: linear-gradient(90deg, var(--cyan), transparent); }
+  .tag { max-width: 560px; margin: 0 0 8px; color: var(--steel); font-size: 17px; line-height: 1.6; }
+  .hint-bar { font: 11px/1.6 ui-monospace, Consolas, monospace; letter-spacing: .12em; color: rgba(143,163,191,.75); margin-top: 6px; }
+  .hint-bar kbd { border: 1px solid var(--line); padding: 1px 6px; color: var(--cyan); background: rgba(8,14,26,.8); }
+  .rule { width: 120px; height: 2px; margin: 22px 0 28px; background: linear-gradient(90deg, var(--cyan), transparent); }
+
+  /* ---------- quick inventory search ---------- */
+  .searchbox { max-width: 760px; margin-bottom: 22px; border: 1px solid var(--line); background: rgba(8,14,26,.84); backdrop-filter: blur(8px); padding: 10px 14px; }
+  .searchrow { display: flex; align-items: center; gap: 10px; font: 12px/1 ui-monospace, Consolas, monospace; }
+  .searchrow label { color: var(--cyan); letter-spacing: .16em; text-transform: uppercase; white-space: nowrap; }
+  .searchrow input { flex: 1; min-width: 0; background: transparent; border: 0; border-bottom: 1px solid var(--line); color: var(--ice); font: 13px/1.6 ui-monospace, Consolas, monospace; padding: 4px 2px; outline: none; }
+  .searchrow input:focus { border-bottom-color: var(--cyan); }
+  #sresults { margin-top: 8px; display: grid; gap: 6px; font: 12px/1.5 ui-monospace, Consolas, monospace; }
+  #sresults:empty { display: none; }
+  .sitem { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 6px 8px; background: rgba(14,24,42,.65); border-left: 2px solid var(--cyan); }
+  .sitem .sloc { color: var(--cyan); }
+  .sitem .smeta { color: var(--steel); font-size: 11px; }
 
   /* ---------- panels ---------- */
   .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 22px; max-width: 760px; }
@@ -61,6 +85,12 @@
   #stats:empty { display: none; }
   #stats div { font: 11px/1.2 ui-monospace, Consolas, monospace; letter-spacing: .12em; color: var(--steel); text-transform: uppercase; }
   #stats strong { display: block; margin-bottom: 3px; font-size: 20px; font-weight: 500; letter-spacing: 0; color: #fff; }
+
+  /* ---------- mini research visuals inside card ---------- */
+  .pub-mini { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); display: grid; gap: 8px; }
+  .pub-row { display: flex; align-items: center; gap: 10px; font: 11px/1.35 ui-monospace, Consolas, monospace; color: var(--steel); }
+  .pub-row svg { width: 32px; height: 32px; flex: 0 0 32px; border: 1px solid var(--line); background: rgba(4,7,13,.65); padding: 3px; }
+  .pub-row b { display: block; color: var(--ice); font-weight: 500; letter-spacing: .04em; }
 
   /* ---------- footer ticker ---------- */
   .ticker { border-top: 1px solid var(--line); background: rgba(4,7,13,.7); overflow: hidden; white-space: nowrap; padding: 10px 0; font: 12px/1 ui-monospace, Consolas, monospace; letter-spacing: .3em; color: rgba(143,163,191,.7); }
@@ -106,11 +136,19 @@
 
   /* ---------- add-ons ---------- */
   .layout { display: grid; grid-template-columns: minmax(0,1fr); gap: 22px; align-items: start; }
-  @media (min-width: 1000px) { .layout { grid-template-columns: minmax(0,1fr) 250px; } .layout aside { margin-top: -120px; } }
+  @media (min-width: 1000px) { .layout { grid-template-columns: minmax(0,1fr) 260px; } .layout aside { margin-top: -110px; } }
   aside { display: flex; flex-wrap: wrap; gap: 18px; justify-content: center; }
-  .hud { width: 250px; padding: 14px 16px; border: 1px solid var(--line); background: rgba(8,14,26,.8); font: 11px/2 ui-monospace, Consolas, monospace; letter-spacing: .12em; color: var(--steel); text-transform: uppercase; }
-  .hud div { display: flex; justify-content: space-between; } .hud b { color: var(--cyan); font-weight: 500; text-transform: none; }
-  .scope { width: 250px; text-align: center; font: 11px ui-monospace, Consolas, monospace; letter-spacing: .2em; color: var(--steel); }
+  .hud { width: 260px; padding: 14px 16px; border: 1px solid var(--line); background: rgba(8,14,26,.84); font: 11px/1.8 ui-monospace, Consolas, monospace; letter-spacing: .1em; color: var(--steel); }
+  .hud-head { display: flex; justify-content: space-between; align-items: center; text-transform: uppercase; letter-spacing: .14em; margin-bottom: 8px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  .hud-head b { color: var(--cyan); font-weight: 500; }
+  .alert-list { display: grid; gap: 6px; max-height: 180px; overflow-y: auto; }
+  .alert-row { display: flex; justify-content: space-between; gap: 8px; padding: 4px 6px; background: rgba(14,24,42,.65); border-left: 2px solid var(--warn); font-size: 11px; line-height: 1.4; }
+  .alert-row.crit { border-left-color: var(--mch); }
+  .alert-row.ok { border-left-color: var(--gfp); }
+  .alert-tag { color: var(--warn); white-space: nowrap; text-transform: uppercase; }
+  .alert-row.crit .alert-tag { color: var(--mch); }
+  .alert-row.ok .alert-tag { color: var(--gfp); }
+  .scope { width: 260px; text-align: center; font: 11px ui-monospace, Consolas, monospace; letter-spacing: .2em; color: var(--steel); }
   .scope canvas { width: 220px; height: 220px; border-radius: 50%; border: 6px solid #101b2e; outline: 1px solid var(--cyan); box-shadow: 0 0 24px rgba(76,201,255,.25); display: block; margin: 0 auto 12px; }
   #ecg { position: absolute; z-index: 1; left: 0; bottom: 9vh; width: 100%; height: 90px; pointer-events: none; transition: opacity .4s; }
   #badge { position: absolute; z-index: 3; left: 50%; top: 50%; width: min(340px, 88vw); transform: translate(-50%,-50%); padding: 22px; border: 1px solid var(--cyan); background: #08162a; box-shadow: 0 0 34px rgba(76,201,255,.45); color: var(--ice); font-size: 12px; line-height: 2; letter-spacing: .2em; text-transform: uppercase; opacity: 0; clip-path: inset(0 0 100% 0); transition: clip-path .7s ease, opacity .3s; pointer-events: none; }
@@ -118,11 +156,37 @@
   #intro.open #badge, #intro.open #ecg { opacity: 0; }
   #snd { position: fixed; z-index: 120; left: 16px; bottom: 44px; width: 38px; height: 38px; border: 1px solid var(--line); background: rgba(4,7,13,.85); color: var(--steel); cursor: pointer; font-size: 17px; }
   #snd[aria-pressed="true"] { color: var(--cyan); border-color: var(--cyan); }
+
+  /* ---------- gene editor ---------- */
   .gene { margin-top: 22px; max-width: 760px; padding: 14px 16px; border: 1px solid var(--line); background: rgba(8,14,26,.85); font: 12px/1.8 ui-monospace, Consolas, monospace; color: var(--steel); }
+  .gene-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+  .gene-seqbar { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 6px; }
+  .gene-seqbar input { flex: 1; min-width: 190px; background: #04070d; border: 1px solid var(--line); color: var(--ice); font: inherit; padding: 4px 8px; letter-spacing: .16em; text-transform: uppercase; }
+  .gene-seqbar input:focus { outline: none; border-color: var(--cyan); }
   .gene .codons { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
-  .gene .codon { text-align: center; } .gene .codon span { display: block; }
+  .gene .codon { text-align: center; } .gene .codon span { display: block; font-size: 11px; }
   .gene button { font: inherit; color: var(--ice); background: #0d1a30; border: 1px solid var(--line); cursor: pointer; width: 20px; padding: 2px 0; }
-  .gene button.mut { color: #04070d; background: #ffc46b; } .gene #greset { width: auto; padding: 2px 10px; float: right; }
+  .gene button:hover { border-color: var(--cyan); }
+  .gene button.mut { color: #04070d; background: #ffc46b; }
+  .gene .gact { width: auto; padding: 3px 10px; }
+
+  /* ---------- secret terminal ---------- */
+  #term { position: fixed; inset: 0; z-index: 200; background: rgba(2,5,10,.88); backdrop-filter: blur(6px); display: none; place-items: center; padding: 16px; }
+  #term.open { display: grid; }
+  .term-box { width: min(680px, 100%); border: 1px solid var(--cyan); background: #040912; box-shadow: 0 0 40px rgba(76,201,255,.28); font: 13px/1.6 ui-monospace, Consolas, monospace; color: var(--ice); }
+  .term-bar { display: flex; justify-content: space-between; align-items: center; padding: 8px 14px; border-bottom: 1px solid var(--line); color: var(--cyan); font-size: 11px; letter-spacing: .18em; text-transform: uppercase; }
+  .term-bar button { background: none; border: 1px solid var(--line); color: var(--steel); cursor: pointer; font: inherit; padding: 2px 8px; }
+  #term-out { height: 260px; overflow-y: auto; padding: 12px 14px; white-space: pre-wrap; color: var(--steel); }
+  #term-out .cmd { color: var(--cyan); }
+  #term-out .ok { color: var(--gfp); }
+  #term-out .warn { color: var(--warn); }
+  .term-in { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--line); }
+  .term-in span { color: var(--cyan); }
+  .term-in input { flex: 1; background: transparent; border: 0; color: #fff; font: inherit; outline: none; }
+
+  /* ---------- autoclave steam overlay ---------- */
+  #steam { position: fixed; inset: 0; z-index: 150; pointer-events: none; opacity: 0; background: radial-gradient(circle at 50% 60%, rgba(230,245,255,.35), rgba(76,201,255,.12), transparent 70%); transition: opacity .6s; display: grid; place-items: center; font: 14px ui-monospace, Consolas, monospace; letter-spacing: .25em; color: #fff; text-transform: uppercase; }
+  #steam.on { opacity: 1; }
 
   /* ---------- intro v2: hint + breach mode ---------- */
   #intro { user-select: none; -webkit-user-select: none; touch-action: none; }
@@ -173,13 +237,15 @@
 <div class="grid" aria-hidden="true"></div>
 <div class="scan" aria-hidden="true"></div>
 <div class="vignette" aria-hidden="true"></div>
+<div id="steam" aria-hidden="true">Autoclave Cycle // 121 °C · 15 PSI</div>
 
 <header class="top">
-  <div class="brand">
+  <div class="brand" id="brand-trig" title="AzizLab Core">
     <svg viewBox="0 0 32 32" fill="none" stroke="#4cc9ff" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M16 2l12 7v14l-12 7-12-7V9z"/><path d="M16 9l6 3.5v7L16 23l-6-3.5v-7z" fill="rgba(76,201,255,.25)"/></svg>
     <span><span style="text-transform:none;font-size:15px;letter-spacing:.12em;color:#fff">AzizLab</span><span class="hide-sm">&nbsp;&nbsp;//&nbsp; Biosciences Division</span></span>
   </div>
   <div class="status">
+    <button id="fluoro-btn" class="tbtn" type="button" aria-pressed="false" title="Toggle GFP / mCherry fluorescence mode">Fluorescence: Off</button>
     <span class="hide-sm" id="clock">--:--:--</span>
     <span><i class="dot"></i>System online</span>
   </div>
@@ -189,7 +255,16 @@
   <div class="eyebrow">Molecular &amp; Cellular Research</div>
   <h1>Aziz<b>Lab</b></h1>
   <p class="tag">Advanced laboratory workspace for genetics, cell biology and experimental research.</p>
+  <div class="hint-bar">Click canvas to feed zebrafish · Click a phage to trigger lysis · Press <kbd>`</kbd> for secret terminal</div>
   <div class="rule"></div>
+
+  <div class="searchbox">
+    <div class="searchrow">
+      <label for="inv-search">Reagent Lookup //</label>
+      <input id="inv-search" type="search" placeholder="Search reagent, chemical, or equipment (reads Inventory)..." autocomplete="off">
+    </div>
+    <div id="sresults" aria-live="polite"></div>
+  </div>
 
   <div class="layout">
   <div class="cards">
@@ -209,17 +284,59 @@
       <div id="stats"></div>
       <span class="go">Open inventory</span>
     </a>
+
+    <a class="card" href="experiments.html">
+      <div class="code">ID // SIM-03</div>
+      <svg class="ico" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="22"/><path d="M22 22c6 6 14-6 20 0M22 42c6-6 14 6 20 0M28 16v32M36 16v32"/></svg>
+      <h2>In Silico Bio-Sim</h2>
+      <div class="sub">CRISPR-Cas9, base editing, petri dish &amp; live tank assays</div>
+      <span class="go">Launch simulation bay</span>
+    </a>
+
+    <a class="card" href="research.html">
+      <div class="code">ID // PUB-04</div>
+      <svg class="ico" viewBox="0 0 64 64" aria-hidden="true"><path d="M12 10h28l12 12v32H12z"/><path d="M40 10v12h12M20 32h24M20 40h18M20 24h12"/></svg>
+      <h2>Research Showcase</h2>
+      <div class="sub">Publications, preprints &amp; project visuals</div>
+      <div class="pub-mini" aria-hidden="true">
+        <div class="pub-row">
+          <svg viewBox="0 0 32 32"><path d="M4 16h24M11 8l5 8-5 8M21 8l-5 8 5 8" stroke="#4cc9ff" fill="none" stroke-width="2"/></svg>
+          <div><b>CRISPR / Base Editing</b>Targeted locus precision</div>
+        </div>
+        <div class="pub-row">
+          <svg viewBox="0 0 32 32"><ellipse cx="16" cy="16" rx="10" ry="5" stroke="#39ff88" fill="rgba(57,255,136,.15)" stroke-width="1.8"/><circle cx="21" cy="15" r="1.5" fill="#fff"/></svg>
+          <div><b>Zebrafish Bio-Imaging</b>GFP &amp; mCherry reporter lines</div>
+        </div>
+        <div class="pub-row">
+          <svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="10" stroke="#ffc46b" fill="none" stroke-width="1.8"/><circle cx="12" cy="14" r="2.2" fill="#5ee6a8"/><circle cx="20" cy="18" r="3" stroke="#ff4d6d" fill="none" stroke-dasharray="2 2"/></svg>
+          <div><b>Phage &amp; AMR Dynamics</b>Clearing zones &amp; lysis kinetics</div>
+        </div>
+      </div>
+      <span class="go">View publications</span>
+    </a>
   </div>
   <aside>
     <div class="scope" aria-hidden="true"><canvas id="scope" width="440" height="440"></canvas>MAG 400&times;</div>
-    <div class="hud">Vitals // simulated
-      <div>Incubator<b id="vT">37.0 °C</b></div><div>CO₂<b id="vC">5.0 %</b></div>
-      <div>Freezer<b id="vF">−80.0 °C</b></div><div>Centrifuge<b>idle</b></div>
+    <div class="hud" id="alerts-panel">
+      <div class="hud-head"><span>Inventory Alerts</span><b id="alert-count">0</b></div>
+      <div class="alert-list" id="alert-list"></div>
     </div>
   </aside>
   </div>
-  <section class="gene" aria-label="Gene mutation editor">
-    <button id="greset" type="button">Reset</button>MUTATE THE GENE // click a base
+
+  <section class="gene" aria-label="Gene sequence and mutation editor">
+    <div class="gene-top">
+      <span>LIVE EXPRESSION // type DNA or click a base to mutate</span>
+      <div>
+        <button class="gact" id="gwild" type="button">Wild</button>
+        <button class="gact" id="ggfp" type="button">GFP</button>
+        <button class="gact" id="greset" type="button">Reset</button>
+      </div>
+    </div>
+    <div class="gene-seqbar">
+      <input id="ginput" type="text" maxlength="45" placeholder="Enter DNA sequence (A, T, G, C), e.g. ATGGCTAAAGGT..." aria-label="Custom DNA sequence">
+      <button class="gact" id="gapply" type="button">Transcribe</button>
+    </div>
     <div class="codons" id="codons"></div>
     <div id="gresult" aria-live="polite"></div>
   </section>
@@ -227,15 +344,39 @@
 
 <div class="ticker" aria-hidden="true"><span id="seq"></span></div>
 
+<!-- Secret Terminal Modal -->
+<div id="term" role="dialog" aria-modal="true" aria-label="AzizLab Secret Terminal">
+  <div class="term-box">
+    <div class="term-bar">
+      <span>AzizLab // Terminal v4.2 (Type 'help')</span>
+      <button id="term-close" type="button">ESC</button>
+    </div>
+    <div id="term-out"></div>
+    <form class="term-in" id="term-form">
+      <span>az@lab:~$</span>
+      <input id="term-cmd" type="text" autocomplete="off" spellcheck="false" placeholder="transcribe ATGGCT... | autoclave | phage | feed | fluoro | help">
+    </form>
+  </div>
+</div>
+
 <script>
 /* ===== Gene model ===== */
 const GENE = (function () {
   const WILD = 'ATGGCTAAAGGTGAACTGTTCACCTGGTAA';
+  const GFP = 'ATGAGTAAAGGAGAAGAACTTTTCACTGGTTAA';
   const CODE = 'FFLLSSSSYY**CC*WLLLLPPPPHHQQRRRRIIIMTTTTNNKKSSRRVVVVAAAADDEEGGGG';
   const NAME = { A:'Ala', C:'Cys', D:'Asp', E:'Glu', F:'Phe', G:'Gly', H:'His', I:'Ile', K:'Lys', L:'Leu', M:'Met', N:'Asn', P:'Pro', Q:'Gln', R:'Arg', S:'Ser', T:'Thr', V:'Val', W:'Trp', Y:'Tyr', '*':'Stop' };
-  const aa = (seq, i) => NAME[CODE[[0, 1, 2].reduce((n, j) => n * 4 + 'TCAG'.indexOf(seq[i * 3 + j]), 0)]];
-  const protein = seq => { const out = []; if (aa(seq, 0) !== 'Met') return out; for (let i = 0; i < 10 && aa(seq, i) !== 'Stop'; i++) out.push(aa(seq, i)); return out; };
-  return { WILD, seq: WILD, aa, protein };
+  const aa = (seq, i) => {
+    if (i * 3 + 2 >= seq.length) return '';
+    return NAME[CODE[[0, 1, 2].reduce((n, j) => n * 4 + 'TCAG'.indexOf(seq[i * 3 + j]), 0)]];
+  };
+  const protein = seq => {
+    const out = [], maxC = Math.floor(seq.length / 3);
+    if (!maxC || aa(seq, 0) !== 'Met') return out;
+    for (let i = 0; i < maxC && aa(seq, i) !== 'Stop'; i++) out.push(aa(seq, i));
+    return out;
+  };
+  return { WILD, GFP, seq: WILD, aa, protein };
 })();
 
 /* ===== Sound (off until tapped) ===== */
@@ -259,10 +400,25 @@ const SFX = (function () {
     blip();
   });
   const blip = () => tone(1400 + Math.random() * 600, .07, .05, 0, 'square');
-  return { blip, chime: () => [660, 880, 1320].forEach((f, i) => tone(f, .6, .12, i * .11)) };
+  const pop = () => tone(240 + Math.random() * 140, .14, .08, 0, 'triangle');
+  return { blip, pop, chime: () => [660, 880, 1320].forEach((f, i) => tone(f, .6, .12, i * .11)) };
 })();
 
-/* ===== Background: rotating DNA helix + molecular network ===== */
+/* ===== Fluorescence mode ===== */
+const LAB = { fluoro: false };
+(function () {
+  const btn = document.getElementById('fluoro-btn');
+  window.setFluoro = state => {
+    LAB.fluoro = typeof state === 'boolean' ? state : !LAB.fluoro;
+    document.body.classList.toggle('fluoro', LAB.fluoro);
+    btn.setAttribute('aria-pressed', LAB.fluoro);
+    btn.textContent = LAB.fluoro ? 'Fluorescence: GFP/mCh' : 'Fluorescence: Off';
+    SFX.blip();
+  };
+  btn.addEventListener('click', () => window.setFluoro());
+})();
+
+/* ===== Background: rotating DNA helix + molecular network + interactive organisms ===== */
 (function () {
   const cv = document.getElementById('bg'), back2d = cv.getContext('2d'), fx = document.getElementById('fx'), front2d = fx.getContext('2d');
   let ctx = back2d;
@@ -283,20 +439,70 @@ const SFX = (function () {
   let born = null, clock = 0, phase = 0, last = 0, hover = false, pinned = false;
   window.divideCells = () => { born = performance.now(); };
   const geo = () => { const wide = W >= 1380; return { wide, cx: wide ? W - 128 : W * 0.5, R: wide ? 66 : 54 }; };
-  const onHelix = e => { const g = geo(); return Math.abs(e.clientX - g.cx) < g.R + 44 && e.clientY > 60 && !e.target.closest('a,button,aside,header,.gene,#intro'); };
+  const onHelix = e => { const g = geo(); return Math.abs(e.clientX - g.cx) < g.R + 44 && e.clientY > 60 && !e.target.closest('a,button,input,aside,header,.gene,.searchbox,#intro,#term'); };
+
+  let protein = null, nextLife = 1.5;
+  const life = [], food = [], bursts = [];
+
+  function findPhageAt(x, y) {
+    let best = null, bestD = 36;
+    for (const o of life) {
+      if (o.kind !== 'phage' || o.attack) continue;
+      const d = Math.hypot(o.x - x, o.y - y);
+      if (d < bestD) { bestD = d; best = o; }
+    }
+    return best;
+  }
+
+  function triggerPhageAttack(phage) {
+    if (!phage) phage = life.find(o => o.kind === 'phage' && !o.attack);
+    if (!phage) {
+      phage = { kind: 'phage', x: 80 + Math.random() * (W - 160), y: 120 + Math.random() * (H - 220), a: 0, v: 26, s: .95, age: 0, turn: 0, fp: 'mch' };
+      life.push(phage);
+    }
+    let target = life.find(o => o.kind === 'bacterium' && !o.lysing);
+    if (!target) {
+      target = { kind: 'bacterium', x: Math.min(W - 90, Math.max(90, phage.x + (Math.random() < .5 ? 140 : -140))), y: Math.min(H - 100, Math.max(110, phage.y + (Math.random() - .5) * 120)), a: Math.random() * 6.28, v: 22, s: 1.05, age: 0, turn: 0, fp: 'gfp' };
+      life.push(target);
+    }
+    phage.attack = { target, stage: 'seek', t: 0 };
+    SFX.blip();
+  }
+  window.triggerPhageAttack = () => triggerPhageAttack(null);
+
+  function dropFood(x, y) {
+    for (let i = 0; i < 4; i++) {
+      food.push({ x: x + (Math.random() - .5) * 26, y: y + (Math.random() - .5) * 20, vy: 8 + Math.random() * 8, r: 3.5, age: 0 });
+    }
+    if (!life.some(o => o.kind === 'fish')) {
+      const left = x < W / 2;
+      life.push({ kind: 'fish', x: left ? -40 : W + 40, y, a: left ? 0 : Math.PI, v: 75, s: .9, age: 0, turn: 0, fp: Math.random() < .5 ? 'gfp' : 'mch' });
+    }
+    SFX.pop();
+  }
+  window.feedZebrafish = () => dropFood(W * (.25 + Math.random() * .5), H * (.3 + Math.random() * .4));
+
   addEventListener('pointermove', e => {
+    const overPhage = e.pointerType === 'mouse' && !e.target.closest('a,button,input,aside,header,.gene,.searchbox,#intro,#term') && !!findPhageAt(e.clientX, e.clientY);
     hover = e.pointerType === 'mouse' && onHelix(e);
-    document.body.style.cursor = hover ? 'pointer' : '';
+    document.body.style.cursor = (hover || overPhage) ? 'pointer' : '';
   });
   document.documentElement.addEventListener('pointerleave', () => { hover = false; });
-  addEventListener('click', e => { if (onHelix(e)) { pinned = !pinned; SFX.blip(); if (reduce) requestAnimationFrame(frame); } });
+
+  addEventListener('click', e => {
+    if (document.body.classList.contains('pre')) return;
+    if (e.target.closest('a,button,input,aside,header,.gene,.searchbox,#intro,#term')) return;
+    const ph = findPhageAt(e.clientX, e.clientY);
+    if (ph) { triggerPhageAttack(ph); return; }
+    if (onHelix(e)) { pinned = !pinned; SFX.blip(); if (reduce) requestAnimationFrame(frame); return; }
+    dropFood(e.clientX, e.clientY);
+  });
 
   function cell(x, y, r, a) {
     ctx.globalAlpha = a; ctx.fillStyle = 'rgba(76,201,255,.16)'; ctx.strokeStyle = '#4cc9ff'; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.arc(x, y, r, 0, 6.283); ctx.fill(); ctx.stroke();
     ctx.fillStyle = 'rgba(127,140,255,.8)'; ctx.beginPath(); ctx.arc(x, y, r * .35, 0, 6.283); ctx.fill(); ctx.globalAlpha = 1;
   }
-  /* 1 cell -> 2 -> 4, then the daughters scatter into network nodes. Returns false when finished. */
   function division(ms) {
     const s = (ms - born) / 1000, ease = v => { v = Math.max(0, Math.min(1, v)); return v * v * (3 - 2 * v); };
     const cx = W / 2, cy = H / 2, a = ease((s - .5) / .6), b = ease((s - 1.2) / .6), m = ease((s - 1.9) / 1.3);
@@ -318,18 +524,18 @@ const SFX = (function () {
       if (p.x < 0 || p.x > W) p.vx *= -1;
       if (p.y < 0 || p.y > H) p.vy *= -1;
     }
+    const lineRgb = LAB.fluoro ? '57,255,136' : '110,170,240';
     for (let i = 0; i < nodes.length; i++) {
       for (let j = i + 1; j < nodes.length; j++) {
         const a = nodes[i], b = nodes[j], d = Math.hypot(a.x - b.x, a.y - b.y);
-        if (d < 150) { ctx.strokeStyle = `rgba(110,170,240,${(1 - d / 150) * .22})`; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); }
+        if (d < 150) { ctx.strokeStyle = `rgba(${lineRgb},${(1 - d / 150) * (LAB.fluoro ? .18 : .22)})`; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); }
       }
     }
-    ctx.fillStyle = 'rgba(150,200,255,.55)';
+    ctx.fillStyle = LAB.fluoro ? 'rgba(57,255,136,.5)' : 'rgba(150,200,255,.55)';
     for (const p of nodes) { ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 6.283); ctx.fill(); }
   }
 
   /* DNA -> unwinding -> transcription -> translation, looping */
-  const N = 30;
   const PAIR = { A: 'T', T: 'A', G: 'C', C: 'G' };
   const COL = { A: '#5ee6a8', T: '#ff8f8f', U: '#ffc46b', G: '#b69cff', C: '#4cc9ff' };
   const clamp = v => Math.max(0, Math.min(1, v)), mix = (a, b, v) => a + (b - a) * v;
@@ -342,16 +548,13 @@ const SFX = (function () {
   function line(x1, y1, x2, y2, color, a, w = 2) { if (a <= 0) return; ctx.globalAlpha = a; ctx.strokeStyle = color; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); }
   function blob(x, y, rx, ry, color, a) { if (a <= 0) return; ctx.globalAlpha = a; ctx.fillStyle = color; ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, 6.283); ctx.fill(); }
 
-  /* folded protein: two alpha helices, loops and a beta strand, in 3D */
   const FOLD = Array.from({ length: 90 }, (_, i) => {
     if (i < 30) { const a = i * .75; return [-24 + Math.cos(a) * 13, -36 + i * 2.5, Math.sin(a) * 13]; }
     if (i < 45) { const u = (i - 30) / 15, a = u * Math.PI; return [-24 + u * 48, 38 + Math.sin(a) * 18, Math.sin(u * 6.283) * 22]; }
     if (i < 75) { const a = i * .75; return [24 + Math.cos(a) * 13, 38 - (i - 45) * 2.5, Math.sin(a) * 13]; }
     const u = (i - 75) / 14; return [24 - u * 44, -36 + Math.sin(u * 9) * 8, 26 * Math.sin(u * 3.14) + (i % 2) * 5];
   });
-  let protein = null, nextLife = 3; const life = [];
 
-  /* float, bouncing off the screen edges, cards and side panels */
   function move(p, dt) {
     let vx = Math.cos(p.a), vy = Math.sin(p.a);
     p.x += vx * 34 * dt; p.y += vy * 34 * dt;
@@ -383,18 +586,18 @@ const SFX = (function () {
     const first = Math.floor(eaten * p.n);
     ctx.lineCap = 'round';
     pts.slice(first + 1).map(b => [pts[b.i - 1], b]).sort((m, n) => m[1].z - n[1].z).forEach(([a, b]) => {
-      const hue = 165 + b.i * 1.3, light = 52 + Math.max(-22, Math.min(24, b.z * .6));
+      const hue = LAB.fluoro ? 140 : 165 + b.i * 1.3, light = 52 + Math.max(-22, Math.min(24, b.z * .6));
       line(a.x, a.y, b.x, b.y, `hsl(${hue},85%,${light}%)`, .92, 7 * b.k);
     });
     ctx.lineCap = 'butt';
-    if (p.age > 2.5 && p.age < 15) text('Protein', p.x, p.y + 100, .8);
-    if (p.age > 13.5) {                         /* ubiquitin tag, then the proteasome */
+    if (p.age > 2.5 && p.age < 15) text(LAB.fluoro ? 'GFP Fold' : 'Protein', p.x, p.y + 100, .8);
+    if (p.age > 13.5) {
       const here = clamp((p.age - 13.5) / 1.5), fade = 1 - clamp((p.age - 19) / 1.5);
       const t0 = pts[Math.min(p.n - 1, first)], px = mix(t0.x - 60, t0.x - 18, here), py = mix(t0.y + 30, t0.y, here);
       if (p.age < 17) for (let u = 0; u < 4; u++) dot(t0.x + 8 + u * 8, t0.y - 10 - u * 5, 5, '#ffc46b', 1 - eaten);
       for (let r = 0; r < 4; r++) blob(px, py - 21 + r * 14, r === 0 || r === 3 ? 20 : 24, 7, r === 0 || r === 3 ? '#7f8cff' : '#4a56b8', .85 * fade * here);
       text('Proteasome', px, py + 44, fade * here);
-      for (let n = 0; n < Math.floor(eaten * 24); n++) {   /* released fragments */
+      for (let n = 0; n < Math.floor(eaten * 24); n++) {
         const since = p.age - 15 - n / 6, a = n * 2.4, d = since * 22;
         dot(px - 20 + Math.cos(a) * d, py + Math.sin(a) * d, 3, '#4cc9ff', 1 - since / 3);
       }
@@ -406,22 +609,116 @@ const SFX = (function () {
   function spawn() {
     const kind = ['fish', 'bacterium', 'phage', 'virus'][Math.random() * 4 | 0], left = Math.random() < .5;
     life.push({ kind, x: left ? -70 : W + 70, y: 90 + Math.random() * (H - 180), a: (left ? 0 : Math.PI) + (Math.random() - .5) * .9,
-      v: kind === 'fish' ? 55 + Math.random() * 40 : 20 + Math.random() * 30, s: .7 + Math.random() * .6, age: 0, turn: 0 });
+      v: kind === 'fish' ? 55 + Math.random() * 40 : 22 + Math.random() * 28, s: .75 + Math.random() * .55, age: 0, turn: 0,
+      fp: kind === 'bacterium' ? 'gfp' : kind === 'phage' || kind === 'virus' ? 'mch' : (Math.random() < .5 ? 'gfp' : 'mch') });
+  }
+
+  function spawnBurst(x, y, color, count = 16) {
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * 6.283, sp = 35 + Math.random() * 75;
+      bursts.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, r: 2 + Math.random() * 3, color, life: 1 });
+    }
+  }
+
+  function drawFoodAndBursts(dt) {
+    for (let i = food.length - 1; i >= 0; i--) {
+      const f = food[i];
+      f.age += dt; f.y += f.vy * dt; f.x += Math.sin(f.age * 3 + i) * 6 * dt;
+      if (f.y > H - 40 || f.age > 18) { food.splice(i, 1); continue; }
+      ctx.save();
+      if (LAB.fluoro) { ctx.shadowColor = '#39ff88'; ctx.shadowBlur = 12; }
+      dot(f.x, f.y, f.r, LAB.fluoro ? '#39ff88' : '#ffc46b', .9);
+      ctx.restore();
+    }
+    for (let i = bursts.length - 1; i >= 0; i--) {
+      const b = bursts[i];
+      b.x += b.vx * dt; b.y += b.vy * dt; b.vx *= .96; b.vy *= .96; b.life -= dt * .9;
+      if (b.life <= 0) { bursts.splice(i, 1); continue; }
+      dot(b.x, b.y, b.r, b.color, b.life);
+    }
   }
 
   function organisms(dt) {
     nextLife -= dt;
-    if (nextLife <= 0 && life.length < 3) { spawn(); nextLife = 4 + Math.random() * 9; }
+    if (nextLife <= 0 && life.length < 5) { spawn(); nextLife = 3 + Math.random() * 6; }
+
     for (let i = life.length - 1; i >= 0; i--) {
       const o = life[i]; o.age += dt;
-      o.turn = (o.turn + (Math.random() - .5) * dt * 3) * .98; o.a += o.turn * dt;
-      o.x += Math.cos(o.a) * o.v * dt; o.y += Math.sin(o.a) * o.v * dt;
-      if (o.x < -120 || o.x > W + 120 || o.y < -120 || o.y > H + 120 || o.age > 60) { life.splice(i, 1); continue; }
+
+      /* Phage attack state machine */
+      if (o.kind === 'phage' && o.attack) {
+        const atk = o.attack, tgt = atk.target;
+        atk.t += dt;
+        if (!tgt || !life.includes(tgt)) { o.attack = null; continue; }
+        if (atk.stage === 'seek') {
+          const dx = tgt.x - o.x, dy = (tgt.y - 18 * tgt.s) - o.y, d = Math.hypot(dx, dy);
+          if (d < 8) {
+            atk.stage = 'inject'; atk.t = 0; tgt.lysing = true; tgt.v = 4; SFX.blip();
+          } else {
+            o.x += (dx / d) * 170 * dt; o.y += (dy / d) * 170 * dt;
+          }
+        } else if (atk.stage === 'inject') {
+          o.x = tgt.x; o.y = tgt.y - 20 * tgt.s;
+          if (atk.t > 1.5) { atk.stage = 'lyse'; atk.t = 0; SFX.pop(); }
+        } else if (atk.stage === 'lyse') {
+          o.x = tgt.x; o.y = tgt.y - 20 * tgt.s;
+          if (atk.t > .9) {
+            spawnBurst(tgt.x, tgt.y, LAB.fluoro ? '#39ff88' : '#5ee6a8', 22);
+            spawnBurst(tgt.x, tgt.y, LAB.fluoro ? '#ff4d6d' : '#c9a8ff', 10);
+            for (let k = 0; k < 2; k++) {
+              life.push({ kind: 'phage', x: tgt.x + (k ? 12 : -12), y: tgt.y, a: Math.random() * 6.28, v: 32, s: .7, age: 0, turn: 0, fp: 'mch' });
+            }
+            const ti = life.indexOf(tgt);
+            if (ti !== -1) life.splice(ti, 1);
+            const oi = life.indexOf(o);
+            if (oi !== -1) life.splice(oi, 1);
+            continue;
+          }
+        }
+      } else {
+        /* Zebrafish swim toward nearest food pellet */
+        let targetFood = null;
+        if (o.kind === 'fish' && food.length) {
+          let bestD = Infinity;
+          for (const f of food) { const d = Math.hypot(f.x - o.x, f.y - o.y); if (d < bestD) { bestD = d; targetFood = f; } }
+          if (targetFood) {
+            const want = Math.atan2(targetFood.y - o.y, targetFood.x - o.x);
+            let diff = want - o.a;
+            while (diff > Math.PI) diff -= 6.283;
+            while (diff < -Math.PI) diff += 6.283;
+            o.a += diff * Math.min(1, dt * 5);
+            o.x += Math.cos(o.a) * (o.v * 1.65) * dt;
+            o.y += Math.sin(o.a) * (o.v * 1.65) * dt;
+            if (bestD < 22) {
+              food.splice(food.indexOf(targetFood), 1);
+              spawnBurst(o.x, o.y, LAB.fluoro ? '#39ff88' : '#ffc46b', 6);
+              SFX.blip();
+            }
+          }
+        }
+        if (!targetFood) {
+          o.turn = (o.turn + (Math.random() - .5) * dt * 3) * .98; o.a += o.turn * dt;
+          o.x += Math.cos(o.a) * o.v * dt; o.y += Math.sin(o.a) * o.v * dt;
+          if (o.x < -120 || o.x > W + 120 || o.y < -120 || o.y > H + 120 || o.age > 65) { life.splice(i, 1); continue; }
+        }
+      }
+
       ctx.save(); ctx.translate(o.x, o.y);
-      ctx.rotate(o.kind === 'phage' ? Math.sin(o.age * .7) * .6 : o.kind === 'virus' ? o.age * .4 : o.a);
+      if (LAB.fluoro) {
+        const glow = o.fp === 'gfp' ? '#39ff88' : '#ff4d6d';
+        ctx.shadowColor = glow; ctx.shadowBlur = 18;
+      }
+      ctx.rotate(o.kind === 'phage' ? (o.attack ? 0 : Math.sin(o.age * .7) * .6) : o.kind === 'virus' ? o.age * .4 : o.a);
       ctx.scale(o.s, o.kind === 'fish' && Math.cos(o.a) < 0 ? -o.s : o.s);
-      ({ fish, bacterium, phage, virus })[o.kind](o.age);
+      ({ fish, bacterium, phage, virus })[o.kind](o.age, o);
       ctx.restore();
+
+      /* Injection DNA line between docked phage and bacterium */
+      if (o.kind === 'phage' && o.attack && (o.attack.stage === 'inject' || o.attack.stage === 'lyse')) {
+        const tgt = o.attack.target;
+        const p = Math.min(1, o.attack.t / 1.1);
+        line(o.x, o.y + 18 * o.s, o.x, mix(o.y + 18 * o.s, tgt.y, p), LAB.fluoro ? '#ff4d6d' : '#ffc46b', .9, 2);
+      }
     }
     ctx.globalAlpha = 1;
   }
@@ -431,99 +728,107 @@ const SFX = (function () {
     if (fill) { ctx.closePath(); ctx.fillStyle = fill; ctx.fill(); }
     ctx.strokeStyle = color; ctx.lineWidth = w; ctx.stroke();
   }
-  function fish(t) {
+  function fish(t, o) {
+    const gfp = LAB.fluoro && o.fp === 'gfp', mch = LAB.fluoro && o.fp === 'mch';
     const wag = Math.sin(t * 9) * 7;
-    path('#9fd8ff', .75, 1.5, [[-30, 0], [-50, -13 + wag], [-43, wag], [-50, 13 + wag]], 'rgba(120,190,255,.3)');
+    const finC = gfp ? '#39ff88' : mch ? '#ff4d6d' : '#9fd8ff';
+    const bodyC = gfp ? 'rgba(57,255,136,.78)' : mch ? 'rgba(255,77,109,.78)' : '#b9c9d8';
+    const stripeC = gfp ? '#0e6b3a' : mch ? '#7a1228' : '#2b4f9e';
+    path(finC, .85, 1.5, [[-30, 0], [-50, -13 + wag], [-43, wag], [-50, 13 + wag]], gfp ? 'rgba(57,255,136,.3)' : mch ? 'rgba(255,77,109,.3)' : 'rgba(120,190,255,.3)');
     const body = () => { ctx.beginPath(); ctx.moveTo(42, 0); ctx.quadraticCurveTo(15, -18, -32, -3); ctx.lineTo(-32, 3); ctx.quadraticCurveTo(15, 18, 42, 0); };
-    ctx.globalAlpha = .8; body(); ctx.fillStyle = '#b9c9d8'; ctx.fill();
-    ctx.save(); body(); ctx.clip(); ctx.fillStyle = '#2b4f9e'; [-8, -2, 4, 10].forEach(y => ctx.fillRect(-34, y, 62, 2.8)); ctx.restore();
-    dot(29, -3, 3.8, '#fff', .9); dot(30, -3, 2, '#05070c', 1);
-    path('#9fd8ff', .6, 1, [[2, -10], [-14, -19], [-18, -7]], 'rgba(120,190,255,.25)');
+    ctx.globalAlpha = .88; body(); ctx.fillStyle = bodyC; ctx.fill();
+    ctx.save(); body(); ctx.clip(); ctx.fillStyle = stripeC; [-8, -2, 4, 10].forEach(y => ctx.fillRect(-34, y, 62, 2.8)); ctx.restore();
+    dot(29, -3, 3.8, '#fff', .95); dot(30, -3, 2, '#05070c', 1);
+    path(finC, .7, 1, [[2, -10], [-14, -19], [-18, -7]], 'rgba(120,190,255,.25)');
   }
-  function bacterium(t) {
-    path('#5ee6a8', .65, 1.5, Array.from({ length: 22 }, (_, i) => [-20 - i * 2.4, Math.sin(i * .7 - t * 11) * (2 + i * .25)]));
-    ctx.globalAlpha = .75; ctx.beginPath(); ctx.arc(-9, 0, 11, Math.PI / 2, Math.PI * 1.5); ctx.arc(14, 0, 11, -Math.PI / 2, Math.PI / 2); ctx.closePath();
-    ctx.fillStyle = 'rgba(94,230,168,.28)'; ctx.fill(); ctx.strokeStyle = '#5ee6a8'; ctx.lineWidth = 2; ctx.stroke();
-    path('#c8ffe6', .6, 1.5, [[-8, 1], [-3, -4], [2, 3], [7, -3], [12, 2]]);
+  function bacterium(t, o) {
+    const col = LAB.fluoro ? '#39ff88' : '#5ee6a8';
+    const swell = o.lysing ? 1 + Math.sin(t * 25) * .08 + .22 : 1;
+    ctx.scale(swell, swell);
+    path(col, .75, 1.5, Array.from({ length: 22 }, (_, i) => [-20 - i * 2.4, Math.sin(i * .7 - t * 11) * (2 + i * .25)]));
+    ctx.globalAlpha = .82; ctx.beginPath(); ctx.arc(-9, 0, 11, Math.PI / 2, Math.PI * 1.5); ctx.arc(14, 0, 11, -Math.PI / 2, Math.PI / 2); ctx.closePath();
+    ctx.fillStyle = LAB.fluoro ? 'rgba(57,255,136,.32)' : 'rgba(94,230,168,.28)'; ctx.fill(); ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.stroke();
+    path('#c8ffe6', .7, 1.5, [[-8, 1], [-3, -4], [2, 3], [7, -3], [12, 2]]);
+    if (o.lysing) { dot(-4, 0, 3, '#ff4d6d', .9); dot(6, -3, 2.5, '#ff4d6d', .9); dot(3, 4, 2.5, '#ffc46b', .9); }
   }
   function phage() {
-    path('#c9a8ff', .8, 2, [[0, -30], [13, -22], [13, -8], [0, 0], [-13, -8], [-13, -22]], 'rgba(182,156,255,.3)');
-    path('#c9a8ff', .8, 5, [[0, 0], [0, 22]]);
-    [-1, 1].forEach(d => { path('#c9a8ff', .8, 1.5, [[0, 22], [d * 12, 17], [d * 19, 33]]); path('#c9a8ff', .6, 1.5, [[0, 22], [d * 6, 21], [d * 9, 35]]); });
+    const col = LAB.fluoro ? '#ff4d6d' : '#c9a8ff';
+    const fill = LAB.fluoro ? 'rgba(255,77,109,.35)' : 'rgba(182,156,255,.3)';
+    path(col, .9, 2, [[0, -30], [13, -22], [13, -8], [0, 0], [-13, -8], [-13, -22]], fill);
+    path(col, .9, 5, [[0, 0], [0, 22]]);
+    [-1, 1].forEach(d => { path(col, .9, 1.5, [[0, 22], [d * 12, 17], [d * 19, 33]]); path(col, .7, 1.5, [[0, 22], [d * 6, 21], [d * 9, 35]]); });
   }
   function virus() {
-    for (let i = 0; i < 12; i++) { const a = i * .5236, x = Math.cos(a), y = Math.sin(a); path('#ff8f8f', .7, 2, [[x * 14, y * 14], [x * 23, y * 23]]); dot(x * 24, y * 24, 3, '#ff8f8f', .75); }
-    dot(0, 0, 15, '#ff8f8f', .3); dot(-4, -3, 4, '#ffc0c0', .6); dot(5, 4, 3, '#ffc0c0', .6);
+    const col = LAB.fluoro ? '#ff4d6d' : '#ff8f8f';
+    for (let i = 0; i < 12; i++) { const a = i * .5236, x = Math.cos(a), y = Math.sin(a); path(col, .75, 2, [[x * 14, y * 14], [x * 23, y * 23]]); dot(x * 24, y * 24, 3, col, .85); }
+    dot(0, 0, 15, col, .35); dot(-4, -3, 4, '#ffc0c0', .65); dot(5, 4, 3, '#ffc0c0', .65);
   }
 
   window.restartGene = () => { clock = 9; protein = null; };
 
   function helix(t, clock) {
-    const CODING = GENE.seq, AA = GENE.protein(CODING), L = AA.length;
+    const CODING = GENE.seq, N = Math.max(3, CODING.length), AA = GENE.protein(CODING), L = AA.length;
     const { wide, cx, R } = geo(), labels = hover || pinned;
-    const T = clock % 34, top = 96, gap = (H - 60 - top) / (N - 1), Y = i => top + i * gap;
+    const T = clock % 34, top = 96, gap = (H - 60 - top) / Math.max(1, N - 1), Y = i => top + i * gap;
     const dim = wide || labels ? 1 : .3;
-    const back = clamp((T - 31.5) / 2);            /* new helix fading in */
-    const old = (1 - clamp((T - 30) / 1.5)) * dim; /* mRNA, ribosome, protein fading out */
+    const back = clamp((T - 31.5) / 2);
+    const old = (1 - clamp((T - 30) / 1.5)) * dim;
     const unwind = clamp((T - 6) / 3), loseCoding = clamp((T - 9) / 1.2);
     const made = clamp((T - 10) / 6) * N, loseTemplate = clamp((T - 16) / 1.2), centre = clamp((T - 17) / 1.2);
     const stage = T < 6 || T >= 31.5 ? 'DNA' : T < 9 ? 'UNWINDING' : T < 17 ? 'TRANSCRIPTION' : 'TRANSLATION';
-    text(stage, cx, 74, dim, '#4cc9ff', 12);
-    const loose = clamp((T - 16.5) / 2.5) * (1 - back);   /* free mRNA bends more than DNA */
+    text(stage, cx, 74, dim, LAB.fluoro ? '#39ff88' : '#4cc9ff', 12);
+    const loose = clamp((T - 16.5) / 2.5) * (1 - back);
     const bend = i => {
-      const f = i / (N - 1);
+      const f = i / Math.max(1, N - 1);
       const d = Math.sin(f * 5 + t * .45) * 24 + (.5 - f) * 40;
       const r = Math.sin(f * 9 - t * .8) * 38 + Math.sin(f * 4 + t * .5) * 16;
       return mix(d, r, loose);
     };
 
-    /* DNA: double helix, then unzipping from the top, then the template alone */
     const dna = (alphaCoding, alphaTemplate, u) => {
       for (let i = 0; i < N; i++) {
         const k = clamp(u * 1.7 - i / N * .7), a = t + i * .55, z = Math.sin(a) * (1 - k), y = Y(i);
         const o = bend(i), x1 = o + mix(cx + Math.cos(a) * R, cx - 46, k), x2 = o + mix(cx - Math.cos(a) * R, cx + 46, k);
-        const b1 = CODING[i], b2 = PAIR[b1];
+        const b1 = CODING[i], b2 = PAIR[b1] || 'N';
         line(x1, y, x2, y, 'rgb(110,170,240)', .35 * (1 - k) * Math.min(alphaCoding, alphaTemplate));
         if (i < N - 1) {
           const n = clamp(u * 1.7 - (i + 1) / N * .7), c = Math.cos(t + (i + 1) * .55) * R;
-          line(x1, y, bend(i + 1) + mix(cx + c, cx - 46, n), Y(i + 1), '#4cc9ff', .45 * alphaCoding);
-          line(x2, y, bend(i + 1) + mix(cx - c, cx + 46, n), Y(i + 1), '#7f8cff', .45 * alphaTemplate);
+          line(x1, y, bend(i + 1) + mix(cx + c, cx - 46, n), Y(i + 1), LAB.fluoro ? '#39ff88' : '#4cc9ff', .45 * alphaCoding);
+          line(x2, y, bend(i + 1) + mix(cx - c, cx + 46, n), Y(i + 1), LAB.fluoro ? '#ff4d6d' : '#7f8cff', .45 * alphaTemplate);
         }
-        dot(x1, y, 4 + z * 1.6, '#4cc9ff', (.8 + z * .2) * alphaCoding);
-        dot(x2, y, 4 - z * 1.6, '#7f8cff', (.8 - z * .2) * alphaTemplate);
+        dot(x1, y, 4 + z * 1.6, LAB.fluoro ? '#39ff88' : '#4cc9ff', (.8 + z * .2) * alphaCoding);
+        dot(x2, y, 4 - z * 1.6, LAB.fluoro ? '#ff4d6d' : '#7f8cff', (.8 - z * .2) * alphaTemplate);
         if (labels || k > .6) { text(b1, x1 - 12, y, alphaCoding); text(b2, x2 + 12, y, alphaTemplate); }
       }
     };
     if (T < 17.2) dna((1 - loseCoding) * dim, (1 - loseTemplate) * dim, unwind);
     if (back > 0) dna(back * dim, back * dim, 0);
 
-    /* mRNA built against the template, then moved to the centre */
     if (T >= 10 && T < 31.5) {
       const mx = mix(cx - 4, cx, centre), count = Math.min(N, Math.floor(made));
       for (let i = 0; i < count; i++) {
         const b = CODING[i] === 'T' ? 'U' : CODING[i], y = Y(i);
         const x = mx + bend(i);
         if (i) line(mx + bend(i - 1), Y(i - 1), x, y, '#ffc46b', .7 * old);
-        line(x, y, cx + 46 + bend(i), y, COL[b], .5 * (1 - loseTemplate) * old);
-        dot(x, y, 4, COL[b], old); text(b, x + 14, y, old, COL[b]);
+        line(x, y, cx + 46 + bend(i), y, COL[b] || '#fff', .5 * (1 - loseTemplate) * old);
+        dot(x, y, 4, COL[b] || '#fff', old); text(b, x + 14, y, old, COL[b] || '#fff');
       }
-      if (T < 16) { const y = Y(Math.min(N - 1, made)); const o = bend(Math.min(N - 1, made)); blob(cx + 14 + o, y, 62, 30, 'rgba(127,140,255,.28)', old); text('RNA Pol', cx - 76 + o, y, old); }
+      if (T < 16) { const idx = Math.min(N - 1, Math.floor(made)), y = Y(idx), o = bend(idx); blob(cx + 14 + o, y, 62, 30, 'rgba(127,140,255,.28)', old); text('RNA Pol', cx - 76 + o, y, old); }
       if (count) { text('5′', mx + bend(0), top - 11, centre * old, '#ffc46b'); text('3′', mx + bend(N - 1), Y(N - 1) + 16, centre * clamp(made - N + 1) * old, '#ffc46b'); }
     }
 
-    /* ribosome reads one codon per step and the protein grows */
     if (T >= 18) {
       const p = clamp((T - 19) / 10) * L, done = Math.min(L, Math.floor(p) + (T >= 19 ? 1 : 0));
-      const pos = Math.floor(p) + clamp((p % 1) * 3 - 2);     /* pause, then step */
-      const y = Y(Math.min(N - 2, pos * 3 + 1)), arrive = clamp(T - 18), released = clamp((T - 29.2) / 1);
-      const ra = arrive * (1 - released) * old, o = bend(Math.min(N - 2, pos * 3 + 1)), rx = cx + o + (1 - arrive) * 80 + released * 60;
-      blob(rx + 14, y, 36, gap * 2.1, 'rgba(76,201,255,.2)', ra);   /* large subunit */
-      blob(rx - 6, y, 22, gap * 1.6, 'rgba(127,140,255,.25)', ra);  /* small subunit */
-      text(!L ? 'No start codon' : pos >= L ? (L < 10 ? 'STOP' : 'No stop codon') : 'Ribosome', rx + 62, y, ra);
-      /* newest amino acid sits at the ribosome; older ones trail away */
+      const pos = Math.floor(p) + clamp((p % 1) * 3 - 2);
+      const y = Y(Math.min(N - 1, pos * 3 + 1)), arrive = clamp(T - 18), released = clamp((T - 29.2) / 1);
+      const ra = arrive * (1 - released) * old, o = bend(Math.min(N - 1, pos * 3 + 1)), rx = cx + o + (1 - arrive) * 80 + released * 60;
+      blob(rx + 14, y, 36, Math.min(48, gap * 2.1), 'rgba(76,201,255,.2)', ra);
+      blob(rx - 6, y, 22, Math.min(36, gap * 1.6), 'rgba(127,140,255,.25)', ra);
+      const maxCodons = Math.floor(N / 3);
+      text(!L ? 'No start codon' : pos >= L ? (L < maxCodons ? 'STOP' : 'No stop codon') : 'Ribosome', rx + 62, y, ra);
       const step = Math.max(24, gap * 1.15);
       let px = cx + o - 36, py = y;
-      const gone = clamp((T - 29.2) / .5);   /* hands over to the folding protein */
+      const gone = clamp((T - 29.2) / .5);
       for (let j = done - 1; j >= 0; j--) {
         const age = done - 1 - j;
         const bx = cx + o - 50 - (age % 2) * 26 - Math.sin(age * .9 + t * 2) * 8, by = y - age * step * .8;
@@ -542,7 +847,11 @@ const SFX = (function () {
     phase += dt * .65; if (!document.body.classList.contains('pre')) clock += dt * .6;
     if (born !== null) { if (!division(ms)) born = null; } else network();
     helix(phase, clock);
-    if (!document.body.classList.contains('pre')) { organisms(dt * .75); front2d.clearRect(0, 0, W, H); ctx = W >= 1000 ? front2d : back2d; drawProtein(dt * .6); ctx = back2d; }
+    if (!document.body.classList.contains('pre')) {
+      organisms(dt * .85);
+      drawFoodAndBursts(dt);
+      front2d.clearRect(0, 0, W, H); ctx = W >= 1000 ? front2d : back2d; drawProtein(dt * .6); ctx = back2d;
+    }
     if (!reduce) requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
@@ -557,17 +866,99 @@ const SFX = (function () {
   document.getElementById('seq').textContent = 'SEQ // ' + s;
 })();
 
-/* ===== Inventory stats ===== */
-try {
-  const saved = JSON.parse(localStorage.getItem('labInventory.v1'));
-  const units = saved.profiles ? saved.profiles.flatMap(p => p.units) : saved.units;
-  const boxes = units.flatMap(u => u.sections.flatMap(s => s.boxes));
-  const filled = boxes.reduce((n, b) => n + Object.keys(b.items).length, 0);
-  const ps = saved.profiles || [saved];
-  const eq = ps.reduce((n, p) => n + (p.equipment || []).length, 0), ch = ps.reduce((n, p) => n + (p.chemicals || []).length, 0);
-  const cell = (v, l) => `<div><strong>${v}</strong>${l}</div>`;
-  document.getElementById('stats').innerHTML = cell(units.length, 'Fridges') + cell(boxes.length, 'Boxes') + cell(filled, 'Filled') + cell(eq + ' / ' + ch, 'Equip / Chem');
-} catch (e) {}
+/* ===== Inventory: Stats, Homepage Search, and Alerts Panel ===== */
+(function () {
+  const alertList = document.getElementById('alert-list'), alertCount = document.getElementById('alert-count');
+  const searchInput = document.getElementById('inv-search'), sresults = document.getElementById('sresults');
+  const records = [];
+
+  function parseDate(raw) {
+    if (!raw) return null;
+    const d = new Date(raw);
+    return isNaN(d.getTime()) ? null : d;
+  }
+  function pushItem(raw, loc, kind) {
+    if (raw == null) return;
+    const obj = typeof raw === 'string' ? { name: raw } : raw;
+    const name = String(obj.name || obj.reagent || obj.title || obj.label || obj.chemical || '').trim();
+    if (!name) return;
+    const qty = obj.qty ?? obj.quantity ?? obj.stock ?? obj.amount ?? obj.count;
+    const min = obj.minQty ?? obj.min ?? obj.threshold ?? 1;
+    const exp = parseDate(obj.expiry ?? obj.exp ?? obj.expires ?? obj.expiryDate ?? obj.expiresAt);
+    const notes = obj.notes || obj.cat || obj.category || obj.cas || '';
+    records.push({ name, loc, kind, qty, min, exp, unit: obj.unit || '', status: obj.status || '', low: !!obj.lowStock, notes });
+  }
+
+  try {
+    const saved = JSON.parse(localStorage.getItem('labInventory.v1'));
+    if (saved) {
+      const units = saved.profiles ? saved.profiles.flatMap(p => p.units || []) : (saved.units || []);
+      const boxes = units.flatMap(u => (u.sections || []).flatMap(s => s.boxes || []));
+      const filled = boxes.reduce((n, b) => n + Object.keys(b.items || {}).length, 0);
+      const ps = saved.profiles || [saved];
+      const eq = ps.reduce((n, p) => n + (p.equipment || []).length, 0);
+      const ch = ps.reduce((n, p) => n + (p.chemicals || []).length, 0);
+      const cell = (v, l) => `<div><strong>${v}</strong>${l}</div>`;
+      document.getElementById('stats').innerHTML = cell(units.length, 'Fridges') + cell(boxes.length, 'Boxes') + cell(filled, 'Filled') + cell(eq + ' / ' + ch, 'Equip / Chem');
+
+      units.forEach(u => {
+        const uName = u.name || u.label || u.id || 'Fridge';
+        (u.sections || []).forEach(s => {
+          const sName = s.name || s.label || '';
+          (s.boxes || []).forEach(b => {
+            const bName = b.name || b.label || b.id || 'Box';
+            const locBase = [uName, sName, bName].filter(Boolean).join(' › ');
+            Object.entries(b.items || {}).forEach(([slot, item]) => pushItem(item, `${locBase} [${slot}]`, 'Box'));
+          });
+        });
+      });
+      ps.forEach(p => {
+        (p.chemicals || []).forEach(c => pushItem(c, c.location || c.shelf || 'Chemical Storage', 'Chemical'));
+        (p.equipment || []).forEach(e => pushItem(e, e.location || 'Lab Equipment', 'Equipment'));
+      });
+    }
+  } catch (e) {}
+
+  /* Populate Alerts Panel */
+  const now = Date.now(), soonMs = 30 * 864e5;
+  const alerts = [];
+  for (const r of records) {
+    if (r.exp) {
+      const diff = r.exp.getTime() - now;
+      if (diff < 0) alerts.push({ name: r.name, loc: r.loc, tag: 'Expired', crit: true });
+      else if (diff < soonMs) alerts.push({ name: r.name, loc: r.loc, tag: `Exp ${Math.ceil(diff / 864e5)}d`, crit: false });
+    }
+    const numQty = typeof r.qty === 'number' ? r.qty : parseFloat(r.qty);
+    if (r.low || String(r.status).toLowerCase() === 'low' || (!isNaN(numQty) && numQty <= r.min)) {
+      alerts.push({ name: r.name, loc: r.loc, tag: isNaN(numQty) ? 'Low stock' : `Qty: ${numQty}${r.unit}`, crit: !isNaN(numQty) && numQty <= 0 });
+    }
+  }
+  alertCount.textContent = alerts.length;
+  if (!records.length) {
+    alertList.innerHTML = `<div class="alert-row ok"><span>No inventory saved yet</span><span class="alert-tag">Sync</span></div>`;
+  } else if (!alerts.length) {
+    alertList.innerHTML = `<div class="alert-row ok"><span>All ${records.length} items nominal</span><span class="alert-tag">OK</span></div>`;
+  } else {
+    alertList.innerHTML = alerts.slice(0, 8).map(a =>
+      `<div class="alert-row ${a.crit ? 'crit' : ''}" title="${a.loc}"><span>${a.name}</span><span class="alert-tag">${a.tag}</span></div>`
+    ).join('');
+  }
+
+  /* Live Search */
+  const esc = s => String(s).replace(/[&<>"']/g, m => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[m]));
+  searchInput.addEventListener('input', () => {
+    const q = searchInput.value.trim().toLowerCase();
+    if (!q) { sresults.innerHTML = ''; return; }
+    if (!records.length) {
+      sresults.innerHTML = `<div class="sitem"><span>No inventory loaded in this browser.</span><a class="sloc" href="inventory.html">Open Inventory →</a></div>`;
+      return;
+    }
+    const hits = records.filter(r => r.name.toLowerCase().includes(q) || r.loc.toLowerCase().includes(q) || String(r.notes).toLowerCase().includes(q)).slice(0, 8);
+    sresults.innerHTML = hits.length
+      ? hits.map(h => `<div class="sitem"><div><b>${esc(h.name)}</b> <span class="smeta">(${esc(h.kind)}${h.qty !== undefined ? ' · ' + esc(h.qty) + esc(h.unit) : ''})</span></div><span class="sloc">${esc(h.loc)}</span></div>`).join('')
+      : `<div class="sitem"><span>No reagents matching "${esc(q)}"</span><span class="smeta">0 hits</span></div>`;
+  });
+})();
 
 /* ===== Intro sequence ===== */
 (function () {
@@ -658,7 +1049,7 @@ try {
     p = Math.min(1, p + dt * (held && !granted ? HOLD_SPEED : 1) / DURATION);
 
     if (held && !granted) { nextMsg -= dt; if (nextMsg <= 0) { const m = BREACH[bi++ % BREACH.length]; addLine(m[0], m[1], true); nextMsg = .45; } }
-    while (stepIdx < STEPS.length - 1 && p >= STEPS[stepIdx][0]) {   // last step is announced by grant()
+    while (stepIdx < STEPS.length - 1 && p >= STEPS[stepIdx][0]) {
       const breach = intro.classList.contains('breach');
       addLine(STEPS[stepIdx][1], breach ? 'BYPASSED' : 'OK', breach); stepIdx++;
     }
@@ -696,23 +1087,31 @@ try {
   requestAnimationFrame(loop);
 })();
 
-/* ===== Vitals, microscope, tab title ===== */
+/* ===== Microscope & tab title ===== */
 (function () {
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const drift = (id, base, amp, unit) => { document.getElementById(id).textContent = (base + (Math.random() - .5) * amp).toFixed(1).replace('-', '−') + unit; };
-  setInterval(() => { drift('vT', 37, .3, ' °C'); drift('vC', 5, .2, ' %'); drift('vF', -80, 1.2, ' °C'); }, 2000);
-
   const c = document.getElementById('scope').getContext('2d');
-  const cells = Array.from({ length: 11 }, () => ({ x: Math.random() * 440, y: Math.random() * 440, r: 18 + Math.random() * 28, v: .15 + Math.random() * .4, p: Math.random() * 6 }));
+  const cells = Array.from({ length: 11 }, (_, i) => ({ x: Math.random() * 440, y: Math.random() * 440, r: 18 + Math.random() * 28, v: .15 + Math.random() * .4, p: Math.random() * 6, mch: i % 2 === 1 }));
   (function draw(ms) {
-    c.fillStyle = '#0a1626'; c.fillRect(0, 0, 440, 440);
+    c.fillStyle = LAB.fluoro ? '#020503' : '#0a1626'; c.fillRect(0, 0, 440, 440);
     for (const k of cells) {
       k.x += k.v; k.y += Math.sin(ms / 1400 + k.p) * .25; if (k.x - k.r > 440) k.x = -k.r;
-      c.fillStyle = 'rgba(76,201,255,.14)'; c.strokeStyle = 'rgba(140,210,255,.7)'; c.lineWidth = 2;
+      c.save();
+      if (LAB.fluoro) {
+        const col = k.mch ? '#ff4d6d' : '#39ff88';
+        c.shadowColor = col; c.shadowBlur = 16;
+        c.fillStyle = k.mch ? 'rgba(255,77,109,.28)' : 'rgba(57,255,136,.28)';
+        c.strokeStyle = col;
+      } else {
+        c.fillStyle = 'rgba(76,201,255,.14)'; c.strokeStyle = 'rgba(140,210,255,.7)';
+      }
+      c.lineWidth = 2;
       c.beginPath(); c.ellipse(k.x, k.y, k.r, k.r * (.8 + Math.sin(ms / 900 + k.p) * .08), k.p, 0, 6.283); c.fill(); c.stroke();
-      c.fillStyle = 'rgba(127,140,255,.65)'; c.beginPath(); c.arc(k.x + k.r * .2, k.y, k.r * .3, 0, 6.283); c.fill();
+      c.fillStyle = LAB.fluoro ? (k.mch ? '#ff99ac' : '#a8ffcb') : 'rgba(127,140,255,.65)';
+      c.beginPath(); c.arc(k.x + k.r * .2, k.y, k.r * .3, 0, 6.283); c.fill();
+      c.restore();
     }
-    c.strokeStyle = 'rgba(230,240,255,.45)'; c.lineWidth = 1.5; c.beginPath();
+    c.strokeStyle = LAB.fluoro ? 'rgba(57,255,136,.35)' : 'rgba(230,240,255,.45)'; c.lineWidth = 1.5; c.beginPath();
     c.moveTo(220, 0); c.lineTo(220, 440); c.moveTo(0, 220); c.lineTo(440, 220); c.stroke();
     c.beginPath(); c.arc(220, 220, 40, 0, 6.283); c.stroke();
     if (!still) requestAnimationFrame(draw);
@@ -722,31 +1121,144 @@ try {
   document.addEventListener('visibilitychange', () => { document.title = document.hidden ? 'Signal lost… return to AzizLab' : title; });
 })();
 
-/* ===== Mutation editor ===== */
+/* ===== Mutation & custom DNA sequence editor ===== */
 (function () {
-  const box = document.getElementById('codons'), out = document.getElementById('gresult');
+  const box = document.getElementById('codons'), out = document.getElementById('gresult'), input = document.getElementById('ginput');
+  let baseRef = GENE.WILD;
+
   function render() {
-    const s = GENE.seq, w = GENE.WILD, p = GENE.protein(s);
-    box.innerHTML = Array.from({ length: 10 }, (_, i) => `<div class="codon">` + [0, 1, 2].map(j => { const k = i * 3 + j;
-      return `<button type="button" data-k="${k}" class="${s[k] === w[k] ? '' : 'mut'}" aria-label="Base ${k + 1}, ${s[k]}">${s[k]}</button>`; }).join('') + `<span>${GENE.aa(s, i)}</span></div>`).join('');
+    const s = GENE.seq, maxC = Math.floor(s.length / 3), p = GENE.protein(s);
+    input.value = s;
+    box.innerHTML = Array.from({ length: maxC }, (_, i) => `<div class="codon">` + [0, 1, 2].map(j => { const k = i * 3 + j;
+      return `<button type="button" data-k="${k}" class="${s[k] === baseRef[k] ? '' : 'mut'}" aria-label="Base ${k + 1}, ${s[k]}">${s[k]}</button>`; }).join('') + `<span>${GENE.aa(s, i)}</span></div>`).join('');
     const notes = [];
-    for (let i = 0; i < 10; i++) {
-      if (s.substr(i * 3, 3) === w.substr(i * 3, 3)) continue;
-      const a = GENE.aa(w, i), b = GENE.aa(s, i);
-      if (p.length && i > p.length) continue;   /* downstream of a premature stop */
-      notes.push(i === 0 ? 'Start codon lost' : a === b ? `Silent (${a}${i + 1})` : b === 'Stop' ? `Nonsense: premature stop at codon ${i + 1}` : a === 'Stop' ? 'Stop codon lost' : `Missense: ${a}${i + 1}${b}`);
+    if (s.length === baseRef.length) {
+      for (let i = 0; i < maxC; i++) {
+        if (s.substr(i * 3, 3) === baseRef.substr(i * 3, 3)) continue;
+        const a = GENE.aa(baseRef, i), b = GENE.aa(s, i);
+        if (p.length && i > p.length) continue;
+        notes.push(i === 0 ? 'Start codon lost' : a === b ? `Silent (${a}${i + 1})` : b === 'Stop' ? `Nonsense: premature stop at codon ${i + 1}` : a === 'Stop' ? 'Stop codon lost' : `Missense: ${a}${i + 1}${b}`);
+      }
+    } else {
+      notes.push(`Custom sequence (${s.length} nt)`);
     }
-    out.textContent = (notes.join(' · ') || (s === w ? 'Wild type' : 'No effect on the protein')) + ' → ' + (p.length ? `${p.length} amino acids: ${p.join('–')}` : 'no protein made');
+    const mrna = s.replace(/T/g, 'U');
+    out.textContent = (notes.join(' · ') || (s === baseRef ? 'Reference sequence' : 'No effect on the protein')) +
+      ` | mRNA: 5′-${mrna.slice(0, 18)}${mrna.length > 18 ? '…' : ''}-3′ → ` +
+      (p.length ? `${p.length} aa: ${p.join('–')}` : 'no protein made (needs ATG start)');
   }
-  function change(seq) { GENE.seq = seq; render(); if (window.restartGene) window.restartGene(); SFX.blip(); }
+
+  window.setGeneSeq = (seq, asRef = false) => {
+    const clean = String(seq || '').toUpperCase().replace(/[^ATGC]/g, '').slice(0, 45);
+    if (clean.length < 3) return false;
+    GENE.seq = clean;
+    if (asRef) baseRef = clean;
+    render();
+    if (window.restartGene) window.restartGene();
+    SFX.blip();
+    return true;
+  };
+
   box.addEventListener('click', e => {
     const k = e.target.dataset.k; if (k === undefined) return;
     const next = 'ATGC'[('ATGC'.indexOf(GENE.seq[k]) + 1) % 4];
-    change(GENE.seq.slice(0, k) + next + GENE.seq.slice(+k + 1));
-    box.querySelector(`[data-k="${k}"]`).focus();
+    window.setGeneSeq(GENE.seq.slice(0, +k) + next + GENE.seq.slice(+k + 1));
+    const btn = box.querySelector(`[data-k="${k}"]`);
+    if (btn) btn.focus();
   });
-  document.getElementById('greset').addEventListener('click', () => change(GENE.WILD));
+  document.getElementById('gapply').addEventListener('click', () => window.setGeneSeq(input.value, true));
+  input.addEventListener('keydown', e => { if (e.key === 'Enter') window.setGeneSeq(input.value, true); });
+  document.getElementById('gwild').addEventListener('click', () => window.setGeneSeq(GENE.WILD, true));
+  document.getElementById('ggfp').addEventListener('click', () => window.setGeneSeq(GENE.GFP, true));
+  document.getElementById('greset').addEventListener('click', () => window.setGeneSeq(GENE.WILD, true));
   render();
+})();
+
+/* ===== Secret Terminal ===== */
+(function () {
+  const modal = document.getElementById('term'), out = document.getElementById('term-out');
+  const form = document.getElementById('term-form'), inp = document.getElementById('term-cmd');
+  const steam = document.getElementById('steam');
+
+  function log(txt, cls = '') {
+    const div = document.createElement('div');
+    if (cls) div.className = cls;
+    div.textContent = txt;
+    out.appendChild(div);
+    out.scrollTop = out.scrollHeight;
+  }
+  function toggle(force) {
+    const open = typeof force === 'boolean' ? force : !modal.classList.contains('open');
+    modal.classList.toggle('open', open);
+    if (open) {
+      if (!out.childElementCount) log('AZIZLAB BIO-SHELL v4.2 // Level 4 Clearance verified. Type "help" for commands.', 'ok');
+      inp.focus();
+    }
+  }
+
+  addEventListener('keydown', e => {
+    if (document.body.classList.contains('pre')) return;
+    if (e.key === '`' || (e.ctrlKey && e.key.toLowerCase() === 'k')) {
+      e.preventDefault(); toggle();
+    } else if (e.key === 'Escape' && modal.classList.contains('open')) {
+      toggle(false);
+    }
+  });
+  document.getElementById('term-close').addEventListener('click', () => toggle(false));
+  document.getElementById('brand-trig').addEventListener('dblclick', () => toggle(true));
+
+  form.addEventListener('submit', e => {
+    e.preventDefault();
+    const raw = inp.value.trim(); inp.value = '';
+    if (!raw) return;
+    log('az@lab:~$ ' + raw, 'cmd');
+    const [cmd, ...rest] = raw.split(/\s+/);
+    const arg = rest.join('');
+    switch (cmd.toLowerCase()) {
+      case 'help':
+        log('Commands: transcribe <DNA>, autoclave, phage, feed, fluoro, gfp, status, clear, exit');
+        break;
+      case 'transcribe': {
+        const seq = (arg || GENE.seq).toUpperCase().replace(/[^ATGC]/g, '');
+        if (seq.length < 3) { log('Error: provide >= 3 A/T/G/C bases.', 'warn'); break; }
+        window.setGeneSeq(seq, true);
+        const mrna = seq.replace(/T/g, 'U'), aa = GENE.protein(seq);
+        log(`5'-${mrna}-3'`, 'ok');
+        log(`Peptide (${aa.length} aa): ${aa.length ? aa.join('-') : 'No Met start codon'}`);
+        break;
+      }
+      case 'autoclave':
+        log('Pressurizing chamber... heating to 121 °C @ 15 PSI...', 'warn');
+        steam.classList.add('on'); SFX.chime();
+        setTimeout(() => { steam.classList.remove('on'); log('Sterilization complete. All stray spores neutralized.', 'ok'); SFX.blip(); }, 2600);
+        break;
+      case 'phage':
+        window.triggerPhageAttack();
+        log('Bacteriophage lytic cycle initiated on background canvas.', 'ok');
+        break;
+      case 'feed':
+        window.feedZebrafish();
+        log('Nutrient pellets dispensed into tank.', 'ok');
+        break;
+      case 'fluoro':
+      case 'gfp':
+        window.setFluoro();
+        log('Fluorescence excitation toggled: ' + (LAB.fluoro ? 'GFP / mCherry ACTIVE' : 'OFF'), 'ok');
+        break;
+      case 'status':
+        log(`Active gene: ${GENE.seq} | Fluorescence: ${LAB.fluoro ? 'ON' : 'OFF'} | Clearance: Level 4`, 'ok');
+        break;
+      case 'clear':
+        out.innerHTML = '';
+        break;
+      case 'exit':
+      case 'quit':
+        toggle(false);
+        break;
+      default:
+        log(`Unknown command "${cmd}". Type "help".`, 'warn');
+    }
+  });
 })();
 </script>
 </body>
