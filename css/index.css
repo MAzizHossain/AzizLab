@@ -86,10 +86,10 @@
   body.pre main { opacity: 0; transform: translateY(24px); }
   #intro { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; font-family: ui-monospace, Consolas, monospace; }
   #intro .half { position: absolute; top: 0; bottom: 0; width: 50%; background: #04070d linear-gradient(rgba(120,170,230,.08) 1px, transparent 1px) 0 0/100% 48px; transition: transform 1s cubic-bezier(.8,0,.2,1); }
-  #intro .l { left: 0; border-right: 1px solid var(--cyan); }
-  #intro .r { right: 0; border-left: 1px solid var(--cyan); }
-  #intro.open .l { transform: translateX(-101%); }
-  #intro.open .r { transform: translateX(101%); }
+  #intro .l { left: 0; border-right: 1px solid transparent; }
+  #intro .r { right: 0; border-left: 1px solid transparent; }
+  #intro.open .l { transform: translateX(-101%); border-right-color: var(--cyan); }
+  #intro.open .r { transform: translateX(101%); border-left-color: var(--cyan); }
   #intro .stage { position: relative; z-index: 1; width: min(420px, 90vw); text-align: center; transition: opacity .4s; }
   #intro.open .stage, #intro.open #skip { opacity: 0; }
   .ringwrap { position: relative; width: 210px; height: 210px; margin: 0 auto 22px; }
@@ -194,7 +194,7 @@
   #intro.breach .bar i { background: #ff4d4d; box-shadow: 0 0 10px #ff4d4d; }
   #intro.breach #ititle, #intro.breach #ititle.ok { color: #ff4d4d; text-shadow: 0 0 18px rgba(255,77,77,.8); }
   #intro.breach .pctrow, #intro.breach #strand { color: #ff8a8a; }
-  #intro.breach .l { border-right-color: #ff4d4d; } #intro.breach .r { border-left-color: #ff4d4d; }
+  #intro.breach.open .l { border-right-color: #ff4d4d; } #intro.breach.open .r { border-left-color: #ff4d4d; }
   #intro.breach #badge { border-color: #ff4d4d; background: #2a0a0a; box-shadow: 0 0 34px rgba(255,77,77,.5); }
   #intro.breach #badge strong { color: #ff4d4d; }
   #intro.breach .stage { animation: shake .12s linear infinite; }
