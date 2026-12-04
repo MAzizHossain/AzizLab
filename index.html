@@ -146,6 +146,7 @@
 
 <button id="snd" type="button" aria-pressed="false" aria-label="Toggle sound" title="Sound off">&#128263;</button>
 <canvas id="bg" aria-hidden="true"></canvas>
+<canvas id="fx" aria-hidden="true" style="position:fixed;inset:0;width:100%;height:100%;z-index:5;pointer-events:none"></canvas>
 <div class="grid" aria-hidden="true"></div>
 <div class="scan" aria-hidden="true"></div>
 <div class="vignette" aria-hidden="true"></div>
@@ -225,7 +226,8 @@ const SFX = (function () {
 
 /* ===== Background: rotating DNA helix + molecular network ===== */
 (function () {
-  const cv = document.getElementById('bg'), ctx = cv.getContext('2d');
+  const cv = document.getElementById('bg'), back2d = cv.getContext('2d'), fx = document.getElementById('fx'), front2d = fx.getContext('2d');
+  let ctx = back2d;
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
   let W, H, dpr, nodes = [];
 
@@ -234,6 +236,7 @@ const SFX = (function () {
     W = innerWidth; H = innerHeight;
     cv.width = W * dpr; cv.height = H * dpr;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    fx.width = W * dpr; fx.height = H * dpr; front2d.setTransform(dpr, 0, 0, dpr, 0, 0);
     const n = Math.round(Math.min(70, W * H / 22000));
     nodes = Array.from({ length: n }, () => ({ x: Math.random() * W, y: Math.random() * H, vx: (Math.random() - .5) * .25, vy: (Math.random() - .5) * .25, r: 1 + Math.random() * 2 }));
   }
@@ -241,8 +244,8 @@ const SFX = (function () {
 
   let born = null, clock = 0, phase = 0, last = 0, hover = false, pinned = false;
   window.divideCells = () => { born = performance.now(); };
-  const geo = () => { const wide = W >= 1380; return { wide, cx: wide ? W - 100 : W * 0.5, R: wide ? 66 : 54 }; };
-  const onHelix = e => { const g = geo(); return Math.abs(e.clientX - g.cx) < g.R + 14 && e.clientY > 60 && !e.target.closest('a,button,aside,header,#intro'); };
+  const geo = () => { const wide = W >= 1380; return { wide, cx: wide ? W - 128 : W * 0.5, R: wide ? 66 : 54 }; };
+  const onHelix = e => { const g = geo(); return Math.abs(e.clientX - g.cx) < g.R + 44 && e.clientY > 60 && !e.target.closest('a,button,aside,header,#intro'); };
   addEventListener('pointermove', e => {
     hover = e.pointerType === 'mouse' && onHelix(e);
     document.body.style.cursor = hover ? 'pointer' : '';
@@ -301,6 +304,107 @@ const SFX = (function () {
   function line(x1, y1, x2, y2, color, a, w = 2) { if (a <= 0) return; ctx.globalAlpha = a; ctx.strokeStyle = color; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); }
   function blob(x, y, rx, ry, color, a) { if (a <= 0) return; ctx.globalAlpha = a; ctx.fillStyle = color; ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, 6.283); ctx.fill(); }
 
+  /* folded protein: two alpha helices, loops and a beta strand, in 3D */
+  const FOLD = Array.from({ length: 90 }, (_, i) => {
+    if (i < 30) { const a = i * .75; return [-24 + Math.cos(a) * 13, -36 + i * 2.5, Math.sin(a) * 13]; }
+    if (i < 45) { const u = (i - 30) / 15, a = u * Math.PI; return [-24 + u * 48, 38 + Math.sin(a) * 18, Math.sin(u * 6.283) * 22]; }
+    if (i < 75) { const a = i * .75; return [24 + Math.cos(a) * 13, 38 - (i - 45) * 2.5, Math.sin(a) * 13]; }
+    const u = (i - 75) / 14; return [24 - u * 44, -36 + Math.sin(u * 9) * 8, 26 * Math.sin(u * 3.14) + (i % 2) * 5];
+  });
+  let protein = null, nextLife = 3; const life = [];
+
+  function drawProtein(dt) {
+    const p = protein; if (!p) return;
+    p.age += dt; p.a += (Math.random() - .5) * dt * 1.8;
+    const fold = clamp(p.age / 2.5), eaten = clamp((p.age - 15) / 4);
+    if (!eaten) {                              /* free float, turning back at the edges */
+      p.x += Math.cos(p.a) * 34 * dt; p.y += Math.sin(p.a) * 34 * dt;
+      if (p.x < 80 || p.x > W - 80 || p.y < 120 || p.y > H - 110) p.a = Math.atan2(H / 2 - p.y, W / 2 - p.x);
+    }
+    const ry = p.age * .8, rx = p.age * .35;
+    const pts = FOLD.map((q, i) => {
+      const x = mix(Math.sin(i * .2) * 8, q[0], fold), y = mix((i - 45) * 1.9, q[1], fold), z = q[2] * fold;
+      const X = x * Math.cos(ry) + z * Math.sin(ry), Z = z * Math.cos(ry) - x * Math.sin(ry);
+      const Yy = y * Math.cos(rx) - Z * Math.sin(rx), Zz = y * Math.sin(rx) + Z * Math.cos(rx);
+      const k = 1.3 * 320 / (320 - Zz);
+      return { x: p.x + X * k, y: p.y + Yy * k, z: Zz, k, i };
+    });
+    const first = Math.floor(eaten * 90);
+    ctx.lineCap = 'round';
+    pts.slice(first + 1).map(b => [pts[b.i - 1], b]).sort((m, n) => m[1].z - n[1].z).forEach(([a, b]) => {
+      const hue = 165 + b.i * 1.3, light = 52 + Math.max(-22, Math.min(24, b.z * .6));
+      line(a.x, a.y, b.x, b.y, `hsl(${hue},85%,${light}%)`, .92, 7 * b.k);
+    });
+    ctx.lineCap = 'butt';
+    if (p.age > 2.5 && p.age < 15) text('Folded protein', p.x, p.y + 100, .8);
+    if (p.age > 13.5) {                         /* ubiquitin tag, then the proteasome */
+      const here = clamp((p.age - 13.5) / 1.5), fade = 1 - clamp((p.age - 19) / 1.5);
+      const t0 = pts[Math.min(89, first)], px = mix(p.x - 170, t0.x - 18, here), py = mix(p.y + 70, t0.y, here);
+      if (p.age < 17) for (let u = 0; u < 4; u++) dot(t0.x + 8 + u * 8, t0.y - 10 - u * 5, 5, '#ffc46b', 1 - eaten);
+      for (let r = 0; r < 4; r++) blob(px, py - 21 + r * 14, r === 0 || r === 3 ? 20 : 24, 7, r === 0 || r === 3 ? '#7f8cff' : '#4a56b8', .85 * fade * here);
+      text('Proteasome · degrading', px, py + 44, fade * here);
+      for (let n = 0; n < Math.floor(eaten * 24); n++) {   /* released fragments */
+        const since = p.age - 15 - n / 6, a = n * 2.4, d = since * 22;
+        dot(px - 20 + Math.cos(a) * d, py + Math.sin(a) * d, 3, '#4cc9ff', 1 - since / 3);
+      }
+    }
+    ctx.globalAlpha = 1;
+    if (p.age > 22) protein = null;
+  }
+
+  function spawn() {
+    const kind = ['fish', 'bacterium', 'phage', 'virus'][Math.random() * 4 | 0], left = Math.random() < .5;
+    life.push({ kind, x: left ? -70 : W + 70, y: 90 + Math.random() * (H - 180), a: (left ? 0 : Math.PI) + (Math.random() - .5) * .9,
+      v: kind === 'fish' ? 55 + Math.random() * 40 : 20 + Math.random() * 30, s: .7 + Math.random() * .6, age: 0, turn: 0 });
+  }
+
+  function organisms(dt) {
+    nextLife -= dt;
+    if (nextLife <= 0 && life.length < 3) { spawn(); nextLife = 4 + Math.random() * 9; }
+    for (let i = life.length - 1; i >= 0; i--) {
+      const o = life[i]; o.age += dt;
+      o.turn = (o.turn + (Math.random() - .5) * dt * 3) * .98; o.a += o.turn * dt;
+      o.x += Math.cos(o.a) * o.v * dt; o.y += Math.sin(o.a) * o.v * dt;
+      if (o.x < -120 || o.x > W + 120 || o.y < -120 || o.y > H + 120 || o.age > 60) { life.splice(i, 1); continue; }
+      ctx.save(); ctx.translate(o.x, o.y);
+      ctx.rotate(o.kind === 'phage' ? Math.sin(o.age * .7) * .6 : o.kind === 'virus' ? o.age * .4 : o.a);
+      ctx.scale(o.s, o.kind === 'fish' && Math.cos(o.a) < 0 ? -o.s : o.s);
+      ({ fish, bacterium, phage, virus })[o.kind](o.age);
+      ctx.restore();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function path(color, a, w, pts, fill) {
+    ctx.globalAlpha = a; ctx.beginPath(); pts.forEach((q, i) => i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]));
+    if (fill) { ctx.closePath(); ctx.fillStyle = fill; ctx.fill(); }
+    ctx.strokeStyle = color; ctx.lineWidth = w; ctx.stroke();
+  }
+  function fish(t) {
+    const wag = Math.sin(t * 9) * 7;
+    path('#9fd8ff', .75, 1.5, [[-30, 0], [-50, -13 + wag], [-43, wag], [-50, 13 + wag]], 'rgba(120,190,255,.3)');
+    const body = () => { ctx.beginPath(); ctx.moveTo(42, 0); ctx.quadraticCurveTo(15, -18, -32, -3); ctx.lineTo(-32, 3); ctx.quadraticCurveTo(15, 18, 42, 0); };
+    ctx.globalAlpha = .8; body(); ctx.fillStyle = '#b9c9d8'; ctx.fill();
+    ctx.save(); body(); ctx.clip(); ctx.fillStyle = '#2b4f9e'; [-8, -2, 4, 10].forEach(y => ctx.fillRect(-34, y, 62, 2.8)); ctx.restore();
+    dot(29, -3, 3.8, '#fff', .9); dot(30, -3, 2, '#05070c', 1);
+    path('#9fd8ff', .6, 1, [[2, -10], [-14, -19], [-18, -7]], 'rgba(120,190,255,.25)');
+  }
+  function bacterium(t) {
+    path('#5ee6a8', .65, 1.5, Array.from({ length: 22 }, (_, i) => [-20 - i * 2.4, Math.sin(i * .7 - t * 11) * (2 + i * .25)]));
+    ctx.globalAlpha = .75; ctx.beginPath(); ctx.arc(-9, 0, 11, Math.PI / 2, Math.PI * 1.5); ctx.arc(14, 0, 11, -Math.PI / 2, Math.PI / 2); ctx.closePath();
+    ctx.fillStyle = 'rgba(94,230,168,.28)'; ctx.fill(); ctx.strokeStyle = '#5ee6a8'; ctx.lineWidth = 2; ctx.stroke();
+    path('#c8ffe6', .6, 1.5, [[-8, 1], [-3, -4], [2, 3], [7, -3], [12, 2]]);
+  }
+  function phage() {
+    path('#c9a8ff', .8, 2, [[0, -30], [13, -22], [13, -8], [0, 0], [-13, -8], [-13, -22]], 'rgba(182,156,255,.3)');
+    path('#c9a8ff', .8, 5, [[0, 0], [0, 22]]);
+    [-1, 1].forEach(d => { path('#c9a8ff', .8, 1.5, [[0, 22], [d * 12, 17], [d * 19, 33]]); path('#c9a8ff', .6, 1.5, [[0, 22], [d * 6, 21], [d * 9, 35]]); });
+  }
+  function virus() {
+    for (let i = 0; i < 12; i++) { const a = i * .5236, x = Math.cos(a), y = Math.sin(a); path('#ff8f8f', .7, 2, [[x * 14, y * 14], [x * 23, y * 23]]); dot(x * 24, y * 24, 3, '#ff8f8f', .75); }
+    dot(0, 0, 15, '#ff8f8f', .3); dot(-4, -3, 4, '#ffc0c0', .6); dot(5, 4, 3, '#ffc0c0', .6);
+  }
+
   function helix(t, clock) {
     const { wide, cx, R } = geo(), labels = hover || pinned;
     const T = clock % 34, top = 96, gap = (H - 60 - top) / (N - 1), Y = i => top + i * gap;
@@ -311,18 +415,25 @@ const SFX = (function () {
     const made = clamp((T - 10) / 6) * N, loseTemplate = clamp((T - 16) / 1.2), centre = clamp((T - 17) / 1.2);
     const stage = T < 6 || T >= 31.5 ? 'DNA' : T < 9 ? 'UNWINDING' : T < 17 ? 'TRANSCRIPTION' : 'TRANSLATION';
     text(stage, cx, 74, dim, '#4cc9ff', 12);
+    const loose = clamp((T - 16.5) / 2.5) * (1 - back);   /* free mRNA bends more than DNA */
+    const bend = i => {
+      const f = i / (N - 1);
+      const d = Math.sin(f * 5 + t * .45) * 24 + (.5 - f) * 40;
+      const r = Math.sin(f * 9 - t * .8) * 38 + Math.sin(f * 4 + t * .5) * 16;
+      return mix(d, r, loose);
+    };
 
     /* DNA: double helix, then unzipping from the top, then the template alone */
     const dna = (alphaCoding, alphaTemplate, u) => {
       for (let i = 0; i < N; i++) {
         const k = clamp(u * 1.7 - i / N * .7), a = t + i * .55, z = Math.sin(a) * (1 - k), y = Y(i);
-        const x1 = mix(cx + Math.cos(a) * R, cx - 46, k), x2 = mix(cx - Math.cos(a) * R, cx + 46, k);
+        const o = bend(i), x1 = o + mix(cx + Math.cos(a) * R, cx - 46, k), x2 = o + mix(cx - Math.cos(a) * R, cx + 46, k);
         const b1 = CODING[i], b2 = PAIR[b1];
         line(x1, y, x2, y, 'rgb(110,170,240)', .35 * (1 - k) * Math.min(alphaCoding, alphaTemplate));
         if (i < N - 1) {
           const n = clamp(u * 1.7 - (i + 1) / N * .7), c = Math.cos(t + (i + 1) * .55) * R;
-          line(x1, y, mix(cx + c, cx - 46, n), Y(i + 1), '#4cc9ff', .45 * alphaCoding);
-          line(x2, y, mix(cx - c, cx + 46, n), Y(i + 1), '#7f8cff', .45 * alphaTemplate);
+          line(x1, y, bend(i + 1) + mix(cx + c, cx - 46, n), Y(i + 1), '#4cc9ff', .45 * alphaCoding);
+          line(x2, y, bend(i + 1) + mix(cx - c, cx + 46, n), Y(i + 1), '#7f8cff', .45 * alphaTemplate);
         }
         dot(x1, y, 4 + z * 1.6, '#4cc9ff', (.8 + z * .2) * alphaCoding);
         dot(x2, y, 4 - z * 1.6, '#7f8cff', (.8 - z * .2) * alphaTemplate);
@@ -337,12 +448,13 @@ const SFX = (function () {
       const mx = mix(cx - 4, cx, centre), count = Math.min(N, Math.floor(made));
       for (let i = 0; i < count; i++) {
         const b = CODING[i] === 'T' ? 'U' : CODING[i], y = Y(i);
-        if (i) line(mx, Y(i - 1), mx, y, '#ffc46b', .7 * old);
-        line(mx, y, cx + 46, y, COL[b], .5 * (1 - loseTemplate) * old);
-        dot(mx, y, 4, COL[b], old); text(b, mx + 14, y, old, COL[b]);
+        const x = mx + bend(i);
+        if (i) line(mx + bend(i - 1), Y(i - 1), x, y, '#ffc46b', .7 * old);
+        line(x, y, cx + 46 + bend(i), y, COL[b], .5 * (1 - loseTemplate) * old);
+        dot(x, y, 4, COL[b], old); text(b, x + 14, y, old, COL[b]);
       }
-      if (T < 16) { const y = Y(Math.min(N - 1, made)); blob(cx + 14, y, 62, 30, 'rgba(127,140,255,.28)', old); text('RNA Pol', cx - 76, y, old); }
-      if (count) { text('5′', mx, top - 11, centre * old, '#ffc46b'); text('3′', mx, Y(N - 1) + 16, centre * clamp(made - N + 1) * old, '#ffc46b'); }
+      if (T < 16) { const y = Y(Math.min(N - 1, made)); const o = bend(Math.min(N - 1, made)); blob(cx + 14 + o, y, 62, 30, 'rgba(127,140,255,.28)', old); text('RNA Pol', cx - 76 + o, y, old); }
+      if (count) { text('5′', mx + bend(0), top - 11, centre * old, '#ffc46b'); text('3′', mx + bend(N - 1), Y(N - 1) + 16, centre * clamp(made - N + 1) * old, '#ffc46b'); }
     }
 
     /* ribosome reads one codon per step and the protein grows */
@@ -350,21 +462,22 @@ const SFX = (function () {
       const p = clamp((T - 19) / 10) * 9, done = Math.min(9, Math.floor(p) + (T >= 19 ? 1 : 0));
       const pos = Math.floor(p) + clamp((p % 1) * 3 - 2);     /* pause, then step */
       const y = Y(pos * 3 + 1), arrive = clamp(T - 18), released = clamp((T - 29.2) / 1);
-      const ra = arrive * (1 - released) * old, rx = cx + (1 - arrive) * 80 + released * 60;
+      const ra = arrive * (1 - released) * old, o = bend(pos * 3 + 1), rx = cx + o + (1 - arrive) * 80 + released * 60;
       blob(rx + 14, y, 36, gap * 2.1, 'rgba(76,201,255,.2)', ra);   /* large subunit */
       blob(rx - 6, y, 22, gap * 1.6, 'rgba(127,140,255,.25)', ra);  /* small subunit */
       text(pos >= 9 ? 'STOP' : 'Ribosome', rx + 62, y, ra);
       /* newest amino acid sits at the ribosome; older ones trail away */
       const step = Math.max(24, gap * 1.15);
-      let px = cx - 36, py = y;
+      let px = cx + o - 36, py = y;
+      const gone = clamp((T - 29.2) / .5);   /* hands over to the folding protein */
       for (let j = done - 1; j >= 0; j--) {
         const age = done - 1 - j;
-        const bx = cx - 50 - (age % 2) * 30 - released * 6, by = y - age * step * .8 - released * 40;
-        if (age) line(px, py, bx, by, '#e6f0ff', .5 * old);
-        dot(bx, by, 12, j ? '#2f6bff' : '#1f9d78', old); text(AA[j], bx, by, old, '#fff', 10);
+        const bx = cx + o - 50 - (age % 2) * 26 - Math.sin(age * .9 + t * 2) * 8, by = y - age * step * .8;
+        if (age) line(px, py, bx, by, '#e6f0ff', .5 * old * (1 - gone));
+        dot(bx, by, 12, j ? '#2f6bff' : '#1f9d78', old * (1 - gone)); text(AA[j], bx, by, old * (1 - gone), '#fff', 10);
         px = bx; py = by;
       }
-      if (released > .5) text('Protein', cx - 62, y - 12, old, '#4cc9ff');
+      if (T >= 29.2 && T < 30 && !protein) protein = { x: cx + o - 60, y: Math.max(130, y - 90), age: 0, a: Math.random() * 6.283 };
     }
     ctx.globalAlpha = 1;
   }
@@ -375,6 +488,7 @@ const SFX = (function () {
     phase += dt * 1.1; if (!document.body.classList.contains('pre')) clock += dt;
     if (born !== null) { if (!division(ms)) born = null; } else network();
     helix(phase, clock);
+    if (!document.body.classList.contains('pre')) { organisms(dt); ctx = front2d; ctx.clearRect(0, 0, W, H); drawProtein(dt); ctx = back2d; }
     if (!reduce) requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
