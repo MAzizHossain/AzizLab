@@ -70,7 +70,7 @@
   @media print { body > *:not(#printArea) { display: none !important; } body { background: #fff !important; } #printArea { display: block; color: #000; background: #fff; font: 13px system-ui, sans-serif; } #printArea table { border-collapse: collapse; } #printArea td, #printArea th { border: 1px solid #000; padding: 3px 5px; text-align: left; } }
   #viewNote { display: none; width: 100%; color: #4cc9ff; }
   body.viewer #viewNote { display: block; }
-  body.viewer :is(.editonly, #addProfile, #renameProfile, #deleteProfile, #importBtn, #cloudBtn, #cloudStatus, #bulkBtn, #bulkTpl, #bulkFile, #exportJson, #publish, #syncBtn, #syncStatus) { display: none; }
+  body.viewer :is(.editonly, #addProfile, #renameProfile, #deleteProfile, #importBtn, #pubWrap, #cloudBtn, #cloudStatus, #bulkBtn, #bulkTpl, #bulkFile, #exportJson, #publish, #syncBtn, #syncStatus) { display: none; }
 </style>
 </head>
 <body>
@@ -78,6 +78,7 @@
   <h1><svg width="28" height="36" viewBox="0 0 28 36" fill="none" stroke-width="2" aria-hidden="true"><g stroke="#4a5263"><line x1="20.7" y1="5" x2="7.3" y2="5"/><line x1="21.4" y1="10" x2="6.6" y2="10"/><line x1="15.6" y1="15" x2="12.4" y2="15"/><line x1="8.3" y1="20" x2="19.7" y2="20"/><line x1="6.2" y1="25" x2="21.8" y2="25"/><line x1="10.9" y1="30" x2="17.1" y2="30"/></g><polyline stroke="#4cc9ff" points="17.1,2 19.7,4 21.4,6 22.0,8 21.4,10 19.7,12 17.1,14 14.0,16 10.9,18 8.3,20 6.6,22 6.0,24 6.6,26 8.3,28 10.9,30 14.0,32 17.1,34"/><polyline stroke="#c9d1e0" points="10.9,2 8.3,4 6.6,6 6.0,8 6.6,10 8.3,12 10.9,14 14.0,16 17.1,18 19.7,20 21.4,22 22.0,24 21.4,26 19.7,28 17.1,30 14.0,32 10.9,34"/></svg>Lab Inventory</h1>
   <a id="home" href="index.html" style="color:#4cc9ff;text-decoration:none">⌂ Home</a>
   <select id="profile" aria-label="PI profile"></select>
+  <label id="pubWrap" title="Needs 'Share a read-only public copy' ticked in Cloud sync" style="font-size:13px;display:flex;gap:4px;align-items:center"><input type="checkbox" id="pubProfile" style="padding:0"> Visible to viewers</label>
   <button id="addProfile">+ PI profile</button>
   <button id="renameProfile">Rename profile</button>
   <button id="deleteProfile">Delete profile</button>
@@ -283,6 +284,7 @@ async function fetchShared() {
   if (!r.ok) throw new Error('nothing published');
   const rows = await r.json();
   if (!rows.length) throw new Error('nothing published');
+  if (!rows[0].data.profiles?.length) throw new Error('empty');
   return { text: JSON.stringify(rows[0].data), shared: upgrade(rows[0].data) };
 }
 async function loadShared() {
@@ -291,7 +293,7 @@ async function loadShared() {
     const { text, shared } = await fetchShared();
     if (!shared) throw new Error('nothing published');
     lastShared = text; store = shared; openProfile(store.current);
-  } catch (e) { $('viewNote').textContent = 'The inventory could not be loaded right now. Please try again later.'; return; }
+  } catch (e) { $('viewNote').textContent = e.message === 'empty' ? 'Nothing is shared right now.' : 'The inventory could not be loaded right now. Please try again later.'; return; }
   render();
   if (viewer) {
     setInterval(refreshShared, 60000);
@@ -816,8 +818,10 @@ function renderProfiles() {
   $('profile').replaceChildren(...store.profiles.map(p => el('option', { value: p.id, textContent: p.name })));
   $('profile').value = data.id;
   $('deleteProfile').disabled = store.profiles.length === 1;
+  $('pubProfile').checked = !!data.public;
 }
 $('profile').onchange = () => switchProfile($('profile').value);
+$('pubProfile').onchange = () => { data.public = $('pubProfile').checked; save(); };
 $('addProfile').onclick = () => {
   const name = ask('Profile name (for example, the PI or lab name)'); if (!name) return;
   const p = { id: uid(), name, units: [] };
@@ -1063,7 +1067,8 @@ function adopt(row) {
   render();
 }
 async function pushPublic() {
-  const pub = { current: store.current, updated: Date.now(), profiles: store.profiles.map(publicCopy) };
+  const shared = store.profiles.filter(p => p.public);
+  const pub = { current: shared[0]?.id, updated: Date.now(), profiles: shared.map(publicCopy) };
   await db('POST', '?on_conflict=id', { id: 'main', data: pub, updated_at: new Date().toISOString() }, 'resolution=merge-duplicates,return=minimal', 'azizlab_public');
 }
 async function applyShare() {
