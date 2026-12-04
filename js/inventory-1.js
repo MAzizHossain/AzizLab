@@ -874,7 +874,7 @@ function update3D() {
     $('door').hidden = false;
     $('view3dTitle').textContent = `Full Lab 3D Map // ${data.name} · ${roomsOf().find(r => r.id === roomId).name} (${nodes.length} fixtures)`;
     $('view3dHint').textContent = 'Full Lab 3D Map for this profile: Click Floorplan to arrange units/cabinets · Click any box, bottle, or crate to jump straight to it.';
-    window.drawFullMap3D?.({ nodes, activeUnitId: unitId, selected: boxId, hitPos: hit, searchQ: q });
+    window.drawFullMap3D?.({ nodes, activeUnitId: unitId, selected: boxId, hitPos: hit, searchQ: q, roomName: roomsOf().find(r => r.id === roomId).name });
     return;
   }
 
@@ -944,6 +944,7 @@ window.pickStockItem3D = (kind, item) => {
     for (let x = W / 2 % (SCALE / 2); x < W; x += SCALE / 2) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
     for (let y = H / 2 % (SCALE / 2); y < H; y += SCALE / 2) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
     ctx.strokeStyle = 'rgba(76,201,255,.35)'; ctx.strokeRect(12, 12, W - 24, H - 24);
+    { const [rx, ry] = toPx(-6, -3.8); ctx.strokeStyle = 'rgba(76,201,255,.7)'; ctx.setLineDash([6, 4]); ctx.strokeRect(rx, ry, 12 * SCALE, 7.6 * SCALE); ctx.setLineDash([]); }
 
     vis().forEach(n => {
       const [px, py] = toPx(n.x, n.z);
