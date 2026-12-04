@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AzizLab</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; font-family: system-ui, sans-serif; color: #dde2ec; background: radial-gradient(circle at 50% 0, #152033, #060709 60%); display: flex; flex-direction: column; align-items: center; padding: 32px 16px; text-align: center; }
+  h1 { margin: 8px 0; font: 700 clamp(38px, 11vw, 76px) ui-monospace, Consolas, monospace; letter-spacing: .1em; color: #fff; animation: glow 3s ease-in-out infinite; }
+  h1 span { color: #4cc9ff; }
+  p { color: #9aa4b8; margin: 0 0 24px; }
+  .helix { width: 90px; height: 180px; overflow: visible; }
+  .rung { stroke: #3a4354; stroke-width: 2; transform-origin: 60px 0; animation: rung 1.5s ease-in-out infinite alternate; animation-delay: var(--d); }
+  .a, .b { transform-box: fill-box; transform-origin: center; animation: swing 3s ease-in-out infinite; animation-delay: var(--d); }
+  .a { fill: #4cc9ff; } .b { fill: #b184ff; animation-delay: calc(var(--d) - 1.5s); }
+  .card { display: block; width: min(340px, 100%); padding: 24px; border: 1px solid #2b303b; border-radius: 16px; background: rgba(17,19,24,.94); color: inherit; text-decoration: none; transition: transform .25s, box-shadow .25s, border-color .25s; }
+  .card:hover, .card:focus-visible { transform: translateY(-6px); border-color: #4cc9ff; box-shadow: 0 0 28px rgba(76,201,255,.35); }
+  .card h2 { margin: 8px 0 4px; color: #4cc9ff; }
+  .icons { display: flex; justify-content: center; gap: 36px; margin: 32px 0 0; }
+  svg { fill: none; }
+  .line { stroke: #e8ecf4; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+  .door { transform-origin: 18px 0; animation: door 4s ease-in-out infinite; }
+  .bubble { fill: #4cc9ff; animation: rise 2s ease-in infinite; }
+  .orbit { transform-origin: 32px 32px; animation: spin 6s linear infinite; }
+  .cell { transform-origin: 32px 32px; animation: beat 2.4s ease-in-out infinite; }
+  @keyframes swing { 0%, 100% { transform: translateX(-40px) scale(1); } 25% { transform: translateX(0) scale(1.35); } 50% { transform: translateX(40px) scale(1); } 75% { transform: translateX(0) scale(.6); } }
+  @keyframes rung { from { transform: scaleX(1); } to { transform: scaleX(.05); } }
+  @keyframes glow { 50% { text-shadow: 0 0 24px rgba(76,201,255,.8); } }
+  @keyframes door { 40%, 60% { transform: scaleX(.35); } }
+  @keyframes rise { from { transform: translateY(0); opacity: 1; } to { transform: translateY(-22px); opacity: 0; } }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @keyframes beat { 50% { transform: scale(1.12); } }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } .a { transform: translateX(-40px); } .b { transform: translateX(40px); } }
+</style>
+</head>
+<body>
+<svg class="helix" viewBox="0 0 120 240" aria-hidden="true"><g style="--d:0.00s"><line class="rung" x1="20" x2="100" y1="14" y2="14"/><circle class="a" cx="60" cy="14" r="6"/><circle class="b" cx="60" cy="14" r="6"/></g><g style="--d:-0.27s"><line class="rung" x1="20" x2="100" y1="32" y2="32"/><circle class="a" cx="60" cy="32" r="6"/><circle class="b" cx="60" cy="32" r="6"/></g><g style="--d:-0.54s"><line class="rung" x1="20" x2="100" y1="50" y2="50"/><circle class="a" cx="60" cy="50" r="6"/><circle class="b" cx="60" cy="50" r="6"/></g><g style="--d:-0.81s"><line class="rung" x1="20" x2="100" y1="68" y2="68"/><circle class="a" cx="60" cy="68" r="6"/><circle class="b" cx="60" cy="68" r="6"/></g><g style="--d:-1.08s"><line class="rung" x1="20" x2="100" y1="86" y2="86"/><circle class="a" cx="60" cy="86" r="6"/><circle class="b" cx="60" cy="86" r="6"/></g><g style="--d:-1.35s"><line class="rung" x1="20" x2="100" y1="104" y2="104"/><circle class="a" cx="60" cy="104" r="6"/><circle class="b" cx="60" cy="104" r="6"/></g><g style="--d:-1.62s"><line class="rung" x1="20" x2="100" y1="122" y2="122"/><circle class="a" cx="60" cy="122" r="6"/><circle class="b" cx="60" cy="122" r="6"/></g><g style="--d:-1.89s"><line class="rung" x1="20" x2="100" y1="140" y2="140"/><circle class="a" cx="60" cy="140" r="6"/><circle class="b" cx="60" cy="140" r="6"/></g><g style="--d:-2.16s"><line class="rung" x1="20" x2="100" y1="158" y2="158"/><circle class="a" cx="60" cy="158" r="6"/><circle class="b" cx="60" cy="158" r="6"/></g><g style="--d:-2.43s"><line class="rung" x1="20" x2="100" y1="176" y2="176"/><circle class="a" cx="60" cy="176" r="6"/><circle class="b" cx="60" cy="176" r="6"/></g><g style="--d:-2.70s"><line class="rung" x1="20" x2="100" y1="194" y2="194"/><circle class="a" cx="60" cy="194" r="6"/><circle class="b" cx="60" cy="194" r="6"/></g><g style="--d:-2.97s"><line class="rung" x1="20" x2="100" y1="212" y2="212"/><circle class="a" cx="60" cy="212" r="6"/><circle class="b" cx="60" cy="212" r="6"/></g></svg>
+<h1>Aziz<span>Lab</span></h1>
+<p>Molecular biology workspace</p>
+
+<a class="card" href="inventory.html">
+  <svg width="72" height="72" viewBox="0 0 64 64" aria-hidden="true">
+    <rect class="line" x="16" y="6" width="32" height="52" rx="4"/>
+    <path class="line" d="M18 23h28M18 40h28"/>
+    <g class="door"><rect x="18" y="8" width="28" height="48" fill="#4cc9ff" fill-opacity=".35"/><path class="line" d="M41 26v12"/></g>
+  </svg>
+  <h2>Reagent Inventory →</h2>
+  <div>Fridges, shelves, boxes and tubes</div>
+  <div id="stats" style="margin-top:10px;color:#9aa4b8"></div>
+</a>
+
+<div class="icons" aria-hidden="true">
+  <svg width="64" height="64" viewBox="0 0 64 64">
+    <path class="line" d="M24 8h16M27 8v17L13 52q-2 5 4 5h30q6 0 4-5L37 25V8"/>
+    <circle class="bubble" cx="27" cy="49" r="3"/><circle class="bubble" cx="36" cy="51" r="2" style="animation-delay:.7s"/><circle class="bubble" cx="32" cy="46" r="2.5" style="animation-delay:1.3s"/>
+  </svg>
+  <svg width="64" height="64" viewBox="0 0 64 64">
+    <g class="orbit"><ellipse class="line" cx="32" cy="32" rx="28" ry="11"/><circle cx="60" cy="32" r="4" fill="#b184ff"/></g>
+    <circle cx="32" cy="32" r="6" fill="#4cc9ff"/>
+  </svg>
+  <svg width="64" height="64" viewBox="0 0 64 64">
+    <g class="cell"><path class="line" d="M32 7C48 5 60 18 56 34S42 60 27 56 6 40 9 27 18 9 32 7Z"/><circle cx="35" cy="30" r="9" fill="#ff6fa5"/><circle cx="20" cy="40" r="3" fill="#4cc9ff"/></g>
+  </svg>
+</div>
+
+<script>
+try {
+  const saved = JSON.parse(localStorage.getItem('labInventory.v1'));
+  const units = saved.profiles ? saved.profiles.flatMap(p => p.units) : saved.units;
+  const boxes = units.flatMap(u => u.sections.flatMap(s => s.boxes));
+  const filled = boxes.reduce((n, b) => n + Object.keys(b.items).length, 0);
+  document.getElementById('stats').textContent = `Fridges: ${units.length} · Boxes: ${boxes.length} · Filled positions: ${filled}`;
+} catch (e) {}
+</script>
+</body>
+</html>
