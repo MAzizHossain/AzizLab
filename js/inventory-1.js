@@ -1,1447 +1,622 @@
-const KEY = 'labInventory.v1';
-const $ = id => document.getElementById(id);
-const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
-
-function sample() {
-  const box = (name, size, items = {}) => ({ id: uid(), name, size, items });
-  return { units: [
-    { id: uid(), name: '-20 °C Freezer', temp: '-20', sections: [
-      { id: uid(), name: 'Shelf 1', temp: '-20', boxes: [ box('Enzymes', 9, {
-        '0-0': { name: 'Sample polymerase', type: 'Enzyme', qty: '5', min: '2' },
-        '0-1': { name: 'Sample primer F', type: 'Primer', qty: '1', min: '1' } }) ] } ] },
-    { id: uid(), name: '4 °C Fridge', temp: '4', sections: [
-      { id: uid(), name: 'Door', temp: '4', boxes: [ box('Buffers', 5) ] } ] },
-    { id: uid(), name: '-80 °C Freezer', temp: '-80', sections: [
-      { id: uid(), name: 'Rack A', temp: '-80', boxes: [ box('Cell stocks', 10) ] } ] }
-  ] };
-}
-
-function valid(d) {
-  return d && Array.isArray(d.units) && d.units.every(u => Array.isArray(u.sections) &&
-    u.sections.every(s => Array.isArray(s.boxes) &&
-      s.boxes.every(b => b.size >= 1 && b.size <= 12 && b.items && typeof b.items === 'object')));
-}
-
-const validStore = s => s && Array.isArray(s.profiles) && s.profiles.length > 0 &&
-  s.profiles.every(p => p && typeof p.id === 'string' && typeof p.name === 'string' && valid(p));
-const upgrade = d => validStore(d) ? d : valid(d) ? { current: 'first', profiles: [{ id: 'first', name: 'My lab', units: d.units }] } : null;
-
-let SNAP = null;
-try { SNAP = upgrade(JSON.parse($('snapshot').textContent)); } catch (e) {}
-let store;
-if (SNAP) store = SNAP;
-else { try { store = upgrade(JSON.parse(localStorage.getItem(KEY))); } catch (e) {} }
-if (!store) store = upgrade(sample());
-let data, unitId, boxId = null, hit = null, editing = null, typeFilter = 'ALL', viewMode3D = 'unit';
-function openProfile(id) {
-  data = store.profiles.find(p => p.id === id) || store.profiles[0];
-  store.current = data.id; unitId = data.units[0]?.id; boxId = null; hit = null; viewMode3D = 'unit';
-}
-openProfile(store.current);
-
-const params = new URLSearchParams(location.search);
-let isOwner = false;
-try {
-  if (!SNAP && params.has('edit')) localStorage.setItem('azizlab.owner', '1');
-  isOwner = localStorage.getItem('azizlab.owner') === '1' || localStorage.getItem(KEY) !== null || localStorage.getItem('azizlab.cloudsess') !== null;
-} catch (e) {}
-let viewer = !!SNAP || params.has('view') || !isOwner;
-document.body.classList.toggle('viewer', viewer);
-if (viewer) {
-  const isEditable = target => !!target?.closest?.('input, textarea, select, [contenteditable="true"]');
-  document.addEventListener('copy', e => { if (!isEditable(e.target)) e.preventDefault(); });
-  document.addEventListener('cut', e => { if (!isEditable(e.target)) e.preventDefault(); });
-  document.addEventListener('contextmenu', e => { if (!isEditable(e.target)) e.preventDefault(); });
-  document.addEventListener('keydown', e => {
-    if (isEditable(e.target)) return;
-    if ((e.ctrlKey || e.metaKey) && ['a', 'c', 's', 'p', 'u'].includes(e.key.toLowerCase())) e.preventDefault();
-  });
-}
-$('ownerBtn').hidden = !viewer || !!SNAP;
-if (SNAP) $('home').hidden = true;
-let lastShared = '';
-async function fetchShared() {
-  if (!CLOUD.url || !CLOUD.key) throw new Error('not configured');
-  const r = await fetch(`${CLOUD.url.replace(/\/+$/, '')}/rest/v1/azizlab_public?select=data&id=eq.main`, { headers: { apikey: CLOUD.key }, cache: 'no-store' });
-  if (!r.ok) throw new Error('nothing published');
-  const rows = await r.json();
-  if (!rows.length) throw new Error('nothing published');
-  if (!rows[0].data.profiles?.length) throw new Error('empty');
-  return { text: JSON.stringify(rows[0].data), shared: upgrade(rows[0].data) };
-}
-async function loadShared() {
-  if (!viewer || SNAP) return;
-  try {
-    const { text, shared } = await fetchShared();
-    if (!shared) throw new Error('nothing published');
-    lastShared = text; store = shared; openProfile(store.current);
-  } catch (e) { $('viewNote').textContent = e.message === 'empty' ? 'Nothing is shared right now.' : 'The inventory could not be loaded right now. Please try again later.'; return; }
-  render();
-  if (viewer) {
-    setInterval(refreshShared, 60000);
-    document.addEventListener('visibilitychange', refreshShared);
-  }
-}
-async function refreshShared() {
-  if (!viewer || SNAP || document.hidden) return;
-  try {
-    const { text, shared } = await fetchShared();
-    if (!shared || text === lastShared) return;
-    lastShared = text;
-    const keep = { profile: data.id, unit: unitId, box: boxId, hit };
-    store = shared;
-    data = store.profiles.find(p => p.id === keep.profile) || store.profiles[0];
-    store.current = data.id;
-    unitId = data.units.some(u => u.id === keep.unit) ? keep.unit : data.units[0]?.id;
-    const stillThere = data.units.some(u => u.sections.some(s => s.boxes.some(b => b.id === keep.box)));
-    boxId = stillThere ? keep.box : null; hit = stillThere ? keep.hit : null;
-    if (!stillThere) viewMode3D = 'unit';
-    render();
-  } catch (e) {}
-}
-
-function save() {
-  if (viewer) return;
-  try { localStorage.setItem(KEY, JSON.stringify(store)); }
-  catch (e) { alert('Could not save in this browser. Use Backup to keep a copy.'); }
-  syncSoon(); cloudSoon();
-}
-
-function el(tag, props = {}, ...kids) {
-  const node = Object.assign(document.createElement(tag), props);
-  node.append(...kids);
-  return node;
-}
-const EDIT_BUTTONS = ['+ Add fridge / freezer', '+ Shelf', '+ Add reagent box', 'Rename', 'Delete', 'Rename box', 'Delete box', 'Select multiple', 'Set temp', '+ Add equipment', '+ Add chemical', 'Use one'];
-const btn = (text, onclick, className = '') => el('button', { type: 'button', textContent: text, onclick,
-  className: EDIT_BUTTONS.includes(text) ? `${className} editonly` : className });
-
-function allItems() {
-  const out = [];
-  data.units.forEach(unit => unit.sections.forEach(section => section.boxes.forEach(box =>
-    Object.entries(box.items).forEach(([pos, item]) => out.push({ unit, section, box, pos, item })))));
-  return out;
-}
-const tempLabel = t => `${String(t).replace('-', '\u2212')} °C`;
-const shelfName = s => s.temp === undefined ? s.name : `${s.name} (${tempLabel(s.temp)})`;
-function setTemp(section) {
-  const v = prompt('Temperature of this shelf in °C (for example 4, -20 or -80).\nLeave empty to clear.', section.temp ?? '');
-  if (v === null) return;
-  const t = v.trim();
-  if (t === '') delete section.temp;
-  else if (isNaN(Number(t))) { alert('Please type a number, for example 4 or -20.'); return; }
-  else section.temp = String(Number(t));
-  save(); render();
-}
-const label = pos => { const [r, c] = pos.split('-').map(Number); return String.fromCharCode(65 + r) + (c + 1); };
-
-function status(item, section) {
-  const flags = [];
-  if (section && section.temp !== undefined && item.storeAt !== undefined && item.storeAt !== '' && Number(item.storeAt) !== Number(section.temp)) flags.push('wrong temperature');
-  if (item.expiry) {
-    const days = (new Date(item.expiry + 'T23:59:59') - Date.now()) / 86400000;
-    if (days < 0) flags.push('expired');
-    else if (days <= 30) flags.push('expires soon');
-  }
-  if (item.min && item.qty && Number(item.qty) <= Number(item.min)) flags.push('low stock');
-  return flags.join(', ');
-}
-
-function ask(message, current = '') {
-  const v = prompt(message, current);
-  return v && v.trim() ? v.trim() : null;
-}
-function rename(obj) { const n = ask('New name', obj.name); if (n) { obj.name = n; save(); render(); } }
-function removeFrom(list, obj) {
-  if (!confirm(`Delete "${obj.name}" and everything inside it?`)) return;
-  list.splice(list.indexOf(obj), 1); boxId = null; viewMode3D = 'unit'; save(); render();
-}
-
-function goTo(found) {
-  unitId = found.unit.id; boxId = found.box.id; hit = found.pos; render();
-  $('view3d').scrollIntoView({ behavior: 'smooth' });
-}
-const resultButton = (f, extra) => btn(
-  `${f.item.name} → ${f.unit.name} / ${shelfName(f.section)} / ${f.box.name} / ${label(f.pos)}${extra}`,
-  () => goTo(f), 'link');
-
-function renderSummary() {
-  const units = data.units;
-  const boxes = units.flatMap(u => u.sections.flatMap(s => s.boxes));
-  const capacity = boxes.reduce((n, b) => n + b.size * b.size, 0);
-  const filled = boxes.reduce((n, b) => n + Object.keys(b.items).length, 0);
-  const pct = capacity ? Math.round((filled / capacity) * 100) : 0;
-  const alertsN = allItems().filter(f => status(f.item, f.section)).length + stockFlagged().length;
-  const tile = (lbl, val, cls = '') => el('div', { className: `stat-tile ${cls}` }, el('span', { textContent: lbl }), el('strong', { textContent: String(val) }));
-  $('summary').replaceChildren(
-    tile('Cryo Units', units.length),
-    tile('Boxes / Occupancy', `${boxes.length} · ${pct}%`),
-    tile('Catalogued Slots', `${filled} / ${capacity}`),
-    tile('Needs Attention', alertsN, alertsN ? 'warn-tile' : 'ok-tile')
-  );
-}
-
-function renderSidebar() {
-  $('sidebar').replaceChildren(
-    el('h3', { textContent: 'Storage Units', style: 'margin:0 0 10px' }),
-    ...data.units.map(u => {
-      const nBoxes = u.sections.reduce((n, s) => n + s.boxes.length, 0);
-      const b = el('button', { type: 'button', className: 'unit' + (u.id === unitId ? ' active' : ''),
-        onclick: () => { unitId = u.id; boxId = null; hit = null; viewMode3D = 'unit'; render(); } });
-      b.append(el('span', { textContent: u.name }), el('small', { textContent: `${nBoxes} box${nBoxes === 1 ? '' : 'es'}` }));
-      return b;
-    }),
-    btn('+ Add fridge / freezer', () => { $('unitForm').reset(); syncCombo(); $('unitDlg').showModal(); }, 'unit'));
-}
-$('unitCancel').onclick = () => $('unitDlg').close();
-function syncCombo() {
-  const t = $('unitForm').elements.temp.value;
-  const combo = t === 'combo';
-  $('comboFields').hidden = !combo;
-  $('shelvesText').textContent = combo ? 'Fridge shelves' : t.startsWith('chest') ? 'Number of vertical racks' : 'Number of shelves';
-}
-$('unitForm').elements.temp.onchange = syncCombo;
-$('unitForm').onsubmit = () => {
-  const { name, modelNo, temp, shelves, freezerShelves, freezerPos } = Object.fromEntries(new FormData($('unitForm')));
-  const make = (prefix, n, t) => Array.from({ length: n }, (_, i) =>
-    ({ id: uid(), name: `${prefix} ${i + 1}`, ...(t ? { temp: t } : {}), boxes: [] }));
-  let sections;
-  if (temp === 'combo') {
-    const fridge = make('Fridge shelf', Number(shelves), '4');
-    const freezer = make('Freezer shelf', Math.max(1, Number(freezerShelves) || 1), '-20');
-    sections = freezerPos === 'top' ? [...freezer, ...fridge] : [...fridge, ...freezer];
-  } else if (temp.startsWith('chest')) {
-    const cTemp = temp === 'chest-80' ? '-80' : '-20';
-    sections = make('Rack', Number(shelves), cTemp);
-  } else sections = make('Shelf', Number(shelves));
-  const defName = temp === 'combo' ? 'Fridge + freezer' : temp === 'chest-80' ? '-80 °C Chest Freezer' : temp === 'chest-20' ? '-20 °C Chest Freezer' : `${temp} °C unit`;
-  const unit = { id: uid(), name: name.trim() || defName, ...(modelNo?.trim() ? { modelNo: modelNo.trim() } : {}), temp, sections };
-  data.units.push(unit); unitId = unit.id; boxId = null; hit = null; save(); render();
+const view = document.getElementById('view3d'), hud = document.getElementById('hud3d');
+const TYPE_HEX = {
+  Enzyme: 0xffb83d, Primer: 0x46a8ff, gRNA: 0x3dffc4, Antibody: 0xb184ff,
+  Plasmid: 0xff7a6b, Chemical: 0x8a93ff, Buffer: 0xf2e34c, Cells: 0xff6fa5, Other: 0x9aa8b4
 };
+try {
+  const THREE = await import('https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js');
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5));
+  view.replaceChildren(renderer.domElement);
 
-function renderContent() {
-  const unit = data.units.find(u => u.id === unitId) || data.units[0];
-  const root = $('content');
-  root.replaceChildren();
-  if (!unit) return;
-  unitId = unit.id;
-  root.append(el('div', { className: 'panel panel-hud row' }, el('h2', { textContent: unit.name }),
-    btn('+ Shelf', () => {
-      const name = ask('Shelf name', `Shelf ${unit.sections.length + 1}`); if (!name) return;
-      unit.sections.push({ id: uid(), name, boxes: [] }); save(); render();
-    }),
-    btn('Rename', () => rename(unit)),
-    btn('Delete', () => removeFrom(data.units, unit), 'danger')));
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 60);
+  scene.add(new THREE.HemisphereLight(0xdff2ff, 0x1a2638, 1.5));
+  const keyLight = new THREE.DirectionalLight(0xffffff, 1.4); keyLight.position.set(2.5, 4, 4.5); scene.add(keyLight);
+  const rimLight = new THREE.DirectionalLight(0x4cc9ff, 1.1); rimLight.position.set(-3, 2, -2); scene.add(rimLight);
 
-  unit.sections.forEach(section => {
-    const panel = el('div', { className: 'panel panel-hud' },
-      el('div', { className: 'row' }, el('h3', { textContent: shelfName(section) }),
-        btn('+ Add reagent box', () => {
-          const name = ask('Box name'); if (!name) return;
-          const size = Number(ask('Grid size from 1 to 12 (9 means 9 × 9)', '9'));
-          if (!Number.isInteger(size) || size < 1 || size > 12) return;
-          const b = { id: uid(), name, size, items: {} };
-          section.boxes.push(b); boxId = b.id; save(); render();
-        }),
-        btn('Set temp', () => setTemp(section)),
-        btn('Rename', () => rename(section)),
-        btn('Delete', () => removeFrom(unit.sections, section), 'danger')),
-      el('div', { className: 'row' }, ...section.boxes.map(b => {
-        const used = Object.keys(b.items).length, cap = b.size * b.size;
-        const pct = Math.round((used / cap) * 100);
-        const bb = el('button', { type: 'button', className: 'box-btn' + (b.id === boxId ? ' active' : ''),
-          onclick: () => { boxId = b.id; hit = null; render(); } });
-        bb.append(el('span', { textContent: `${b.name} (${used}/${cap})` }),
-          el('span', { className: 'occ' }, el('i', { style: `width:${pct}%` })));
-        return bb;
-      })));
-    const box = section.boxes.find(b => b.id === boxId);
-    if (box) panel.append(renderBox(section, box));
-    root.append(panel);
-  });
-}
+  let root = new THREE.Group(), doors = [], lids = [], doorAngle = -1.55, open = true;
+  let yaw = 0.22, pitch = 0.2, zoom = 1, panX = 0, panY = 0, height = 2, spanX = 1.6, targets = [], hovered = null, mode = 'unit';
 
-let selecting = false, selBox = null, anchor = null;
-const picked = new Set();
-function resetSelection() { selecting = false; picked.clear(); anchor = null; }
-const allPositions = box => Array.from({ length: box.size * box.size },
-  (_, i) => `${Math.floor(i / box.size)}-${i % box.size}`);
-function pick(box, pos, range) {
-  const all = allPositions(box);
-  if (range && anchor) {
-    const [a, b] = [all.indexOf(anchor), all.indexOf(pos)].sort((x, y) => x - y);
-    all.slice(a, b + 1).forEach(p => picked.add(p));
-  } else if (picked.has(pos)) picked.delete(pos);
-  else picked.add(pos);
-  anchor = pos; render();
-}
-function selectionBar(box) {
-  if (!selecting) return el('div', { className: 'row' }, btn('Select multiple', () => { selecting = true; render(); }, 'primary'));
-  const fill = btn(`Fill ${picked.size} selected`, () => openForm(box, [...picked]), 'primary');
-  const empty = btn('Empty selected', () => {
-    if (!confirm(`Remove the contents of ${picked.size} selected positions?`)) return;
-    picked.forEach(p => delete box.items[p]); resetSelection(); save(); render();
-  }, 'danger');
-  fill.disabled = empty.disabled = !picked.size;
-  return el('div', {},
-    el('p', { textContent: 'Tap positions to select or unselect them. On a computer, Shift-click selects everything in between.', style: 'color:var(--steel);font-size:12px' }),
-    el('div', { className: 'row' },
-      btn('Pick next empty...', () => {
-        const free = allPositions(box).filter(p => !box.items[p] && !picked.has(p));
-        const n = Number(ask(`How many empty positions? (${free.length} available)`));
-        if (!Number.isInteger(n) || n < 1) return;
-        if (n > free.length) { alert(`Only ${free.length} empty positions are available in this box.`); return; }
-        free.slice(0, n).forEach(p => picked.add(p)); render();
-      }),
-      btn('Clear', () => { picked.clear(); anchor = null; render(); }),
-      fill, empty,
-      btn('Done', () => { resetSelection(); render(); })));
-}
+  const matCache = new Map();
+  function makeMesh(parent, geo, x, y, z, matOpts) {
+    const k = JSON.stringify(matOpts);
+    let mat = matCache.get(k);
+    if (!mat) { mat = new THREE.MeshStandardMaterial(matOpts); mat.userData.shared = true; matCache.set(k, mat); }
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set(x, y, z); parent.add(mesh); return mesh;
+  }
+  function makeLabel(parent, value, width, x, y, z, bg = '#060c16', fg = '#e6f0ff', accent = '#4cc9ff') {
+    const c = document.createElement('canvas'); c.width = 512; c.height = 128;
+    const g = c.getContext('2d');
+    g.fillStyle = bg; g.fillRect(0, 0, 512, 128);
+    g.strokeStyle = accent; g.lineWidth = 4; g.strokeRect(4, 4, 504, 120);
+    g.fillStyle = fg; g.font = '600 42px ui-monospace, Consolas, monospace'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(value, 256, 64, 480);
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(width, width / 4),
+      new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c) }));
+    m.position.set(x, y, z); parent.add(m); return m;
+  }
+  function addPedestal(yFloor, width = 3.4) {
+    const gridSize = Math.max(3.4, width + 1.4);
+    const grid = new THREE.GridHelper(gridSize, Math.round(gridSize * 4), 0x2f6bff, 0x16263c);
+    grid.position.y = yFloor - 0.005; root.add(grid);
+  }
+  function addBeacon(parent, x, y, z) {
+    const pin = makeMesh(parent, new THREE.OctahedronGeometry(0.11, 0), x, y, z, {
+      color: 0xff2bd6, emissive: 0xff2bd6, emissiveIntensity: 0.9
+    });
+    pin.scale.set(0.8, 1.4, 0.8);
+  }
 
-const KNOWN_TYPES = ['Enzyme', 'Primer', 'gRNA', 'Antibody', 'Plasmid', 'Chemical', 'Buffer', 'Cells', 'Other'];
-function renderBox(section, box) {
-  if (selBox !== box.id) { resetSelection(); selBox = box.id; }
-  const inspector = el('div', { className: 'inspector' },
-    el('span', { textContent: 'Hover a slot to inspect metadata · Drag filled slots to swap positions.' }));
+  let dirtyFlag = true, lastW = 0, lastH = 0;
+  function renderFrame() { dirtyFlag = true; }
+  function doRender() {
+    const w = view.clientWidth, h = view.clientHeight;
+    if (!w || !h) { dirtyFlag = true; return; }
+    if (w !== lastW || h !== lastH) { renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix(); lastW = w; lastH = h; }
+    const fitH = Math.max(height * 1.85, spanX * 0.72);
+    const dist = fitH * Math.max(1, 0.85 / camera.aspect) / zoom;
+    camera.position.set(panX + dist * Math.sin(yaw) * Math.cos(pitch), panY + dist * Math.sin(pitch) + 0.12, dist * Math.cos(yaw) * Math.cos(pitch));
+    camera.lookAt(panX, panY, 0);
+    renderer.render(scene, camera);
+  }
 
-  const typesPresent = [...new Set(Object.values(box.items).map(it => KNOWN_TYPES.includes(it.type) ? it.type : 'Other'))];
-  const featPresent = [...new Set(Object.values(box.items).flatMap(it => String(it.features || '').split(/[,;\s]+/).map(s => s.trim()).filter(Boolean)))];
-  const filterBar = el('div', { className: 'filter-bar' },
-    el('span', { textContent: 'Filter:', style: 'font:10.5px ui-monospace,Consolas,monospace;color:var(--steel);letter-spacing:.12em;text-transform:uppercase' }),
-    ...['ALL', ...typesPresent, ...featPresent.map(ft => 'F:' + ft), 'FLAGGED'].map(f => {
-      const lbl = f === 'ALL' ? 'All' : f === 'FLAGGED' ? 'Alerts' : f.startsWith('F:') ? '#' + f.slice(2) : f;
-      const chip = el('button', { type: 'button', textContent: lbl,
-        className: 'fchip' + (typeFilter === f ? ' on' : '') + (KNOWN_TYPES.includes(f) ? ' ' + f : ''),
-        onclick: () => { typeFilter = f; render(); } });
-      return chip;
+  /* Smooth door & chest-lid swing loop */
+  function tick() {
+    let dirty = false;
+    const targetDoor = open ? -1.55 : 0;
+    const targetLid = open ? -1.15 : 0;
+    if (doors.length || lids.length) {
+      if (Math.abs(doorAngle - targetDoor) > 0.005) {
+        doorAngle += (targetDoor - doorAngle) * 0.16;
+        doors.forEach(d => { d.rotation.y = doorAngle; });
+        const lidA = (doorAngle / -1.55) * -1.15;
+        lids.forEach(l => { l.rotation.x = lidA; });
+        dirty = true;
+      } else {
+        doors.forEach(d => { if (d.rotation.y !== targetDoor) { d.rotation.y = targetDoor; dirty = true; } });
+        lids.forEach(l => { if (l.rotation.x !== targetLid) { l.rotation.x = targetLid; dirty = true; } });
+      }
+    }
+    if (dirty) dirtyFlag = true;
+    if (dirtyFlag) { dirtyFlag = false; doRender(); }
+    requestAnimationFrame(tick);
+  }
+  requestAnimationFrame(tick);
+
+  const boxMatches = (box, q) => q && Object.values(box.items).some(it => Object.values(it).join(' ').toLowerCase().includes(q));
+
+  function buildUnitGroup(parent, unit, model, selected, hitPos, searchQ, isActiveUnit, showTopTag) {
+    const grp = new THREE.Group();
+    parent.add(grp);
+    const { w, h, d, across, chest, color, tempTxt } = model, t = 0.055;
+    const metal = { color, metalness: 0.55, roughness: 0.38 };
+    let unitHasSearchHit = false;
+
+    if (showTopTag) {
+      const tagCol = isActiveUnit ? '#4cc9ff' : '#355075';
+      const lbl = makeLabel(grp, `${unit.name} (${tempTxt})`, Math.max(0.95, w * 0.92), 0, h / 2 + 0.30, 0, '#050c17', '#e6f0ff', tagCol);
+      lbl.userData = { kind: 'unit', unitId: unit.id, label: `Focus unit: ${unit.name}` };
+      targets.push(lbl);
+    }
+
+    const tagUnit = m => { m.userData = { kind: 'unit', unitId: unit.id, label: `Open unit: ${unit.name}${model.modelNo ? ' (' + model.modelNo + ')' : ''}` }; targets.push(m); return m; };
+    if (chest) {
+      /* Horizontal Chest Freezer (-20 °C / -80 °C) */
+      tagUnit(makeMesh(grp, new THREE.BoxGeometry(w, h, t), 0, 0, -d / 2, metal));
+      tagUnit(makeMesh(grp, new THREE.BoxGeometry(w, h, t), 0, 0, d / 2, metal));
+      tagUnit(makeMesh(grp, new THREE.BoxGeometry(t, h, d), -w / 2, 0, 0, metal));
+      tagUnit(makeMesh(grp, new THREE.BoxGeometry(t, h, d), w / 2, 0, 0, metal));
+      tagUnit(makeMesh(grp, new THREE.BoxGeometry(w, t, d), 0, -h / 2, 0, metal));
+      /* Compressor grille & LED controller on front face */
+      makeMesh(grp, new THREE.BoxGeometry(w * 0.24, h * 0.42, 0.02), -w * 0.33, -h * 0.18, d / 2 + 0.01, { color: 0x0a111c, roughness: 0.8 });
+      makeMesh(grp, new THREE.BoxGeometry(w - 0.02, 0.02, 0.02), 0, h / 2 - 0.02, d / 2 + 0.008, { color: 0x4cc9ff, emissive: 0x4cc9ff, emissiveIntensity: 0.6 });
+      makeLabel(grp, model.modelNo ? `${tempTxt} · ${model.modelNo.slice(0, 14)}` : tempTxt, Math.min(0.68, w * 0.4), w * 0.22, 0.14, d / 2 + 0.032, '#040a14', '#4cc9ff', '#4cc9ff');
+
+      /* Side-by-side vertical racks inside chest */
+      const count = Math.max(1, unit.sections.length), rackW = (w - 2 * t) / count;
+      for (let i = 0; i < count; i++) {
+        const rx = -w / 2 + t + rackW * (i + 0.5), section = unit.sections[i];
+        if (i > 0) makeMesh(grp, new THREE.BoxGeometry(0.018, h - t * 2, d - t * 2), -w / 2 + t + rackW * i, 0, 0, { color: 0x263852 });
+        if (!section) continue;
+        const bw = Math.min(rackW * 0.78, 0.32), bd = d * 0.34, bh = Math.min(0.20, (h - 0.18) / Math.max(2, Math.ceil(section.boxes.length / 2)));
+        section.boxes.forEach((box, n) => {
+          const row = n % 2, stack = Math.floor(n / 2);
+          const x = rx, y = -h / 2 + t + bh * (stack + 0.5) + 0.02, z = (row === 0 ? 1 : -1) * (d * 0.21);
+          const on = box.id === selected, sHit = boxMatches(box, searchQ);
+          if (sHit) unitHasSearchHit = true;
+          const used = Object.keys(box.items).length / (box.size * box.size);
+          const bodyCol = sHit ? 0xd6006c : on ? 0xff9f1c : 0x2c4263;
+          const mesh = makeMesh(grp, new THREE.BoxGeometry(bw, bh * 0.85, bd), x, y, z, {
+            color: bodyCol, metalness: 0.25, roughness: 0.45,
+            emissive: sHit ? 0x8a0046 : on ? 0x553000 : 0x06101c, emissiveIntensity: 0.75
+          });
+          makeMesh(grp, new THREE.BoxGeometry(bw + 0.01, bh * 0.18, bd + 0.01), x, y + bh * 0.42, z, { color: on ? 0xffe6b3 : 0xaad8ff, transparent: true, opacity: 0.72 });
+          makeMesh(grp, new THREE.BoxGeometry(Math.max(0.02, bw * used), 0.014, 0.01), x - bw * (1 - used) / 2, y - bh * 0.35, z + bd / 2 + 0.004, { color: 0x39ff88, emissive: 0x39ff88, emissiveIntensity: 0.7 });
+          mesh.userData = { kind: 'box', unitId: unit.id, id: box.id, label: `${unit.name} · ${box.name} (${Object.keys(box.items).length}/${box.size * box.size})` };
+          targets.push(mesh);
+        });
+      }
+
+      /* Top-hinged chest lid */
+      const lid = new THREE.Group(); lid.position.set(0, h / 2, -d / 2);
+      lid.rotation.x = open ? -1.15 : 0;
+      grp.add(lid); lids.push(lid);
+      makeMesh(lid, new THREE.BoxGeometry(w + 0.03, 0.07, d + 0.03), 0, 0.035, d / 2, { color: 0x1b2c44, metalness: 0.55, roughness: 0.35 });
+      makeMesh(lid, new THREE.CylinderGeometry(0.016, 0.016, w * 0.45, 10), 0, 0.08, d - 0.05, { color: 0x4cc9ff, emissive: 0x4cc9ff, emissiveIntensity: 0.45 }).rotation.z = Math.PI / 2;
+    } else {
+      /* Upright Fridge / Freezer */
+      tagUnit(makeMesh(grp, new THREE.BoxGeometry(w, h, t), 0, 0, -d / 2, metal));
+      tagUnit(makeMesh(grp, new THREE.BoxGeometry(t, h, d), -w / 2, 0, 0, metal));
+      tagUnit(makeMesh(grp, new THREE.BoxGeometry(t, h, d), w / 2, 0, 0, metal));
+      tagUnit(makeMesh(grp, new THREE.BoxGeometry(w + 0.04, t + 0.06, d + 0.04), 0, h / 2 + 0.02, 0, { color: 0x0e1828, metalness: 0.7, roughness: 0.3 }));
+      tagUnit(makeMesh(grp, new THREE.BoxGeometry(w, t, d), 0, -h / 2, 0, metal));
+      const stripCol = model.ult ? 0x9b8cff : isActiveUnit ? 0x4cc9ff : 0x2f6bff;
+      makeMesh(grp, new THREE.BoxGeometry(0.015, h, 0.015), -w / 2 + 0.02, 0, d / 2 + 0.005, { color: stripCol, emissive: stripCol, emissiveIntensity: isActiveUnit ? 0.8 : 0.4 });
+      makeMesh(grp, new THREE.BoxGeometry(0.015, h, 0.015), w / 2 - 0.02, 0, d / 2 + 0.005, { color: stripCol, emissive: stripCol, emissiveIntensity: isActiveUnit ? 0.8 : 0.4 });
+      makeLabel(grp, model.modelNo ? `${tempTxt} · ${model.modelNo.slice(0, 12)}` : (tempTxt || unit.name.slice(0, 10)), Math.min(0.68, w * 0.62), 0, h / 2 + 0.025, d / 2 + 0.03, '#040a14', '#4cc9ff', '#4cc9ff');
+
+      const count = Math.max(1, unit.sections.length), gap = h / count;
+      for (let i = 0; i < count; i++) {
+        const floor = h / 2 - (i + 1) * gap + t / 2, section = unit.sections[i];
+        makeMesh(grp, new THREE.BoxGeometry(w - t, 0.022, d - t), 0, floor, 0, { color: 0x243248, metalness: 0.6, roughness: 0.3 });
+        const railCol = section?.temp === '4' ? 0x4cc9ff : section?.temp === '-80' ? 0x9b8cff : 0x2f6bff;
+        makeMesh(grp, new THREE.BoxGeometry(w - t, 0.026, 0.024), 0, floor, d / 2 - 0.016, { color: railCol, emissive: railCol, emissiveIntensity: 0.55 });
+        if (!section) continue;
+
+        const tag = Math.min(0.32, gap * 0.95);
+        makeLabel(grp, section.temp === undefined ? section.name : `${section.name} ${section.temp}°`, tag, w / 2 - tag / 2 - 0.04, floor + tag / 8 + 0.01, d / 2 + 0.012);
+
+        const slot = (w - 2 * t - 0.36) / across;
+        const layers = Math.max(1, Math.ceil(section.boxes.length / (across * 2)));
+        const bh = Math.min(0.30, gap * 0.58, (gap - 0.1) / layers);
+
+        section.boxes.forEach((box, n) => {
+          const col = n % across, row = Math.floor(n / across) % 2, layer = Math.floor(n / (across * 2));
+          const x = -w / 2 + t + slot * (col + 0.5), y = floor + 0.018 + bh * (layer + 0.5), z = d / 4 - row * d / 2.4;
+          const on = box.id === selected, sHit = boxMatches(box, searchQ);
+          if (sHit) unitHasSearchHit = true;
+          const bw = slot * 0.84, bhh = bh * 0.88, bd = d * 0.35;
+          const used = Object.keys(box.items).length / (box.size * box.size);
+          const bodyCol = sHit ? 0xd6006c : on ? (hitPos ? 0xd6006c : 0xff9f1c) : 0x2c4263;
+          const mesh = makeMesh(grp, new THREE.BoxGeometry(bw, bhh * 0.82, bd), x, y - bhh * 0.08, z, {
+            color: bodyCol, metalness: 0.25, roughness: 0.45,
+            emissive: sHit ? 0x8a0046 : on ? (hitPos ? 0x6a0036 : 0x553000) : 0x06101c, emissiveIntensity: 0.7
+          });
+          makeMesh(grp, new THREE.BoxGeometry(bw + 0.012, bhh * 0.22, bd + 0.012), x, y + bhh * 0.36, z, {
+            color: on ? 0xffe6b3 : 0xaad8ff, transparent: true, opacity: 0.72, roughness: 0.2
+          });
+          makeMesh(grp, new THREE.BoxGeometry(Math.max(0.02, bw * used), 0.015, 0.01), x - bw * (1 - used) / 2, y - bhh * 0.42, z + bd / 2 + 0.004, {
+            color: 0x39ff88, emissive: 0x39ff88, emissiveIntensity: 0.7
+          });
+          if (on || sHit) {
+            const edges = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(bw + 0.025, bhh + 0.025, bd + 0.025)),
+              new THREE.LineBasicMaterial({ color: (sHit || hitPos) ? 0xff2bd6 : 0xffd166 }));
+            edges.position.set(x, y, z); grp.add(edges);
+          }
+          mesh.userData = { kind: 'box', unitId: unit.id, id: box.id, label: `${unit.name} · ${box.name} (${Object.keys(box.items).length}/${box.size * box.size})` };
+          targets.push(mesh);
+          makeLabel(grp, box.name, slot * 0.78, x, y, z + bd / 2 + 0.005, '#07111f', '#e6f0ff', sHit ? '#ff2bd6' : on ? '#ffd166' : '#4cc9ff');
+        });
+      }
+
+      const dGrp = new THREE.Group(); dGrp.position.set(-w / 2, 0, d / 2 + 0.03);
+      dGrp.rotation.y = open ? -1.55 : 0;
+      grp.add(dGrp); doors.push(dGrp);
+      makeMesh(dGrp, new THREE.BoxGeometry(w, h, 0.032), w / 2, 0, 0, { color: 0x7fb4ff, transparent: true, opacity: 0.18, roughness: 0.1, metalness: 0.3 });
+      makeMesh(dGrp, new THREE.BoxGeometry(0.05, h, 0.045), 0.025, 0, 0, metal);
+      makeMesh(dGrp, new THREE.BoxGeometry(0.05, h, 0.045), w - 0.025, 0, 0, metal);
+      makeMesh(dGrp, new THREE.CylinderGeometry(0.018, 0.018, h * 0.34, 12), w - 0.09, 0, 0.055, { color: 0x4cc9ff, emissive: 0x4cc9ff, emissiveIntensity: 0.45, metalness: 0.8 });
+    }
+
+    if (unitHasSearchHit) addBeacon(grp, 0, h / 2 + (showTopTag ? 0.56 : 0.25), 0);
+    return grp;
+  }
+
+  function drawUnit3D(unit, model, selected, hitPos, searchQ) {
+    mode = 'unit';
+    height = model.h; spanX = model.w + 0.5;
+    addPedestal(-model.h / 2 - 0.05, model.w + 0.6);
+    buildUnitGroup(root, unit, model, selected, hitPos, searchQ, true, false);
+    if (hitPos !== null) open = true;
+  }
+
+  function drawLabMap3D(unitsList, activeUnitId, selected, hitPos, searchQ) {
+    mode = 'map';
+    if (!unitsList.length) return;
+    const gap = 0.55;
+    const totalW = unitsList.reduce((sum, x) => sum + x.model.w, 0) + gap * (unitsList.length - 1);
+    const maxH = Math.max(...unitsList.map(x => x.model.h));
+    height = maxH; spanX = totalW;
+    addPedestal(-maxH / 2 - 0.05, totalW);
+
+    let cursorX = -totalW / 2;
+    unitsList.forEach(({ unit, model }) => {
+      const cx = cursorX + model.w / 2;
+      const isAct = unit.id === activeUnitId;
+      const g = buildUnitGroup(root, unit, model, selected, hitPos, searchQ, isAct, true);
+      g.position.set(cx, -(maxH - model.h) / 2, 0);
+      if (isAct) {
+        const pad = new THREE.Mesh(new THREE.RingGeometry(model.w * 0.55, model.w * 0.62, 32),
+          new THREE.MeshBasicMaterial({ color: 0x4cc9ff, side: THREE.DoubleSide, transparent: true, opacity: 0.55 }));
+        pad.rotation.x = -Math.PI / 2; pad.position.set(cx, -maxH / 2 - 0.04, 0); root.add(pad);
+      }
+      cursorX += model.w + gap;
+    });
+    if (hitPos !== null || searchQ) open = true;
+  }
+
+  const HAZ_COL = { Flammable: 0xff4d6d, Corrosive: 0xff9f1c, Toxic: 0xb184ff, Oxidiser: 0xf2e34c, Irritant: 0x46a8ff };
+  function buildCabinetGroup(parent, kind, name, cabItems, searchQ) {
+    const isChem = kind === 'chemicals';
+    const cw = 1.25, ch = 1.9, cd = 0.72;
+    const trimHex = isChem ? 0xffc46b : 0x4cc9ff;
+    const trimCss = isChem ? '#ffc46b' : '#4cc9ff';
+    const metal = { color: isChem ? 0x1e222e : 0x162234, metalness: 0.55, roughness: 0.38 };
+    const meta = window.cabMeta?.(kind, name) || { layout: 'shelves', orient: 'horizontal', count: 3 };
+    const n = Math.max(1, Math.min(8, meta.count || 3)), vertical = meta.orient === 'vertical', drawers = meta.layout === 'drawers';
+
+    const grp = new THREE.Group();
+    parent.add(grp);
+    makeLabel(grp, `${name} (${cabItems.length})`, cw * 0.96, 0, ch / 2 + 0.28, 0, '#050c17', '#e6f0ff', trimCss);
+
+    makeMesh(grp, new THREE.BoxGeometry(cw, ch, 0.05), 0, 0, -cd / 2, metal);
+    makeMesh(grp, new THREE.BoxGeometry(0.05, ch, cd), -cw / 2, 0, 0, metal);
+    makeMesh(grp, new THREE.BoxGeometry(0.05, ch, cd), cw / 2, 0, 0, metal);
+    makeMesh(grp, new THREE.BoxGeometry(cw + 0.04, 0.08, cd + 0.04), 0, ch / 2 + 0.02, 0, { color: trimHex, metalness: 0.4 });
+    makeMesh(grp, new THREE.BoxGeometry(cw, 0.05, cd), 0, -ch / 2, 0, metal);
+
+    // horizontal = n stacked bands; vertical = n side-by-side columns, each with 3 levels
+    const board = { color: 0x263448, metalness: 0.5 };
+    const bandH = ch / n, colW = cw / n, LEVELS = 3, levH = ch / LEVELS;
+    const floorH = i => ch / 2 - (i + 1) * bandH + 0.04;
+    const floorV = l => ch / 2 - (l + 1) * levH + 0.04;
+    const colX = i => -cw / 2 + (i + 0.5) * colW;
+    if (!vertical) {
+      for (let s = 0; s < n; s++) {
+        const y = floorH(s);
+        makeMesh(grp, new THREE.BoxGeometry(cw - 0.06, 0.022, cd - 0.06), 0, y, 0, board);
+        makeMesh(grp, new THREE.BoxGeometry(cw - 0.06, 0.02, 0.02), 0, y, cd / 2 - 0.02, { color: trimHex, emissive: trimHex, emissiveIntensity: 0.45 });
+      }
+    } else {
+      for (let j = 1; j < n; j++) makeMesh(grp, new THREE.BoxGeometry(0.022, ch, cd - 0.06), -cw / 2 + j * colW, 0, 0, board);
+      for (let i = 0; i < n; i++) for (let l = 0; l < LEVELS; l++) makeMesh(grp, new THREE.BoxGeometry(colW - 0.03, 0.022, cd - 0.06), colX(i), floorV(l), 0, board);
+    }
+
+    // put each item in the shelf/drawer it was assigned to; unassigned ones fill the first free spots
+    const slotNames = Array.from({ length: n }, (_, i) => `${drawers ? 'Drawer' : 'Shelf'} ${i + 1}`);
+    const CAP = vertical ? LEVELS : 5, buckets = slotNames.map(() => []), loose = [];
+    cabItems.forEach(it => {
+      const si = slotNames.findIndex(s => s.toLowerCase() === String(it.slot || '').trim().toLowerCase());
+      (si >= 0 ? buckets[si] : loose).push(it);
+    });
+    loose.forEach(it => (buckets.find(b => b.length < CAP) || buckets[n - 1]).push(it));
+
+    let cabHasHit = false;
+    buckets.forEach((list, si) => list.slice(0, CAP).forEach((it, k) => {
+      const x = vertical ? colX(si) : -cw / 2 + 0.16 + k * ((cw - 0.32) / 4);
+      const y = (vertical ? floorV(k) : floorH(si)) + 0.01;
+      const z = (k % 2 === 0 ? 0.12 : -0.10);
+      const hitItem = searchQ && Object.values(it).join(' ').toLowerCase().includes(searchQ);
+      if (hitItem) cabHasHit = true;
+
+      if (isChem) {
+        const capCol = hitItem ? 0xff2bd6 : (HAZ_COL[it.hazard] || 0x4cc9ff);
+        const bottle = makeMesh(grp, new THREE.CylinderGeometry(0.065, 0.072, 0.24, 14), x, y + 0.12, z, {
+          color: hitItem ? 0xff2bd6 : 0x8b4513, transparent: true, opacity: 0.85, roughness: 0.2,
+          emissive: hitItem ? 0x990066 : 0x1a0a00, emissiveIntensity: 0.65
+        });
+        const cap = makeMesh(grp, new THREE.CylinderGeometry(0.032, 0.032, 0.055, 12), x, y + 0.265, z, {
+          color: capCol, emissive: capCol, emissiveIntensity: 0.65
+        });
+        bottle.userData = cap.userData = { kind: 'stock', stockKind: kind, item: it, label: `${it.name}${it.conc ? ' (' + it.conc + ')' : ''} \u00b7 ${[it.qty, it.unit].filter(Boolean).join(' ') || 'in stock'}` };
+        targets.push(bottle, cap);
+      } else {
+        const crateCol = hitItem ? 0xff2bd6 : 0x3b68a8;
+        const crate = makeMesh(grp, new THREE.BoxGeometry(0.16, 0.16, 0.22), x, y + 0.08, z, {
+          color: crateCol, metalness: 0.3, roughness: 0.4,
+          emissive: hitItem ? 0x8a0055 : 0x0a1c36, emissiveIntensity: 0.65
+        });
+        crate.userData = { kind: 'stock', stockKind: kind, item: it, label: `${it.name} \u00b7 ${[it.qty, it.unit].filter(Boolean).join(' ') || it.category || 'Equipment'}` };
+        targets.push(crate);
+      }
     }));
 
-  const grid = el('div', { className: 'coord-grid' });
-  grid.style.gridTemplateColumns = `26px repeat(${box.size}, minmax(66px, 1fr))`;
-  grid.append(el('div', { className: 'coord-hdr' }));
-  for (let c = 0; c < box.size; c++) grid.append(el('div', { className: 'coord-hdr', textContent: String(c + 1) }));
+    if (cabHasHit) addBeacon(grp, 0, ch / 2 + 0.56, 0);
 
-  for (let r = 0; r < box.size; r++) {
-    grid.append(el('div', { className: 'coord-hdr', textContent: String.fromCharCode(65 + r) }));
-    for (let c = 0; c < box.size; c++) {
-      const pos = `${r}-${c}`, item = box.items[pos];
-      const cell = el('button', { type: 'button', className: 'cell',
-        onclick: e => selecting ? pick(box, pos, e.shiftKey) : openForm(box, [pos]) });
-      cell.dataset.r = r; cell.dataset.c = c;
-      cell.onkeydown = e => {
-        let nr = r, nc = c;
-        if (e.key === 'ArrowRight') nc = Math.min(box.size - 1, c + 1);
-        else if (e.key === 'ArrowLeft') nc = Math.max(0, c - 1);
-        else if (e.key === 'ArrowDown') nr = Math.min(box.size - 1, r + 1);
-        else if (e.key === 'ArrowUp') nr = Math.max(0, r - 1);
-        else if ((e.key === 'd' || e.key === 'D') && item && !viewer) {
-          e.preventDefault();
-          const nextPos = allPositions(box).find(p => !box.items[p]);
-          if (!nextPos) { alert('Box is full.'); return; }
-          box.items[nextPos] = { ...item }; save(); render();
-          return;
-        } else return;
-        e.preventDefault();
-        grid.querySelector(`[data-r="${nr}"][data-c="${nc}"]`)?.focus();
-      };
-      if (picked.has(pos)) cell.classList.add('picked');
-      if (selecting) cell.setAttribute('aria-pressed', picked.has(pos));
-      if (item) {
-        const tCls = KNOWN_TYPES.includes(item.type) ? item.type : 'Other';
-        cell.classList.add(tCls);
-        const st = status(item, section);
-        if (st) cell.classList.add('warn');
-        if (typeFilter !== 'ALL') {
-          const match = typeFilter === 'FLAGGED' ? !!st
-            : typeFilter.startsWith('F:') ? String(item.features || '').toLowerCase().includes(typeFilter.slice(2).toLowerCase())
-            : tCls === typeFilter;
-          if (!match) cell.classList.add('dim');
+    if (drawers) {
+      // translucent drawer fronts with a handle, so the contents stay visible
+      const front = { color: trimHex, transparent: true, opacity: 0.16, roughness: 0.1 };
+      const handle = { color: trimHex, emissive: trimHex, emissiveIntensity: 0.6 };
+      for (let i = 0; i < n; i++) {
+        if (!vertical) {
+          const cy = ch / 2 - (i + 0.5) * bandH;
+          makeMesh(grp, new THREE.BoxGeometry(cw - 0.04, bandH - 0.05, 0.03), 0, cy, cd / 2 + 0.03, front);
+          makeMesh(grp, new THREE.BoxGeometry(0.34, 0.025, 0.04), 0, cy, cd / 2 + 0.06, handle);
+        } else {
+          makeMesh(grp, new THREE.BoxGeometry(colW - 0.04, ch - 0.05, 0.03), colX(i), 0, cd / 2 + 0.03, front);
+          makeMesh(grp, new THREE.BoxGeometry(0.025, 0.34, 0.04), colX(i), 0, cd / 2 + 0.06, handle);
         }
-        const metaParts = [item.qty !== undefined && item.qty !== '' ? `×${item.qty}` : '', item.conc || item.aliquot].filter(Boolean);
-        cell.append(
-          el('span', { className: 'cpos', textContent: `${label(pos)} · ${tCls}` }),
-          el('span', { className: 'cname', textContent: item.name }),
-          el('span', { className: 'cmeta', textContent: metaParts.join(' · ') || '—' })
-        );
-        cell.title = [item.name, item.type, item.conc, item.aliquot, st].filter(Boolean).join(' | ');
-        cell.draggable = !selecting && !viewer;
-        cell.ondragstart = e => e.dataTransfer.setData('text/plain', pos);
-        cell.onmouseenter = () => {
-          inspector.replaceChildren(
-            el('span', {}, el('b', { textContent: `${label(pos)} — ${item.name}` }), ` (${tCls})`),
-            el('span', { textContent: [item.lot && `Lot: ${item.lot}`, item.conc, item.qty !== undefined && item.qty !== '' && `Qty: ${item.qty}`, item.expiry && `Exp: ${item.expiry}`, st && `⚠ ${st}`].filter(Boolean).join(' · ') || 'No extra metadata' })
-          );
-        };
+      }
+    } else {
+      const dGrp = new THREE.Group(); dGrp.position.set(-cw / 2, 0, cd / 2 + 0.03);
+      dGrp.rotation.y = open ? -1.55 : 0; grp.add(dGrp); doors.push(dGrp);
+      makeMesh(dGrp, new THREE.BoxGeometry(cw, ch, 0.03), cw / 2, 0, 0, { color: trimHex, transparent: true, opacity: 0.15, roughness: 0.1 });
+      makeMesh(dGrp, new THREE.BoxGeometry(0.045, ch, 0.04), 0.02, 0, 0, metal);
+      makeMesh(dGrp, new THREE.BoxGeometry(0.045, ch, 0.04), cw - 0.02, 0, 0, metal);
+    }
+    return grp;
+  }
+
+  function drawCabinets3D(kind, cabNames, items, searchQ) {
+    mode = 'stock';
+    const cw = 1.25, ch = 1.9, gap = 0.45;
+    const totalW = cabNames.length * cw + Math.max(0, cabNames.length - 1) * gap;
+    height = ch; spanX = totalW;
+    addPedestal(-ch / 2 - 0.05, totalW);
+    cabNames.forEach((name, idx) => {
+      const cx = -totalW / 2 + idx * (cw + gap) + cw / 2;
+      const grp = buildCabinetGroup(root, kind, name, items.filter(i => (i.location || 'General Cabinet') === name), searchQ);
+      grp.position.set(cx, 0, 0);
+    });
+    if (searchQ) open = true;
+  }
+
+  function buildLandmarkGroup(parent, lm) {
+    const grp = new THREE.Group();
+    parent.add(grp);
+    const k = lm.lmKind, maxH = 1.98;
+    const dark = { color: 0x162234, metalness: 0.45, roughness: 0.45 };
+    const mint = 0x39ff88;
+    if (k === 'fume' || k === 'bsc') {
+      const h = 1.85, w = lm.w, d = lm.d;
+      makeMesh(grp, new THREE.BoxGeometry(w, 0.72, d), 0, -maxH / 2 + 0.36, 0, dark);
+      makeMesh(grp, new THREE.BoxGeometry(w, 1.05, 0.06), 0, -maxH / 2 + 1.24, -d / 2 + 0.03, dark);
+      makeMesh(grp, new THREE.BoxGeometry(0.06, 1.05, d), -w / 2 + 0.03, -maxH / 2 + 1.24, 0, dark);
+      makeMesh(grp, new THREE.BoxGeometry(0.06, 1.05, d), w / 2 - 0.03, -maxH / 2 + 1.24, 0, dark);
+      makeMesh(grp, new THREE.BoxGeometry(w, 0.14, d), 0, -maxH / 2 + 1.8, 0, { color: 0x1e324d, metalness: 0.5 });
+      makeMesh(grp, new THREE.BoxGeometry(w - 0.14, 0.55, 0.02), 0, -maxH / 2 + 1.32, d / 2 - 0.05, { color: 0x8fd3ff, transparent: true, opacity: 0.25 });
+      makeMesh(grp, new THREE.BoxGeometry(w - 0.16, 0.025, 0.04), 0, -maxH / 2 + 1.72, d / 2 - 0.06, { color: k === 'bsc' ? 0x4cc9ff : mint, emissive: k === 'bsc' ? 0x4cc9ff : mint, emissiveIntensity: 0.75 });
+      makeLabel(grp, lm.label, w * 0.9, 0, -maxH / 2 + 2.08, 0, '#04120d', '#e6f0ff', '#39ff88');
+    } else if (k === 'door') {
+      const w = lm.w;
+      makeMesh(grp, new THREE.BoxGeometry(0.08, 1.92, 0.14), -w / 2 + 0.04, 0, 0, { color: mint, emissive: mint, emissiveIntensity: 0.45 });
+      makeMesh(grp, new THREE.BoxGeometry(0.08, 1.92, 0.14), w / 2 - 0.04, 0, 0, { color: mint, emissive: mint, emissiveIntensity: 0.45 });
+      makeMesh(grp, new THREE.BoxGeometry(w, 0.09, 0.14), 0, 0.96, 0, { color: mint, emissive: mint, emissiveIntensity: 0.45 });
+      makeLabel(grp, lm.label, w * 0.95, 0, 1.22, 0, '#04120d', '#39ff88', '#39ff88');
+    } else if (k === 'wall') {
+      makeMesh(grp, new THREE.BoxGeometry(lm.w, 1.98, lm.d), 0, 0, 0, { color: 0x182538, metalness: 0.4, roughness: 0.6 });
+      makeMesh(grp, new THREE.BoxGeometry(lm.w, 0.04, lm.d + 0.02), 0, 0.98, 0, { color: 0x4cc9ff, emissive: 0x4cc9ff, emissiveIntensity: 0.35 });
+    } else if (k === 'wallcab') {
+      const w = lm.w, d = lm.d, ch = 0.78;
+      makeMesh(grp, new THREE.BoxGeometry(w, ch, d), 0, 0.48, 0, { color: 0x1a2a42, metalness: 0.55, roughness: 0.35 });
+      makeMesh(grp, new THREE.BoxGeometry(w - 0.08, ch - 0.1, 0.02), 0, 0.48, d / 2 + 0.005, { color: 0x7fb4ff, transparent: true, opacity: 0.28 });
+      makeMesh(grp, new THREE.BoxGeometry(w - 0.06, 0.02, 0.03), 0, 0.08, d / 2 - 0.02, { color: 0x4cc9ff, emissive: 0x4cc9ff, emissiveIntensity: 0.7 });
+      makeLabel(grp, lm.label, Math.max(0.85, w * 0.85), 0, 1.04, 0, '#04120d', '#e6f0ff', '#4cc9ff');
+    } else {
+      /* Bench, PCR Bench, Microscope Station, or Sink */
+      const w = lm.w, d = lm.d;
+      makeMesh(grp, new THREE.BoxGeometry(w, 0.06, d), 0, -maxH / 2 + 0.78, 0, { color: 0x24344c, metalness: 0.55 });
+      makeMesh(grp, new THREE.BoxGeometry(w, 0.02, 0.02), 0, -maxH / 2 + 0.78, d / 2, { color: mint, emissive: mint, emissiveIntensity: 0.5 });
+      [[-w / 2 + 0.06, -d / 2 + 0.06], [w / 2 - 0.06, -d / 2 + 0.06], [-w / 2 + 0.06, d / 2 - 0.06], [w / 2 - 0.06, d / 2 - 0.06]]
+        .forEach(([lx, lz]) => makeMesh(grp, new THREE.BoxGeometry(0.06, 0.76, 0.06), lx, -maxH / 2 + 0.38, lz, dark));
+      if (k === 'pcr') {
+        makeMesh(grp, new THREE.BoxGeometry(0.32, 0.18, 0.28), -w * 0.22, -maxH / 2 + 0.9, 0, { color: 0x4cc9ff, emissive: 0x103050, emissiveIntensity: 0.6 });
+        makeMesh(grp, new THREE.BoxGeometry(0.22, 0.24, 0.16), w * 0.22, -maxH / 2 + 0.93, 0, { color: 0x7f8cff });
+      } else if (k === 'scope') {
+        const bx = 0, by = -maxH / 2 + 0.82;
+        makeMesh(grp, new THREE.BoxGeometry(0.24, 0.05, 0.28), bx, by + 0.02, 0, { color: 0xd0dce8, metalness: 0.4 });
+        makeMesh(grp, new THREE.BoxGeometry(0.08, 0.30, 0.08), bx, by + 0.18, -0.09, { color: 0xe6f0ff, metalness: 0.5 });
+        makeMesh(grp, new THREE.BoxGeometry(0.18, 0.025, 0.18), bx, by + 0.14, 0.02, { color: 0x162438 });
+        makeMesh(grp, new THREE.BoxGeometry(0.08, 0.012, 0.05), bx, by + 0.16, 0.02, { color: 0x39ff88, emissive: 0x39ff88, emissiveIntensity: 0.9 });
+        const head = makeMesh(grp, new THREE.CylinderGeometry(0.03, 0.03, 0.14, 10), bx, by + 0.34, 0.03, { color: 0x4cc9ff, metalness: 0.6 });
+        head.rotation.x = 0.55;
+      } else if (k === 'sink') {
+        makeMesh(grp, new THREE.BoxGeometry(w * 0.65, 0.08, d * 0.6), 0, -maxH / 2 + 0.80, 0, { color: 0x0a1424 });
+        makeMesh(grp, new THREE.CylinderGeometry(0.02, 0.02, 0.22, 10), 0, -maxH / 2 + 0.92, -d * 0.26, { color: 0x9fb4d0, metalness: 0.8 });
+      }
+      makeLabel(grp, lm.label, Math.max(0.85, w * 0.8), 0, -maxH / 2 + 1.28, 0, '#04120d', '#e6f0ff', '#39ff88');
+    }
+    return grp;
+  }
+
+  function drawFullMap(cfg) {
+    mode = 'map';
+    const { nodes, activeUnitId, selected, hitPos, searchQ } = cfg;
+    if (!nodes.length) return;
+    const maxH = 1.98;
+    const xs = nodes.map(n => Math.abs(n.x) + n.w);
+    const zs = nodes.map(n => Math.abs(n.z) + n.d);
+    height = maxH;
+    spanX = Math.max(4, Math.max(...xs) * 2.1, Math.max(...zs) * 2.2);
+    addPedestal(-maxH / 2 - 0.05, spanX);
+
+    nodes.forEach(n => {
+      let g;
+      if (n.type === 'unit') {
+        const isAct = n.unit.id === activeUnitId;
+        g = buildUnitGroup(root, n.unit, n.model, selected, hitPos, searchQ, isAct, true);
+        g.position.set(n.x, -(maxH - n.model.h) / 2, n.z);
+        if (isAct) {
+          const pad = new THREE.Mesh(new THREE.RingGeometry(n.w * 0.55, n.w * 0.62, 32),
+            new THREE.MeshBasicMaterial({ color: 0x4cc9ff, side: THREE.DoubleSide, transparent: true, opacity: 0.55 }));
+          pad.rotation.x = -Math.PI / 2; pad.position.set(n.x, -maxH / 2 - 0.04, n.z); root.add(pad);
+        }
+      } else if (n.type === 'landmark') {
+        g = buildLandmarkGroup(root, n);
+        g.position.set(n.x, 0, n.z);
       } else {
-        cell.classList.add('empty');
-        if (typeFilter !== 'ALL') cell.classList.add('dim');
-        cell.append(el('span', { className: 'cpos', textContent: label(pos) }));
-        cell.onmouseenter = () => {
-          inspector.replaceChildren(el('span', {}, el('b', { textContent: `${label(pos)}` }), ' — Empty cryo-slot (click to add item)'));
-        };
+        g = buildCabinetGroup(root, n.type, n.cab.name, n.cab.items, searchQ);
+        g.position.set(n.x, -(maxH - 1.9) / 2, n.z);
       }
-      if (pos === hit) cell.classList.add('hit');
-      cell.ondragover = e => e.preventDefault();
-      cell.ondrop = e => {
-        e.preventDefault();
-        const from = e.dataTransfer.getData('text/plain');
-        if (viewer || selecting || !box.items[from] || from === pos) return;
-        const moving = box.items[from];
-        if (box.items[pos]) box.items[from] = box.items[pos]; else delete box.items[from];
-        box.items[pos] = moving; save(); render();
-      };
-      grid.append(cell);
-    }
-  }
-  return el('div', { style: 'margin-top:8px' },
-    el('div', { className: 'row' }, el('h3', { textContent: `${box.name} (${box.size}×${box.size})` }),
-      btn('Inspect 3D Tubes', () => { viewMode3D = 'box'; update3D(); $('view3d').scrollIntoView({ behavior: 'smooth' }); }),
-      btn('Download Excel', () => exportExcel(box)),
-      btn('Rename box', () => rename(box)),
-      btn('Delete box', () => removeFrom(section.boxes, box), 'danger')),
-    selectionBar(box),
-    filterBar,
-    inspector,
-    el('div', { className: 'scroll' }, grid));
-}
-
-function openForm(box, positions) {
-  editing = { box, positions };
-  const f = $('form'), many = positions.length > 1;
-  f.reset();
-  const items = positions.map(p => box.items[p]);
-  if (viewer && !items[0]) return;
-  [...f.elements].forEach(input => { if (input.name) input.disabled = viewer; });
-  f.querySelector('[value=save]').hidden = viewer;
-  $('cancel').textContent = viewer ? 'Close' : 'Cancel';
-  if (items.every(Boolean)) [...f.elements].forEach(input => {
-    const v = items[0][input.name];
-    if (input.name && v !== undefined && items.every(i => i[input.name] === v)) input.value = v;
-  });
-  else if (many) f.elements.qty.value = 1;
-  $('dlgTitle').textContent = many ? `${box.name}: ${positions.length} positions`
-    : `${box.name}: position ${label(positions[0])}`;
-  $('remove').hidden = viewer || many || !items[0];
-  $('useOne').hidden = viewer || many || !items[0];
-  $('revComp').hidden = viewer; seqInfo(); $('dlg').showModal();
-}
-window.openSlot3D = (box, pos) => openForm(box, [pos]);
-
-const SEQ_OK = { DNA: /^[ACGTNRYSWKMBDHV]*$/, RNA: /^[ACGUNRYSWKMBDHV]*$/, gRNA: /^[ACGUTN]*$/, Protein: /^[ACDEFGHIKLMNPQRSTVWYXBZUJO*]*$/ };
-const cleanSeq = v => v.replace(/[\s\d]/g, '').toUpperCase();
-function seqInfo() {
-  const f = $('form').elements, q = cleanSeq(f.seq.value), k = f.seqKind.value, out = $('seqInfo');
-  if (!q) { out.textContent = ''; return; }
-  const bad = k && !SEQ_OK[k].test(q);
-  const n = k === 'DNA' ? (q.match(/[ACGT]/g) || []) : [];
-  const gcN = (q.match(/[GC]/g) || []).length;
-  const tm = k === 'DNA' && n.length === q.length && q.length >= 8 ? ` · Tm ≈ ${(q.length < 14 ? 2 * (q.length - gcN) + 4 * gcN : 64.9 + 41 * (gcN - 16.4) / q.length).toFixed(1)} °C` : '';
-  const g20 = k === 'gRNA' && q.length !== 20 ? ' · spacer is usually 20 nt' : '';
-  const gc = k && k !== 'Protein' ? ` · GC ${Math.round(100 * (q.match(/[GC]/g) || []).length / q.length)}%` : '';
-  out.textContent = `${q.length} ${k === 'Protein' ? 'aa' : 'nt'}${gc}` + tm + g20 + (k ? '' : ' · pick a sequence type') + (bad ? ' · contains letters not valid for this type' : '');
-}
-const COMP = { A: 'T', T: 'A', U: 'A', G: 'C', C: 'G', N: 'N', R: 'Y', Y: 'R', K: 'M', M: 'K', S: 'S', W: 'W', B: 'V', V: 'B', D: 'H', H: 'D' };
-$('revComp').onclick = () => {
-  const f = $('form').elements, q = cleanSeq(f.seq.value), k = f.seqKind.value;
-  if (!q || k === 'Protein') { alert('Enter a DNA, RNA or gRNA sequence first.'); return; }
-  const rna = k === 'RNA' || (k === 'gRNA' && q.includes('U') && !q.includes('T'));
-  f.seq.value = [...q].reverse().map(c => { const x = COMP[c] || c; return rna && x === 'T' ? 'U' : x; }).join('');
-  seqInfo();
-};
-$('form').elements.seq.oninput = $('form').elements.seqKind.onchange = seqInfo;
-$('form').onsubmit = e => {
-  if (viewer) return;
-  const item = Object.fromEntries(new FormData($('form')));
-  item.seq = cleanSeq(item.seq || '');
-  if (item.seq && (!item.seqKind || !SEQ_OK[item.seqKind].test(item.seq))) {
-    e.preventDefault(); alert('Choose a sequence type, and check the sequence only has letters valid for it.'); return;
-  }
-  if (!item.seq) { delete item.seq; delete item.seqKind; }
-  const { box, positions } = editing;
-  const filled = positions.filter(p => box.items[p]).length;
-  if (positions.length > 1 && filled &&
-      !confirm(`${filled} selected position(s) already have contents. Replace them?`)) return;
-  positions.forEach(p => { box.items[p] = { ...item }; });
-  resetSelection(); save(); render();
-};
-$('cancel').onclick = () => $('dlg').close();
-const today = () => new Date().toISOString().slice(0, 10);
-const useOne = it => { it.qty = String(Math.max(0, Number(it.qty || 0) - 1)); it.lastUsed = today(); };
-$('useOne').onclick = () => { useOne(editing.box.items[editing.positions[0]]); $('dlg').close(); save(); render(); };
-$('remove').onclick = () => {
-  if (!confirm('Delete this item?')) return;
-  delete editing.box.items[editing.positions[0]]; $('dlg').close(); save(); render();
-};
-$('quickAliquot').onclick = () => {
-  if (viewer) return;
-  const f = $('form'), item = Object.fromEntries(new FormData(f));
-  if (!item.name) { alert('Enter an item name first.'); return; }
-  const { box } = editing;
-  const free = allPositions(box).filter(p => !box.items[p]);
-  if (!free.length) { alert('No empty slots left in this box.'); return; }
-  const n = Number(ask(`Split into how many empty slots? (${free.length} available)`, String(Math.min(10, free.length))));
-  if (!Number.isInteger(n) || n < 1 || n > free.length) return;
-  item.qty = item.qty || '1';
-  free.slice(0, n).forEach(p => { box.items[p] = { ...item }; });
-  $('dlg').close(); save(); render();
-};
-
-/* ---- PCR / Gibson Mastermix Calculator ---- */
-(function () {
-  const dlg = $('mixDlg'), sels = ['mxPol', 'mxBuf', 'mxFwd', 'mxRev', 'mxTpl'];
-  let entries = [];
-  function fillSelect(id, filterFn) {
-    const sel = $(id), list = entries.filter(filterFn);
-    sel.replaceChildren(el('option', { value: '', textContent: '— None —' }),
-      ...list.map((f, i) => el('option', { value: String(entries.indexOf(f)), textContent: `${f.item.name} (${f.box.name} ${label(f.pos)})` })));
-  }
-  function calc() {
-    const n = Math.max(1, Number($('mxN').value) || 1), vol = Math.max(5, Number($('mxVol').value) || 25);
-    const mult = n * 1.1; // 10% overage
-    const buf = +(vol * 0.2 * mult).toFixed(1), dntp = +(vol * 0.02 * mult).toFixed(1);
-    const prim = +(vol * 0.05 * mult).toFixed(1), pol = +(vol * 0.01 * mult).toFixed(1), tpl = +(vol * 0.04 * mult).toFixed(1);
-    const h2o = Math.max(0, +(vol * mult - buf - dntp - prim * 2 - pol - tpl).toFixed(1));
-    $('mxOut').innerHTML =
-      `<div><b>${n} rxns × ${vol} µL (+10% overage = ${(vol * mult).toFixed(1)} µL):</b></div>` +
-      `<div>• Nuclease-free H₂O: <b>${h2o} µL</b></div>` +
-      `<div>• 5× Buffer: <b>${buf} µL</b> · dNTPs (10 mM): <b>${dntp} µL</b></div>` +
-      `<div>• Fwd Primer: <b>${prim} µL</b> · Rev Primer: <b>${prim} µL</b></div>` +
-      `<div>• Polymerase: <b>${pol} µL</b> · Template: <b>${tpl} µL</b></div>`;
-  }
-  $('mixBtn').onclick = () => {
-    entries = allItems();
-    fillSelect('mxPol', f => f.item.type === 'Enzyme' || /pol|taq|q5|phusion|gibson/i.test(f.item.name));
-    fillSelect('mxBuf', f => f.item.type === 'Buffer' || /buffer|mix/i.test(f.item.name));
-    fillSelect('mxFwd', f => f.item.type === 'Primer');
-    fillSelect('mxRev', f => f.item.type === 'Primer');
-    fillSelect('mxTpl', f => f.item.type === 'Plasmid' || f.item.type === 'Cells' || f.item.type === 'Other');
-    calc(); dlg.showModal();
-  };
-  $('mixClose').onclick = () => dlg.close();
-  ['mxN', 'mxVol', ...sels].forEach(id => $(id).oninput = calc);
-  $('mxDeduct').onclick = () => {
-    if (viewer) return;
-    let count = 0;
-    sels.forEach(id => { const idx = $(id).value; if (idx !== '' && entries[idx]) { useOne(entries[idx].item); count++; } });
-    if (count) { save(); render(); alert(`Deducted 1× from ${count} selected stock(s).`); }
-  };
-})();
-
-/* ---- Global search: fridges + equipment + chemicals; click a result to jump to it ---- */
-const searchHaystack = o => Object.entries(o).filter(([k]) => k !== 'id').map(([, v]) => v).join(' ').toLowerCase();
-const matchesQuery = (o, q) => { const h = searchHaystack(o); return q.split(/\s+/).every(t => h.includes(t)); };
-$('tabs').after(el('div', { id: 'gresults', className: 'panel panel-hud', hidden: true, style: 'max-height:280px;overflow:auto' }));
-function renderSearch() {
-  const raw = $('search').value.trim(), q = raw.toLowerCase(), box = $('gresults');
-  $('results').hidden = true; // old reagents-only list, replaced by #gresults
-  box.hidden = !q;
-  if (!q) return;
-  const fridge = allItems().filter(f => matchesQuery(f.item, q)).map(f => ({
-    text: `${f.item.name || 'Unnamed item'} \u2192 ${f.unit.name} / ${shelfName(f.section)} / ${f.box.name} / ${label(f.pos)}`,
-    go: () => { tab = 'reagents'; goTo(f); } }));
-  const stock = ['equipment', 'chemicals'].flatMap(k => (data[k] || []).filter(i => matchesQuery(i, q)).map(i => ({
-    text: `${i.name || 'Unnamed item'} \u2192 ${k === 'equipment' ? 'Equipment' : 'Chemicals'} / ${i.location || 'No shelf'}`,
-    go: () => { tab = k; hit = null; render(); $('tabs').scrollIntoView({ behavior: 'smooth' }); } })));
-  const all = [...fridge, ...stock], MAX = 50;
-  box.replaceChildren(
-    el('h3', { textContent: all.length ? `${all.length} match${all.length === 1 ? '' : 'es'}` : `No match for \u201c${raw}\u201d` }),
-    ...all.slice(0, MAX).map(r => btn(r.text, r.go, 'link')),
-    ...(all.length > MAX ? [el('small', { textContent: `Showing the first ${MAX}. Type more to narrow it down.`, style: 'color:var(--steel)' })] : []));
-}
-$('search').oninput = renderSearch;
-
-function renderAlerts() {
-  const flagged = allItems().filter(f => status(f.item, f.section));
-  const days = store.lastBackup ? Math.floor((Date.now() - store.lastBackup) / 86400000) : null;
-  const nag = !viewer && !cloudOn() && (days === null || days >= 30)
-    ? [el('p', { style: 'color:#ff6a1a;margin:0 0 8px;font-size:12px', textContent: days === null ? 'No backup yet. Click Backup (top) to save a copy.' : `Last backup was ${days} days ago. Click Backup (top) to save a new copy.` })] : [];
-  $('alerts').replaceChildren(el('h3', { textContent: `Needs attention (${flagged.length + stockFlagged().length})` }), ...nag,
-    ...flagged.map(f => resultButton(f, ` (${status(f.item, f.section)})`)),
-    ...stockFlagged().map(({ k, item }) => btn(`${item.name} [${k}] (${status(item)})`, () => { tab = k; render(); openStock(k, item); }, 'link')));
-}
-
-function download(name, text, type) {
-  const url = URL.createObjectURL(new Blob([text], { type }));
-  el('a', { href: url, download: name }).click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-$('exportJson').onclick = () => { if (viewer) return; store.lastBackup = Date.now(); save(); renderAlerts(); download('inventory-backup.json', JSON.stringify(store, null, 2), 'application/json'); };
-$('exportCsv').onclick = () => {
-  if (viewer) return;
-  const keys = ['name','type','lot','conc','aliquot','qty','min','owner','expiry','seqKind','seq','target','notes'];
-  const quote = v => { let s = String(v ?? ''); if (/^[=+\-@]/.test(s)) s = "'" + s; return `"${s.replace(/"/g, '""')}"`; };
-  const rows = [['storage','section','temperature','box','position', ...keys],
-    ...allItems().map(f => [f.unit.name, f.section.name, f.section.temp === undefined ? '' : tempLabel(f.section.temp), f.box.name, label(f.pos), ...keys.map(k => f.item[k])])];
-  download('inventory.csv', '\ufeff' + rows.map(r => r.map(quote).join(',')).join('\n'), 'text/csv');
-};
-function loadExcel() {
-  if (window.XLSX) return Promise.resolve();
-  return new Promise((resolve, reject) => {
-    const tag = el('script', { src: 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js', onload: resolve,
-      onerror: () => { tag.remove(); reject(new Error('offline')); } });
-    document.head.append(tag);
-  });
-}
-const FIELDS = [['name','Name'],['type','Type'],['lot','Lot number'],['conc','Concentration'],['aliquot','Aliquot amount'],['qty','Quantity'],
-  ['min','Low-stock level'],['owner','Owner'],['expiry','Expiry date'],['storeAt','Store at (°C)'],['lastUsed','Last used'],['seqKind','Sequence type'],['seq','Sequence'],['target','Target'],['notes','Notes']];
-const sortPos = (a, b) => { const x = a.split('-').map(Number), y = b.split('-').map(Number); return x[0] - y[0] || x[1] - y[1]; };
-
-async function exportExcel(only) {
-  if (viewer) return;
-  try { await loadExcel(); } catch (e) { alert('Excel download needs an internet connection. CSV works offline.'); return; }
-  const boxes = [];
-  data.units.forEach(unit => unit.sections.forEach(section => section.boxes.forEach(box => {
-    if (!only || box === only) boxes.push({ unit, section, box });
-  })));
-  if (!boxes.length) { alert('There are no boxes to export yet.'); return; }
-  const book = XLSX.utils.book_new();
-  const addSheet = (name, rows, widths) => {
-    const sheet = XLSX.utils.aoa_to_sheet(rows);
-    sheet['!cols'] = widths.map(wch => ({ wch }));
-    XLSX.utils.book_append_sheet(book, sheet, name);
-  };
-  const itemRows = box => Object.keys(box.items).sort(sortPos)
-    .map(pos => [label(pos), ...FIELDS.map(([k]) => box.items[pos][k] ?? '')]);
-  const titles = ['Position', ...FIELDS.map(f => f[1])];
-  if (!only) addSheet('All items', [['Fridge / freezer', 'Shelf', 'Temperature', 'Box', ...titles],
-    ...boxes.flatMap(b => itemRows(b.box).map(r => [b.unit.name, b.section.name, b.section.temp === undefined ? '' : tempLabel(b.section.temp), b.box.name, ...r]))],
-    [20, 12, 12, 18, 9, 24, 10, 14, 14, 16, 9, 15, 12, 12, 12, 12, 12, 40, 16, 30]);
-  boxes.forEach(({ unit, section, box }, i) => {
-    const sheetName = `${i + 1} ${box.name}`.replace(/[\\/?*:\[\]']/g, ' ').slice(0, 31).trim();
-    const numbers = Array.from({ length: box.size }, (_, c) => c + 1);
-    const map = numbers.map((_, r) => [String.fromCharCode(65 + r), ...numbers.map((_, c) => box.items[`${r}-${c}`]?.name ?? '')]);
-    addSheet(sheetName, [['Profile', data.name], ['Fridge / freezer', unit.name], ['Shelf', section.name], ['Temperature', section.temp === undefined ? '' : tempLabel(section.temp)], ['Box', box.name], [],
-      ['Box map'], ['', ...numbers], ...map, [], ['Contents'], titles, ...itemRows(box)],
-      [16, ...Array(12).fill(18)]);
-  });
-  if (!only) ['equipment', 'chemicals'].forEach(k => { const cfg = STOCK[k], rows = data[k] || [];
-    if (rows.length) addSheet(k === 'equipment' ? 'Equipment' : 'Chemicals', [cfg.fields.map(f => f[1]), ...rows.map(r => cfg.fields.map(f => r[f[0]] ?? ''))], cfg.fields.map(() => 18)); });
-  const safe = (only ? only.name : data.name).replace(/[^\p{L}\p{N} _.-]/gu, ' ').trim() || 'inventory';
-  XLSX.writeFile(book, `${safe} inventory.xlsx`);
-}
-$('exportXlsx').onclick = () => exportExcel();
-
-function publicCopy(profile) {
-  const copy = JSON.parse(JSON.stringify(profile));
-  copy.units.forEach(u => u.sections.forEach(sec => sec.boxes.forEach(b =>
-    Object.values(b.items).forEach(item => { delete item.owner; delete item.notes; delete item.seq; delete item.seqKind; delete item.target; }))));
-  ['equipment', 'chemicals'].forEach(k => (copy[k] || []).forEach(i => delete i.notes));
-  return copy;
-}
-const SYNC_KEY = 'azizlab.sync';
-let sync = null, syncTimer = null, syncBusy = false, syncDirty = false, lastPushed = '', fileSha = null;
-try { if (!SNAP) sync = JSON.parse(localStorage.getItem(SYNC_KEY)); } catch (e) {}
-const setStatus = text => { $('syncStatus').textContent = text; };
-if (sync) { try { localStorage.removeItem(SYNC_KEY); } catch (e) {} sync = null; }
-
-function toBase64(text) {
-  let bin = '';
-  for (const byte of new TextEncoder().encode(text)) bin += String.fromCharCode(byte);
-  return btoa(bin);
-}
-function github(method, body) {
-  const path = sync.path.split('/').map(encodeURIComponent).join('/');
-  const url = `https://api.github.com/repos/${encodeURIComponent(sync.owner)}/${encodeURIComponent(sync.repo)}/contents/${path}`;
-  return fetch(method === 'GET' ? `${url}?ref=${encodeURIComponent(sync.branch)}` : url, {
-    method, headers: { Authorization: `Bearer ${sync.token}`, Accept: 'application/vnd.github+json' },
-    body: body && JSON.stringify(body) });
-}
-const explain = status => status === 401 || status === 403 ? 'GitHub rejected the token (it needs "Contents: Read and write" on this repository)'
-  : status === 404 ? 'repository, branch or token access not found' : `GitHub answered ${status}`;
-
-async function pushShared(force) {
-  const profile = store.profiles.find(p => p.id === sync.profile);
-  if (!profile) throw new Error('the shared profile no longer exists');
-  const payload = { current: profile.id, profiles: [publicCopy(profile)] };
-  const key = JSON.stringify(payload);
-  if (!force && key === lastPushed) return;
-  const content = toBase64(JSON.stringify({ ...payload, updated: new Date().toISOString() }));
-  for (let attempt = 0; attempt < 2; attempt++) {
-    if (fileSha === null) {
-      const r = await github('GET');
-      if (r.ok) fileSha = (await r.json()).sha;
-      else if (r.status === 404) fileSha = '';
-      else throw new Error(explain(r.status));
-    }
-    const r = await github('PUT', { message: 'Update inventory', content, branch: sync.branch, ...(fileSha ? { sha: fileSha } : {}) });
-    if (r.ok) { fileSha = (await r.json()).content.sha; lastPushed = key; return; }
-    fileSha = null;
-    if (r.status !== 409 && r.status !== 422) throw new Error(explain(r.status));
-  }
-  throw new Error('the file changed on GitHub, will retry on the next change');
-}
-async function runSync(force) {
-  if (syncBusy) { syncDirty = true; return; }
-  syncBusy = true; setStatus('Syncing…');
-  try { await pushShared(force); setStatus(`Synced ${new Date().toLocaleTimeString()}`); }
-  catch (e) { setStatus(`Sync failed: ${e.message}`); }
-  syncBusy = false;
-  if (syncDirty) { syncDirty = false; syncSoon(); }
-}
-function syncSoon() {
-  if (!sync || viewer) return;
-  setStatus('Changes waiting to sync…');
-  clearTimeout(syncTimer); syncTimer = setTimeout(runSync, 4000);
-}
-addEventListener('online', syncSoon);
-
-$('syncBtn').onclick = () => {
-  const f = $('syncForm');
-  $('syncProfile').replaceChildren(...store.profiles.map(p => el('option', { value: p.id, textContent: p.name })));
-  for (const [k, v] of Object.entries(sync || { branch: 'main', path: 'shared.json', profile: data.id })) if (f.elements[k]) f.elements[k].value = v;
-  $('syncMsg').textContent = ''; $('syncOff').hidden = !sync;
-  f.elements.owner.focus();
-  $('syncDlg').showModal();
-};
-$('syncCancel').onclick = () => $('syncDlg').close();
-$('syncOff').onclick = () => {
-  sync = null; clearTimeout(syncTimer); fileSha = null; lastPushed = '';
-  try { localStorage.removeItem(SYNC_KEY); } catch (e) {}
-  setStatus(''); $('syncDlg').close();
-};
-$('syncForm').onsubmit = async e => {
-  e.preventDefault();
-  const cfg = Object.fromEntries([...new FormData($('syncForm'))].map(([k, v]) => [k, v.trim()]));
-  const previous = sync;
-  sync = cfg; fileSha = null; lastPushed = '';
-  $('syncMsg').textContent = 'Checking…';
-  try {
-    await pushShared(true);
-    try { localStorage.setItem(SYNC_KEY, JSON.stringify(cfg)); } catch (err) {}
-    setStatus(`Synced ${new Date().toLocaleTimeString()}`); $('syncDlg').close();
-  } catch (err) { sync = previous; $('syncMsg').textContent = `Could not sync: ${err.message}`; }
-};
-
-$('publish').onclick = async () => {
-  if (!confirm(`Create a shareable snapshot of "${data.name}"?\n\nIt becomes a single file (inventory-view.html). Anyone who gets that file or its link can read everything in it. Owner and Notes fields are left out.`)) return;
-  const copy = publicCopy(data);
-  const snapshot = JSON.stringify({ current: copy.id, profiles: [copy], updated: new Date().toISOString() }).replace(/</g, '\\u003c');
-  let page;
-  try {
-    const r = await fetch(location.href.split(/[?#]/)[0], { cache: 'no-store' });
-    if (!r.ok) throw new Error('not served');
-    page = await r.text();
-  } catch (e) { page = '<!DOCTYPE html>\n' + document.documentElement.outerHTML; }
-  const slot = /(<script id="snapshot"[^>]*>)[\s\S]*?(<\/script>)/;
-  if (!slot.test(page)) { alert('Could not build the snapshot.'); return; }
-  download('inventory-view.html', page.replace(slot, (m, open, close) => open + snapshot + close), 'text/html');
-};
-
-$('importBtn').onclick = () => $('importFile').click();
-$('importFile').onchange = async e => {
-  const file = e.target.files[0]; if (!file) return;
-  try {
-    const incoming = upgrade(JSON.parse(await file.text()));
-    if (!incoming) throw new Error('bad file');
-    if (confirm('Replace ALL profiles with this backup?')) {
-      store = incoming; switchProfile(store.current);
-    }
-  } catch (err) { alert('That is not a valid inventory backup.'); }
-  e.target.value = '';
-};
-
-const SHAPES = {
-  '4':        { w: 0.95, h: 1.75, d: 0.72, across: 2, color: 0x1c2838, tempTxt: '4 °C' },
-  '-20':      { w: 1.05, h: 1.92, d: 0.82, across: 2, color: 0x172233, tempTxt: '-20 °C' },
-  '-80':      { w: 1.35, h: 1.96, d: 0.92, across: 3, color: 0x131d2d, tempTxt: '-80 °C' },
-  'chest-20': { w: 1.78, h: 0.96, d: 0.94, across: 2, chest: true, color: 0x162436, tempTxt: '-20 °C CHEST' },
-  'chest-80': { w: 1.98, h: 1.02, d: 1.02, across: 2, chest: true, color: 0x111a2c, tempTxt: '-80 °C CHEST' },
-  combo:      { w: 1.05, h: 1.94, d: 0.82, across: 2, color: 0x172233, tempTxt: '4 / -20 °C' }
-};
-const shapeOf = unit => {
-  const base = SHAPES[unit.temp] || SHAPES[unit.name.toLowerCase().includes('chest') ? (unit.name.includes('80') ? 'chest-80' : 'chest-20') : unit.name.includes('80') ? '-80' : unit.name.includes('4 °C') ? '4' : '-20'];
-  const mn = String(unit.modelNo || '').toLowerCase();
-  if (!mn) return base;
-  const mod = { ...base, modelNo: unit.modelNo };
-  if (/chest|fc\d|mdf-c|dw-86w/.test(mn)) { mod.chest = true; mod.w = Math.max(base.w, 1.85); mod.h = 1.0; mod.d = 0.98; }
-  if (/double|twin|728|f740|tsx700|2-door/.test(mn)) { mod.w = Math.max(mod.w, 1.55); mod.across = 3; mod.doubleDoor = true; }
-  if (/tsx|cryocube|mdf|dw-86|ult|-80/.test(mn)) { mod.ult = true; mod.color = 0x101c2e; }
-  if (/glass|hyc|chrom/.test(mn)) { mod.glass = true; }
-  return mod;
-};
-
-function findSelectedBox() {
-  for (const u of data.units) for (const s of u.sections) for (const b of s.boxes) if (b.id === boxId) return { u, s, b };
-  return null;
-}
-
-$('btnMap3d').onclick = () => { viewMode3D = 'map'; update3D(); };
-$('btnUnit3d').onclick = () => { viewMode3D = 'unit'; update3D(); };
-$('mode3d').onclick = () => {
-  viewMode3D = viewMode3D === 'box' ? 'unit' : 'box';
-  update3D();
-};
-
-function cabinetsFor(kind) {
-  const savedShelves = data.stockShelves?.[kind] || [];
-  const list = data[kind] || [];
-  const used = list.map(i => i.location).filter(l => l && !savedShelves.includes(l));
-  const names = [...savedShelves, ...new Set(used)];
-  if (list.some(i => !i.location)) names.push('General Cabinet');
-  return names.map(name => ({ key: `${kind === 'chemicals' ? 'c' : 'e'}:${name}`, kind, name, items: list.filter(i => (i.location || 'General Cabinet') === name) }));
-}
-
-function defaultFloorplan(nodes) {
-  const out = {};
-  const units = nodes.filter(n => n.type === 'unit');
-  const cabs = nodes.filter(n => n.type !== 'unit');
-  const placeRow = (arr, z) => {
-    const gap = 0.65;
-    const totalW = arr.reduce((s, n) => s + n.w, 0) + Math.max(0, arr.length - 1) * gap;
-    let cx = -totalW / 2;
-    arr.forEach(n => {
-      out[n.key] = { x: +(cx + n.w / 2).toFixed(2), z, rot: 0 };
-      cx += n.w + gap;
+      g.rotation.y = -(n.rot || 0);
     });
-  };
-  placeRow(units, cabs.length ? -1.4 : 0);
-  placeRow(cabs, units.length ? 1.4 : 0);
-  return out;
-}
-
-const LANDMARK_SPECS = {
-  fume:    { label: 'Fume Hood', w: 1.5, d: 0.85 },
-  pcr:     { label: 'PCR Bench', w: 1.6, d: 0.78 },
-  bsc:     { label: 'Biosafety Cab', w: 1.45, d: 0.82 },
-  bench:   { label: 'Wet Bench', w: 2.0, d: 0.85 },
-  sink:    { label: 'Sink', w: 0.9, d: 0.7 },
-  door:    { label: 'Doorway', w: 1.1, d: 0.25 },
-  wall:    { label: 'Lab Wall', w: 2.6, d: 0.16 },
-  wallcab: { label: 'Wall Cabinet', w: 1.4, d: 0.42 },
-  scope:   { label: 'Microscope', w: 1.35, d: 0.8 }
-};
-
-function getProfileFloorNodes() {
-  const nodes = [
-    ...data.units.map(u => {
-      const m = shapeOf(u);
-      return { key: 'u:' + u.id, type: 'unit', label: u.name, w: m.w, d: m.d, unit: u, model: m };
-    }),
-    ...cabinetsFor('chemicals').map(c => ({ key: c.key, type: 'chemicals', label: c.name, w: 1.25, d: 0.72, cab: c })),
-    ...cabinetsFor('equipment').map(c => ({ key: c.key, type: 'equipment', label: c.name, w: 1.25, d: 0.72, cab: c }))
-  ];
-  const defs = defaultFloorplan(nodes);
-  const saved = data.floorplan || {};
-  nodes.forEach(n => {
-    const p = saved[n.key] || defs[n.key];
-    n.x = p.x; n.z = p.z; n.rot = p.rot || 0;
-  });
-  (data.landmarks || []).forEach(lm => {
-    const sp = LANDMARK_SPECS[lm.kind] || LANDMARK_SPECS.bench;
-    nodes.push({ key: 'lm:' + lm.id, type: 'landmark', lmKind: lm.kind, id: lm.id, label: lm.label || sp.label, w: sp.w, d: sp.d, x: lm.x, z: lm.z, rot: lm.rot || 0 });
-  });
-  return nodes;
-}
-
-function update3D() {
-  const unit = data.units.find(u => u.id === unitId);
-  const foundBox = findSelectedBox();
-  const q = $('search').value.trim().toLowerCase();
-
-  if (viewMode3D === 'map') {
-    const nodes = getProfileFloorNodes();
-    $('btnMap3d').hidden = false;
-    $('btnUnit3d').hidden = false;
-    $('btnMap3d').classList.add('active');
-    $('btnUnit3d').classList.remove('active');
-    $('mode3d').hidden = true;
-    $('door').hidden = false;
-    $('view3dTitle').textContent = `Full Lab 3D Map // ${data.name} (${nodes.length} fixtures)`;
-    $('view3dHint').textContent = 'Full Lab 3D Map for this profile: Click Floorplan to arrange units/cabinets · Click any box, bottle, or crate to jump straight to it.';
-    window.drawFullMap3D?.({ nodes, activeUnitId: unitId, selected: boxId, hitPos: hit, searchQ: q });
-    return;
+    if (hitPos !== null || searchQ) open = true;
   }
 
-  $('btnMap3d').hidden = false;
-  $('btnUnit3d').hidden = false;
-  $('btnMap3d').classList.remove('active');
-  $('btnUnit3d').classList.add('active');
+  function drawBox3D(found) {
+    mode = 'box';
+    const { b: box } = found;
+    const n = box.size, trayW = 1.65, step = (trayW - 0.14) / n, tubeR = Math.min(0.065, step * 0.36);
+    height = 1.5; spanX = 1.8;
+    addPedestal(-0.24, 2.2);
 
-  if (tab !== 'reagents') {
-    $('mode3d').hidden = true;
-    $('door').hidden = false;
-    const cabs = cabinetsFor(tab);
-    $('view3dTitle').textContent = tab === 'chemicals' ? '3D Chemical Storage Cabinets' : '3D Equipment & Supply Cabinets';
-    $('view3dHint').textContent = 'Drag to orbit · Switch to Full Lab 3D Map to see fridges & cabinets together · Click any 3D bottle or supply item to edit.';
-    window.drawStock3D?.(tab, cabs.map(c => c.name), data[tab] || [], q);
-    return;
-  }
+    makeMesh(root, new THREE.BoxGeometry(trayW, 0.18, trayW), 0, -0.1, 0, { color: 0x16243a, metalness: 0.45, roughness: 0.4 });
+    makeLabel(root, `${box.name} · ${n}×${n}`, trayW * 0.72, 0, -0.1, trayW / 2 + 0.008);
+    const lid = makeMesh(root, new THREE.BoxGeometry(trayW + 0.04, 0.03, trayW + 0.04), 0, 0.42, -trayW * 0.65, { color: 0x8fd3ff, transparent: true, opacity: 0.22, roughness: 0.15 });
+    lid.rotation.x = -0.95;
 
-  if (!foundBox && viewMode3D === 'box') viewMode3D = 'unit';
-  const modeBtn = $('mode3d');
-  modeBtn.hidden = !foundBox;
-  modeBtn.textContent = viewMode3D === 'box' ? '← Back to Cryo-Unit' : 'Inspect Box Tubes in 3D';
-  $('door').hidden = viewMode3D === 'box';
-  $('view3dHint').textContent = viewMode3D === 'box'
-    ? 'Inspecting 3D cryo-vials · Click any slot or vial to edit metadata.'
-    : 'Drag to orbit · Click a 3D box (or switch to Full Lab 3D Map to view the whole lab).';
-  $('view3dTitle').textContent = viewMode3D === 'box' && foundBox
-    ? `3D Cryo-Box // ${foundBox.b.name} (${foundBox.b.size}×${foundBox.b.size})`
-    : `3D Cryo-Chamber${unit ? ' // ' + unit.name : ''}`;
+    for (let r = 0; r < n; r++) {
+      for (let c = 0; c < n; c++) {
+        const pos = `${r}-${c}`, item = box.items[pos];
+        const x = -trayW / 2 + 0.07 + step * (c + 0.5), z = -trayW / 2 + 0.07 + step * (r + 0.5);
+        const sock = new THREE.Mesh(new THREE.RingGeometry(tubeR * 0.75, tubeR * 1.05, 16),
+          new THREE.MeshBasicMaterial({ color: 0x3b5882, side: THREE.DoubleSide }));
+        sock.rotation.x = -Math.PI / 2; sock.position.set(x, 0.001, z); root.add(sock);
 
-  window.draw3D?.({
-    mode: viewMode3D,
-    unit,
-    model: unit && shapeOf(unit),
-    selected: boxId,
-    hitPos: hit,
-    foundBox: viewMode3D === 'box' ? foundBox : null,
-    searchQ: q
-  });
-}
-window.update3D = update3D;
-window.pick3D = (uId, bId, focusUnit) => {
-  if (tab !== 'reagents') tab = 'reagents';
-  if (uId) unitId = uId;
-  boxId = bId ?? null;
-  hit = null;
-  if (focusUnit && viewMode3D === 'map') viewMode3D = 'unit';
-  render();
-};
-window.pickStockItem3D = (kind, item) => {
-  if (tab !== kind) { tab = kind; render(); }
-  openStock(kind, item);
-};
-
-/* ---- Custom 2D Room Floorplan & Landmarks Editor ---- */
-(function () {
-  const cv = $('floorCv'), ctx = cv.getContext('2d'), info = $('floorSelInfo'), delBtn = $('lmDel');
-  let draft = [], selKey = null, dragging = null;
-  const W = cv.width, H = cv.height, SCALE = 46;
-  const toPx = (x, z) => [W / 2 + x * SCALE, H / 2 + z * SCALE];
-  const toWorld = (px, py) => [(px - W / 2) / SCALE, (py - H / 2) / SCALE];
-
-  function drawPlan() {
-    ctx.fillStyle = '#040812'; ctx.fillRect(0, 0, W, H);
-    ctx.strokeStyle = 'rgba(76,201,255,.12)'; ctx.lineWidth = 1;
-    for (let x = W / 2 % (SCALE / 2); x < W; x += SCALE / 2) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
-    for (let y = H / 2 % (SCALE / 2); y < H; y += SCALE / 2) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
-    ctx.strokeStyle = 'rgba(76,201,255,.35)'; ctx.strokeRect(12, 12, W - 24, H - 24);
-
-    draft.forEach(n => {
-      const [px, py] = toPx(n.x, n.z);
-      const pw = n.w * SCALE, pd = n.d * SCALE;
-      const col = n.type === 'unit' ? '#4cc9ff' : n.type === 'chemicals' ? '#ffc46b' : n.type === 'equipment' ? '#7f8cff' : '#39ff88';
-      ctx.save(); ctx.translate(px, py); ctx.rotate(n.rot);
-      ctx.fillStyle = n.key === selKey ? 'rgba(255,43,214,.26)' : n.type === 'landmark' ? 'rgba(18,38,32,.8)' : 'rgba(20,34,58,.85)';
-      ctx.strokeStyle = n.key === selKey ? '#ff2bd6' : col;
-      ctx.lineWidth = n.key === selKey ? 2.5 : 1.5;
-      if (n.type === 'landmark') ctx.setLineDash([4, 3]);
-      ctx.fillRect(-pw / 2, -pd / 2, pw, pd); ctx.strokeRect(-pw / 2, -pd / 2, pw, pd);
-      ctx.setLineDash([]);
-      ctx.fillStyle = col; ctx.fillRect(-pw / 2 + 4, pd / 2 - 4, pw - 8, 3);
-      ctx.fillStyle = '#e6f0ff'; ctx.font = '11px ui-monospace, Consolas, monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText(n.label.slice(0, 14), 0, 0, pw - 8);
-      ctx.restore();
-    });
-    const sel = draft.find(n => n.key === selKey);
-    delBtn.disabled = !(sel && sel.type === 'landmark');
-    info.textContent = sel ? `${sel.label} · (${sel.x}m, ${sel.z}m) · ${Math.round(sel.rot * 180 / Math.PI)}°` : 'Drag fixtures to arrange · Click to select & rotate';
-  }
-
-  $('floorBtn').onclick = () => {
-    draft = getProfileFloorNodes().map(n => ({ ...n }));
-    selKey = draft[0]?.key || null;
-    drawPlan();
-    $('floorDlg').showModal();
-  };
-  $('lmAdd').onclick = () => {
-    const kind = $('lmType').value, sp = LANDMARK_SPECS[kind];
-    const id = uid(), key = 'lm:' + id;
-    draft.push({ key, type: 'landmark', lmKind: kind, id, label: sp.label, w: sp.w, d: sp.d, x: 0, z: 0, rot: 0 });
-    selKey = key;
-    drawPlan();
-  };
-  $('lmDel').onclick = () => {
-    const idx = draft.findIndex(n => n.key === selKey && n.type === 'landmark');
-    if (idx === -1) return;
-    draft.splice(idx, 1);
-    selKey = draft[0]?.key || null;
-    drawPlan();
-  };
-  $('floorRot').onclick = () => {
-    const s = draft.find(n => n.key === selKey);
-    if (!s) return;
-    s.rot = ((Math.round(s.rot / (Math.PI / 2)) + 1) % 4) * (Math.PI / 2);
-    drawPlan();
-  };
-  $('floorReset').onclick = () => {
-    const inv = draft.filter(n => n.type !== 'landmark');
-    const defs = defaultFloorplan(inv);
-    inv.forEach(n => { n.x = defs[n.key].x; n.z = defs[n.key].z; n.rot = 0; });
-    drawPlan();
-  };
-  $('floorCancel').onclick = () => $('floorDlg').close();
-  $('floorForm').onsubmit = () => {
-    if (viewer) return;
-    const fp = {}, lms = [];
-    draft.forEach(n => {
-      if (n.type === 'landmark') lms.push({ id: n.id, kind: n.lmKind, label: n.label, x: n.x, z: n.z, rot: n.rot });
-      else fp[n.key] = { x: n.x, z: n.z, rot: n.rot };
-    });
-    data.floorplan = fp;
-    data.landmarks = lms;
-    viewMode3D = 'map';
-    save(); render();
-  };
-
-  cv.onpointerdown = e => {
-    const r = cv.getBoundingClientRect();
-    const px = (e.clientX - r.left) * (W / r.width), py = (e.clientY - r.top) * (H / r.height);
-    const [wx, wz] = toWorld(px, py);
-    const hitNode = [...draft].reverse().find(n => Math.abs(wx - n.x) <= Math.max(n.w, n.d) * 0.65 && Math.abs(wz - n.z) <= Math.max(n.w, n.d) * 0.65);
-    if (hitNode) {
-      selKey = hitNode.key;
-      dragging = { node: hitNode, dx: hitNode.x - wx, dz: hitNode.z - wz };
-      cv.setPointerCapture(e.pointerId);
-      drawPlan();
-    }
-  };
-  cv.onpointermove = e => {
-    if (!dragging) return;
-    const r = cv.getBoundingClientRect();
-    const [wx, wz] = toWorld((e.clientX - r.left) * (W / r.width), (e.clientY - r.top) * (H / r.height));
-    const snap = v => Math.round(v * 4) / 4;
-    dragging.node.x = Math.max(-5.5, Math.min(5.5, snap(wx + dragging.dx)));
-    dragging.node.z = Math.max(-3.3, Math.min(3.3, snap(wz + dragging.dz)));
-    drawPlan();
-  };
-  cv.onpointerup = cv.onpointercancel = () => { dragging = null; };
-})();
-
-/* ---- Sequence Quick-Search & Primer Pair Matcher ---- */
-(function () {
-  const dlg = $('seqDlg'), sqIn = $('sqInput'), sqOut = $('sqResults'), sqStats = $('sqStats');
-  const ppF = $('ppFwd'), ppR = $('ppRev'), ppT = $('ppTpl'), ppOut = $('ppOut');
-
-  const rc = s => [...s].reverse().map(c => COMP[c] || c).join('');
-  const calcTm = q => {
-    const n = (q.match(/[ACGT]/g) || []).length;
-    if (n !== q.length || q.length < 8) return null;
-    const gc = (q.match(/[GC]/g) || []).length;
-    return q.length < 14 ? 2 * (q.length - gc) + 4 * gc : 64.9 + 41 * (gc - 16.4) / q.length;
-  };
-  const gcPct = q => q.length ? Math.round(100 * (q.match(/[GC]/g) || []).length / q.length) : 0;
-
-  $('seqBtn').onclick = () => { dlg.showModal(); runSeqSearch(); runPrimerPair(); };
-  $('seqClose').onclick = () => dlg.close();
-  $('sqTab1').onclick = () => { $('sqTab1').classList.add('active'); $('sqTab2').classList.remove('active'); $('sqPanel1').hidden = false; $('sqPanel2').hidden = true; };
-  $('sqTab2').onclick = () => { $('sqTab2').classList.add('active'); $('sqTab1').classList.remove('active'); $('sqPanel2').hidden = false; $('sqPanel1').hidden = true; };
-
-  function findSeqMatches(query) {
-    if (query.length < 6) return [];
-    const rev = rc(query), hits = [];
-    allItems().forEach(f => {
-      const s = cleanSeq(f.item.seq || '');
-      if (!s) return;
-      let kind = '';
-      if (s === query) kind = 'Exact match';
-      else if (s === rev) kind = 'Exact reverse complement';
-      else if (s.includes(query) || query.includes(s)) kind = 'Contains / Substring';
-      else if (s.includes(rev) || rev.includes(s)) kind = 'Reverse-comp overlap';
-      else if (query.length >= 12 && s.length >= 12) {
-        for (let i = 0; i <= query.length - 12; i++) {
-          const kmer = query.slice(i, i + 12);
-          if (s.includes(kmer)) { kind = '≥12-nt overlap'; break; }
-          if (s.includes(rc(kmer))) { kind = '≥12-nt RC overlap'; break; }
+        if (item) {
+          const tCol = TYPE_HEX[item.type] || TYPE_HEX.Other;
+          const isHit = pos === found.hitPos;
+          const tubeH = tubeR * 3.4;
+          const tube = makeMesh(root, new THREE.CylinderGeometry(tubeR * 0.85, tubeR * 0.72, tubeH, 14), x, tubeH / 2, z, {
+            color: 0xdff2ff, transparent: true, opacity: 0.55, roughness: 0.15
+          });
+          makeMesh(root, new THREE.CylinderGeometry(tubeR * 0.7, tubeR * 0.62, tubeH * 0.55, 12), x, tubeH * 0.3, z, {
+            color: tCol, emissive: tCol, emissiveIntensity: isHit ? 0.9 : 0.35
+          });
+          const cap = makeMesh(root, new THREE.CylinderGeometry(tubeR, tubeR, tubeR * 0.75, 14), x, tubeH + tubeR * 0.35, z, {
+            color: isHit ? 0xff2bd6 : tCol, emissive: isHit ? 0xff2bd6 : tCol, emissiveIntensity: 0.55
+          });
+          tube.userData = cap.userData = { kind: 'slot', box, pos, label: `${String.fromCharCode(65 + r)}${c + 1} · ${item.name} (${item.type})` };
+          targets.push(tube, cap);
+        } else {
+          const pad = makeMesh(root, new THREE.CylinderGeometry(tubeR * 0.9, tubeR * 0.9, 0.015, 12), x, 0.008, z, {
+            color: 0x0b1424, transparent: true, opacity: 0.6
+          });
+          pad.userData = { kind: 'slot', box, pos, label: `${String.fromCharCode(65 + r)}${c + 1} · Empty slot (click to add)` };
+          targets.push(pad);
         }
       }
-      if (kind) hits.push({ f, kind, seq: s });
-    });
-    return hits;
+    }
   }
 
-  function runSeqSearch() {
-    const q = cleanSeq(sqIn.value);
-    if (!q) { sqStats.textContent = 'Enter ≥6 nt/aa to search sequences across all cryo-boxes.'; sqOut.replaceChildren(); return; }
-    const tm = calcTm(q);
-    sqStats.textContent = `Query: ${q.length} nt/aa · GC ${gcPct(q)}%${tm !== null ? ` · Tm ≈ ${tm.toFixed(1)} °C` : ''}`;
-    const hits = findSeqMatches(q);
-    if (!hits.length) {
-      sqOut.replaceChildren(el('div', { textContent: 'No matching sequences found in current profile cryo-boxes.', style: 'color:var(--steel);font-size:12px' }));
+  function clearScene() {
+    root.traverse(o => { o.geometry?.dispose(); if (o.material && !o.material.userData.shared) { o.material.map?.dispose(); o.material.dispose(); } });
+    scene.remove(root); root = new THREE.Group(); scene.add(root);
+    targets = []; doors = []; lids = []; hovered = null; hud.textContent = '';
+  }
+
+  window.draw3D = cfg => {
+    const prevMode = mode;
+    clearScene();
+    if (cfg.foundBox) {
+      drawBox3D({ ...cfg.foundBox, hitPos: cfg.hitPos });
+      if (prevMode !== 'box') { yaw = 0.28; pitch = 0.62; zoom = 1.05; }
+    } else if (cfg.mode === 'map') {
+      drawLabMap3D(cfg.units, cfg.unit?.id, cfg.selected, cfg.hitPos, cfg.searchQ);
+      if (prevMode !== 'map') { yaw = 0.08; pitch = 0.22; zoom = 1; }
+    } else if (cfg.unit) {
+      drawUnit3D(cfg.unit, cfg.model, cfg.selected, cfg.hitPos, cfg.searchQ);
+      if (prevMode !== 'unit') { yaw = 0.22; pitch = 0.16; zoom = 1; }
+    }
+    renderFrame();
+  };
+
+  window.drawFullMap3D = cfg => {
+    const prevMode = mode;
+    clearScene();
+    drawFullMap(cfg);
+    if (prevMode !== 'map') { yaw = 0.25; pitch = 0.46; zoom = 0.95; }
+    renderFrame();
+  };
+
+  window.drawStock3D = (kind, cabNames, items, searchQ) => {
+    const prevMode = mode;
+    clearScene();
+    drawCabinets3D(kind, cabNames, items, searchQ);
+    if (prevMode !== 'stock') { yaw = 0.08; pitch = 0.18; zoom = 1; }
+    renderFrame();
+  };
+
+  let start = null, last = null, panning = false, pinchDist = null;
+  const ptrs = new Map();
+  const ray = new THREE.Raycaster(), ptr = new THREE.Vector2();
+  function hitTest(e) {
+    if (dirtyFlag) { dirtyFlag = false; doRender(); }
+    const r = view.getBoundingClientRect();
+    ptr.set((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1);
+    ray.setFromCamera(ptr, camera);
+    /* every solid mesh can block a click; glass/transparent ones only count if clickable */
+    const pool = [];
+    root.traverse(o => { if (o.isMesh && (o.userData.label || !o.material.transparent)) pool.push(o); });
+    return ray.intersectObjects(pool, false)[0]?.object || null;
+  }
+
+  view.oncontextmenu = e => e.preventDefault();
+  view.addEventListener('wheel', e => {
+    e.preventDefault();
+    zoom = Math.max(0.4, Math.min(3.0, zoom * (e.deltaY < 0 ? 1.12 : 0.89)));
+    renderFrame();
+  }, { passive: false });
+
+  view.onpointerdown = e => {
+    ptrs.set(e.pointerId, [e.clientX, e.clientY]);
+    if (ptrs.size === 2) {
+      const [a, b] = [...ptrs.values()];
+      pinchDist = Math.hypot(a[0] - b[0], a[1] - b[1]);
+      last = null; return;
+    }
+    panning = e.button === 2 || e.shiftKey;
+    start = last = [e.clientX, e.clientY];
+    view.setPointerCapture(e.pointerId);
+  };
+  view.onpointermove = e => {
+    if (ptrs.has(e.pointerId)) ptrs.set(e.pointerId, [e.clientX, e.clientY]);
+    if (ptrs.size === 2) {
+      const [a, b] = [...ptrs.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]);
+      if (pinchDist) { zoom = Math.max(0.4, Math.min(3.0, zoom * (d / pinchDist))); renderFrame(); }
+      pinchDist = d; return;
+    }
+    if (last) {
+      const dx = e.clientX - last[0], dy = e.clientY - last[1];
+      if (panning) { panX = Math.max(-5, Math.min(5, panX - dx * 0.008 / zoom)); panY = Math.max(-3, Math.min(3, panY + dy * 0.008 / zoom)); }
+      else { yaw = Math.max(-1.6, Math.min(1.6, yaw - dx * 0.008)); pitch = Math.max(-0.4, Math.min(1.15, pitch + dy * 0.006)); }
+      last = [e.clientX, e.clientY]; renderFrame();
       return;
     }
-    sqOut.replaceChildren(...hits.map(({ f, kind, seq }) =>
-      btn(`${f.item.name} [${kind}] → ${f.unit.name} / ${f.box.name} / ${label(f.pos)} (${seq.length} nt)`, () => { dlg.close(); goTo(f); }, 'link')
-    ));
-  }
-  sqIn.oninput = runSeqSearch;
-
-  function runPrimerPair() {
-    const fSeq = cleanSeq(ppF.value), rSeq = cleanSeq(ppR.value), tpl = cleanSeq(ppT.value);
-    if (!fSeq && !rSeq) { ppOut.textContent = 'Enter Forward and Reverse primers to check Tm compatibility, existing stock matches, and optional amplicon size.'; return; }
-    const fTm = calcTm(fSeq), rTm = calcTm(rSeq);
-    const fHits = findSeqMatches(fSeq), rHits = findSeqMatches(rSeq);
-    const lines = [];
-    if (fSeq) lines.push(`Forward (${fSeq.length} nt): GC ${gcPct(fSeq)}%${fTm !== null ? ` · Tm ${fTm.toFixed(1)} °C` : ''} · Stock: ${fHits.length ? fHits.map(h => `${h.f.item.name} (${h.f.box.name} ${label(h.f.pos)})`).join(', ') : 'Not found in stock'}`);
-    if (rSeq) lines.push(`Reverse (${rSeq.length} nt): GC ${gcPct(rSeq)}%${rTm !== null ? ` · Tm ${rTm.toFixed(1)} °C` : ''} · Stock: ${rHits.length ? rHits.map(h => `${h.f.item.name} (${h.f.box.name} ${label(h.f.pos)})`).join(', ') : 'Not found in stock'}`);
-    if (fTm !== null && rTm !== null) {
-      const diff = Math.abs(fTm - rTm);
-      const ta = (Math.min(fTm, rTm) - 3).toFixed(1);
-      lines.push(`ΔTm = ${diff.toFixed(1)} °C (${diff <= 5 ? 'Compatible ✓' : '⚠ >5 °C mismatch'}) · Suggested Ta ≈ ${ta} °C`);
+    const _n = performance.now(); if (_n - (window._ht || 0) < 60) return; window._ht = _n;
+    const hitObj = hitTest(e);
+    const next = hitObj?.userData?.label ? hitObj : null;
+    if (next !== hovered) {
+      hovered = next;
+      view.style.cursor = hovered ? 'pointer' : 'grab';
+      hud.textContent = hovered ? hovered.userData.label : '';
     }
-    if (tpl && fSeq.length >= 10 && rSeq.length >= 10) {
-      const fIdx = tpl.indexOf(fSeq), rRc = rc(rSeq), rIdx = tpl.indexOf(rRc);
-      if (fIdx !== -1 && rIdx !== -1 && rIdx > fIdx) {
-        lines.push(`Template binding: Amplicon = ${(rIdx + rRc.length) - fIdx} bp (pos ${fIdx + 1}..${rIdx + rRc.length})`);
-      } else {
-        lines.push('Template binding: Exact forward + reverse-complement pair not found in template.');
-      }
-    }
-    ppOut.replaceChildren(...lines.map(t => el('div', { textContent: t, style: t.includes('Compatible') || t.includes('Amplicon') ? 'color:var(--gfp)' : t.includes('⚠') ? 'color:var(--warn)' : '' })));
-  }
-  ppF.oninput = ppR.oninput = ppT.oninput = runPrimerPair;
-})();
-
-function switchProfile(id) { openProfile(id); $('search').value = ''; save(); render(); }
-function renderProfiles() {
-  $('profile').replaceChildren(...store.profiles.map(p => el('option', { value: p.id, textContent: p.name })));
-  $('profile').value = data.id;
-  $('deleteProfile').disabled = store.profiles.length === 1;
-  $('pubProfile').checked = !!data.public;
+  };
+  view.onpointerup = e => {
+    ptrs.delete(e.pointerId);
+    if (ptrs.size < 2) pinchDist = null;
+    const tap = !panning && start && Math.hypot(e.clientX - start[0], e.clientY - start[1]) < 6;
+    start = last = null; panning = false;
+    if (!tap) return;
+    const hitObj = hitTest(e);
+    const u = hitObj?.userData;
+    if (!u) return;
+    if (u.kind === 'box') window.pick3D(u.unitId, u.id);
+    else if (u.kind === 'unit') window.pick3D(u.unitId, null, true);
+    else if (u.kind === 'slot') window.openSlot3D(u.box, u.pos);
+    else if (u.kind === 'stock') window.pickStockItem3D(u.stockKind, u.item);
+  };
+  view.onpointercancel = e => { ptrs.delete(e.pointerId); pinchDist = null; start = last = null; panning = false; };
+  view.ondblclick = () => document.getElementById('front').click();
+  document.getElementById('front').onclick = () => { yaw = mode === 'box' ? 0 : mode === 'map' || mode === 'stock' ? 0.08 : 0.22; pitch = mode === 'box' ? 0.55 : 0.18; zoom = 1; panX = 0; panY = 0; renderFrame(); };
+  document.getElementById('door').onclick = () => { open = !open; };
+  document.getElementById('zoomIn').onclick = () => { zoom = Math.min(2.6, zoom * 1.2); renderFrame(); };
+  document.getElementById('zoomOut').onclick = () => { zoom = Math.max(0.45, zoom / 1.2); renderFrame(); };
+  addEventListener('resize', renderFrame);
+  window.update3D();
+} catch (err) {
+  console.error(err);
+  view.textContent = '3D view could not load. The box lists below still work.';
 }
-$('profile').onchange = () => switchProfile($('profile').value);
-$('pubProfile').onchange = () => { data.public = $('pubProfile').checked; save(); };
-$('addProfile').onclick = () => {
-  const name = ask('Profile name (for example, the PI or lab name)'); if (!name) return;
-  const p = { id: uid(), name, units: [] };
-  store.profiles.push(p); switchProfile(p.id);
-};
-$('renameProfile').onclick = () => rename(data);
-$('deleteProfile').onclick = () => {
-  if (store.profiles.length === 1 || !confirm(`Delete the profile "${data.name}" and all its fridges and reagents?`)) return;
-  store.profiles.splice(store.profiles.indexOf(data), 1); switchProfile(store.profiles[0].id);
-};
-
-function renderNote() {
-  if (!viewer || !store.updated) return;
-  $('viewNote').textContent = `View only · last updated ${new Date(store.updated).toLocaleString()}` + (SNAP ? '' : ' · refreshes automatically');
-}
-$('view3d').closest('.panel').classList.add('reagentonly'); $('results').classList.add('reagentonly');
-
-let tab = 'reagents', stockEdit = null;
-const UNITS = ['', 'g', 'kg', 'mL', 'L', 'bottles'];
-const STOCK = {
-  equipment: { title: 'Equipment & consumables', singular: 'Equipment item', add: '+ Add equipment',
-    cats: ['Pipettes', 'Pipette tips', 'Tubes & falcons', 'Microplates & dishes', 'Glassware', 'Instruments', 'Gloves & PPE', 'Other'],
-    fields: [['name', 'Name', 'text'], ['category', 'Category', 'cat'], ['qty', 'Quantity', 'number'], ['unit', 'Counted in', 'select', ['', 'pieces', 'packs', 'boxes']],
-      ['min', 'Low-stock alert at or below', 'number'], ['lastUsed', 'Last used', 'date'], ['location', 'Shelf / location', 'shelf'], ['supplier', 'Supplier', 'text'],
-      ['catalog', 'Catalog number', 'text'], ['notes', 'Notes', 'area']] },
-  chemicals: { title: 'Chemical bottles', singular: 'Chemical', add: '+ Add chemical',
-    cats: ['Salts & powders', 'Acids', 'Bases', 'Solvents', 'Media & agar', 'Detergents & solutions', 'Stains & dyes', 'Other'],
-    fields: [['name', 'Name', 'text'], ['category', 'Category', 'cat'], ['conc', 'Concentration (if a solution)', 'text'], ['qty', 'Amount left', 'number'], ['unit', 'Unit', 'select', UNITS],
-      ['min', 'Low-stock alert at or below', 'number'], ['lastUsed', 'Last used', 'date'], ['location', 'Shelf / location', 'shelf'], ['cas', 'CAS number', 'text'], ['lot', 'Lot number', 'text'],
-      ['expiry', 'Expiry date', 'date'], ['hazard', 'Hazard', 'select', ['', 'Corrosive', 'Flammable', 'Toxic', 'Irritant', 'Oxidiser', 'Other']],
-      ['supplier', 'Supplier', 'text'], ['notes', 'Notes', 'area']] }
-};
-const stockFlagged = () => ['equipment', 'chemicals'].flatMap(k => (data[k] || []).filter(i => status(i)).map(item => ({ k, item })));
-
-function openStock(kind, item) {
-  const cfg = STOCK[kind]; stockEdit = { kind, item };
-  $('stockTitle').textContent = item ? `${cfg.singular}: ${item.name}` : `Add ${cfg.singular.toLowerCase()}`;
-  const used = [...new Set((data[kind] || []).map(i => i.category).filter(Boolean))];
-  $('stockCats').replaceChildren(...[...new Set([...cfg.cats, ...used])].map(c => el('option', { value: c })));
-  $('stockShelfList').replaceChildren(...(data.stockShelves?.[kind] || []).map(c => el('option', { value: c })));
-  $('stockFields').replaceChildren(...cfg.fields.map(([k, text, type, opts]) => {
-    let input;
-    if (type === 'area') input = el('textarea', { name: k, rows: 2 });
-    else if (type === 'select') input = el('select', { name: k }, ...opts.map(o => el('option', { value: o, textContent: o || '—' })));
-    else {
-      input = el('input', { name: k, type: ['cat', 'shelf'].includes(type) ? 'text' : type, required: k === 'name' });
-      if (type === 'number') { input.min = 0; input.step = 'any'; }
-      if (type === 'cat') input.setAttribute('list', 'stockCats');
-      if (type === 'shelf') input.setAttribute('list', 'stockShelfList');
-    }
-    if (item && item[k] !== undefined) input.value = item[k];
-    input.disabled = viewer;
-    return el('label', {}, text + ' ', input);
-  }));
-  $('stockSave').hidden = viewer; $('stockRemove').hidden = viewer || !item;
-  $('stockCancel').textContent = viewer ? 'Close' : 'Cancel';
-  $('stockDlg').showModal();
-}
-$('stockForm').onsubmit = () => {
-  if (viewer) return;
-  const v = Object.fromEntries(new FormData($('stockForm'))), { kind, item } = stockEdit;
-  if (item) Object.assign(item, v); else (data[kind] ||= []).push({ id: uid(), ...v });
-  save(); render();
-};
-$('stockCancel').onclick = () => $('stockDlg').close();
-$('stockRemove').onclick = () => {
-  if (!confirm('Delete this entry?')) return;
-  const { kind, item } = stockEdit; data[kind] = data[kind].filter(i => i !== item);
-  $('stockDlg').close(); save(); render();
-};
-
-const shelfList = () => ((data.stockShelves ||= {})[tab] ||= []);
-function addShelf() {
-  const n = ask('Shelf or cabinet name'); if (!n) return;
-  if (shelfList().includes(n)) { alert('That shelf already exists.'); return; }
-  shelfList().push(n); save(); render();
-}
-function renameShelf(old) {
-  const n = ask('New name', old); if (!n || n === old) return;
-  if (shelfList().includes(n)) { alert('That shelf already exists.'); return; }
-  const l = shelfList(); l[l.indexOf(old)] = n;
-  (data[tab] || []).forEach(i => { if (i.location === old) i.location = n; });
-  save(); render();
-}
-function deleteShelf(name) {
-  if (!confirm(`Delete the shelf "${name}"? Its items stay in the list under "No shelf".`)) return;
-  const l = shelfList(); l.splice(l.indexOf(name), 1);
-  (data[tab] || []).forEach(i => { if (i.location === name) i.location = ''; });
-  save(); render();
-}
-function renderStock() {
-  const cfg = STOCK[tab], list = data[tab] || [], shelves = shelfList(), q = $('search').value.trim().toLowerCase();
-  const match = i => !q || matchesQuery(i, q);
-  const names = [...shelves, ...new Set(list.map(i => i.location).filter(l => l && !shelves.includes(l)))];
-  const groups = [...names, ''].map(n => ({ n, items: list.filter(i => (i.location || '') === n && match(i))
-      .sort((a, b) => (a.category || '').localeCompare(b.category || '') || a.name.localeCompare(b.name)) }))
-    .filter(g => g.items.length || (!q && shelves.includes(g.n)));
-  const td = (t, extra = '') => el('td', { textContent: t, style: 'padding:8px 10px;border-top:1px solid var(--line);' + extra });
-  const row = i => el('tr', { style: 'cursor:pointer', tabIndex: 0, onclick: () => openStock(tab, i), onkeydown: e => { if (e.key === 'Enter') openStock(tab, i); } },
-    td(i.conc ? `${i.name} (${i.conc})` : i.name), td(i.category || ''), td([i.qty, i.unit].filter(Boolean).join(' ')),
-    td(i.hazard || ''), td(status(i), 'color:#ff6a1a'),
-    el('td', { style: 'padding:8px 10px;border-top:1px solid var(--line)' }, btn('Use one', e => { e.stopPropagation(); useOne(i); save(); render(); })));
-  const table = items => el('div', { className: 'scroll' }, el('table', { style: 'width:100%;border-collapse:collapse;font-size:13.5px' },
-    el('thead', {}, el('tr', {}, ...['Name', 'Category', 'Amount', 'Hazard', 'Status', ''].map(h => el('th', { textContent: h, style: 'text-align:left;padding:8px 10px;font:11px ui-monospace,Consolas,monospace;color:var(--cyan);text-transform:uppercase;letter-spacing:.1em' })))),
-    el('tbody', {}, ...items.map(row))));
-  const group = g => el('div', { style: 'margin-bottom:14px' },
-    el('div', { className: 'row' }, el('h3', { textContent: g.n || (shelves.length ? 'No shelf' : 'All items') }),
-      ...(shelves.includes(g.n) ? [btn('Rename', () => renameShelf(g.n)), btn('Delete', () => deleteShelf(g.n))]
-        : !g.n && g.items.length ? [btn('Delete all', () => { if (!confirm(`Delete these ${g.items.length} unshelved items?`)) return; data[tab] = data[tab].filter(i => !g.items.includes(i)); save(); render(); })] : [])),
-    g.items.length ? table(g.items) : el('small', { textContent: 'Empty shelf', style: 'color:var(--steel)' }));
-  $('content').replaceChildren(el('div', { className: 'panel panel-hud' },
-    el('div', { className: 'row' }, el('h2', { textContent: cfg.title }), btn(cfg.add, () => openStock(tab)), btn('+ Shelf', addShelf)),
-    ...(groups.length ? groups.map(group) : [el('p', { textContent: list.length ? 'No matches.' : 'Nothing here yet. Add a shelf or an item.', style: 'color:var(--steel)' })])));
-}
-function renderTabs() {
-  document.body.classList.toggle('stock', tab !== 'reagents');
-  const count = { reagents: allItems().length, equipment: (data.equipment || []).length, chemicals: (data.chemicals || []).length };
-  $('tabs').replaceChildren(...[['reagents', 'Reagents'], ['equipment', 'Equipment'], ['chemicals', 'Chemicals']]
-    .map(([k, t]) => btn(`${t} (${count[k]})`, () => { tab = k; hit = null; render(); }, k === tab ? 'active' : '')));
-}
-document.body.append(el('div', { id: 'printArea' }));
-$('printBox').onclick = () => {
-  if (viewer) return;
-  let found = null;
-  data.units.forEach(unit => unit.sections.forEach(section => section.boxes.forEach(box => { if (box.id === boxId) found = { unit, section, box }; })));
-  if (!found) { alert('Open a box first (reagents tab, then click a box).'); return; }
-  const { unit, section, box } = found, n = Array.from({ length: box.size }, (_, i) => i);
-  const cell = (t, tag = 'td') => el(tag, { textContent: t });
-  const grid = el('table', {}, el('tr', {}, cell('', 'th'), ...n.map(c => cell(c + 1, 'th'))),
-    ...n.map(r => el('tr', {}, cell(String.fromCharCode(65 + r), 'th'), ...n.map(c => { const it = box.items[`${r}-${c}`]; const td = cell(it ? it.name : ''); td.style.cssText = 'height:34px;min-width:46px;font-size:10px;overflow-wrap:anywhere'; return td; }))));
-  const keys = ['name', 'type', 'lot', 'conc', 'aliquot', 'qty', 'expiry'];
-  const list = el('table', { style: 'margin-top:14px' }, el('tr', {}, cell('Pos', 'th'), ...['Name', 'Type', 'Lot', 'Conc.', 'Aliquot', 'Qty', 'Expiry'].map(h => cell(h, 'th'))),
-    ...Object.keys(box.items).sort(sortPos).map(pos => el('tr', {}, cell(label(pos)), ...keys.map(k => cell(box.items[pos][k] || '')))));
-  $('printArea').replaceChildren(el('h2', { textContent: box.name, style: 'margin:0 0 4px;color:#000' }),
-    el('div', { textContent: `${data.name} · ${unit.name} · ${shelfName(section)} · printed ${new Date().toLocaleDateString()}` }), el('div', { style: 'height:10px' }), grid, list);
-  window.print();
-};
-const csvQuote = v => { let t = String(v ?? ''); if (/^[=+\-@]/.test(t)) t = "'" + t; return `"${t.replace(/"/g, '""')}"`; };
-const toCsv = rows => '\ufeff' + rows.map(r => r.map(csvQuote).join(',')).join('\n');
-$('shop').onclick = () => {
-  const need = f => /low stock|expired|expires soon/.test(f);
-  const rows = [
-    ...allItems().filter(f => need(status(f.item, f.section))).map(f => ['Reagent', f.item.name, f.item.type, f.item.qty, '', f.item.min, status(f.item, f.section), '', '', `${f.unit.name} / ${f.section.name} / ${f.box.name} ${label(f.pos)}`]),
-    ...['equipment', 'chemicals'].flatMap(k => (data[k] || []).filter(i => need(status(i))).map(i =>
-      [k === 'equipment' ? 'Equipment' : 'Chemical', i.name, i.category, i.qty, i.unit, i.min, status(i), i.supplier, i.catalog || i.cas, i.location]))];
-  if (!rows.length) { alert('Nothing is low or expired right now.'); return; }
-  download('shopping-list.csv', toCsv([['kind', 'name', 'type/category', 'quantity', 'unit', 'low-stock level', 'why', 'supplier', 'catalog/CAS', 'location'], ...rows]), 'text/csv');
-};
-
-function parseCSV(text) {
-  const rows = []; let row = [], cell = '', q = false;
-  const d = !text.includes(',') && text.includes('\t') ? '\t' : ',';
-  text = text.replace(/^\ufeff/, '');
-  for (let i = 0; i < text.length; i++) {
-    const c = text[i];
-    if (q) { if (c === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += c; }
-    else if (c === '"') q = true;
-    else if (c === d) { row.push(cell); cell = ''; }
-    else if (c === '\n' || c === '\r') { if (c === '\r' && text[i + 1] === '\n') i++; row.push(cell); rows.push(row); row = []; cell = ''; }
-    else cell += c;
-  }
-  if (cell || row.length) { row.push(cell); rows.push(row); }
-  return rows.filter(r => r.some(x => x.trim()));
-}
-async function readTable(file) {
-  if (/\.(csv|tsv|txt)$/i.test(file.name)) return parseCSV(await file.text());
-  await loadExcel();
-  const book = XLSX.read(await file.arrayBuffer(), { cellDates: true });
-  const iso = v => v instanceof Date ? new Date(v - v.getTimezoneOffset() * 60000).toISOString().slice(0, 10) : String(v);
-  return XLSX.utils.sheet_to_json(book.Sheets[book.SheetNames[0]], { header: 1, raw: true, defval: '' })
-    .map(r => r.map(iso)).filter(r => r.some(x => x.trim()));
-}
-const bulkFields = () => tab === 'reagents' ? [['box', 'Box'], ...FIELDS] : STOCK[tab].fields.map(f => [f[0], f[1]]);
-$('bulkTpl').onclick = () => download(`${tab}-template.csv`, toCsv([bulkFields().map(f => f[0])]), 'text/csv');
-$('bulkBtn').onclick = () => $('bulkFile').click();
-$('bulkFile').onchange = async () => {
-  const file = $('bulkFile').files[0]; $('bulkFile').value = ''; if (!file) return;
-  let rows;
-  try { rows = await readTable(file); } catch (e) { alert('Could not read that file. Excel files need an internet connection; CSV works offline.'); return; }
-  const norm = t => String(t).toLowerCase().replace(/[^a-z0-9]/g, '');
-  const map = { shelf: 'location' };
-  bulkFields().forEach(([k, l]) => { map[norm(k)] = k; map[norm(l)] = k; });
-  const cols = (rows.shift() || []).map(h => map[norm(h)]);
-  const objs = rows.map(r => { const o = {}; cols.forEach((k, i) => { if (k && String(r[i] ?? '').trim()) o[k] = String(r[i]).trim(); }); return o; }).filter(o => o.name);
-  if (!objs.length) { alert('No rows with a name were found. Use the Template button for the right columns.'); return; }
-  if (!confirm(`Import ${objs.length} row(s) into ${tab}?`)) return;
-  let done = 0, skipped = 0;
-  if (tab === 'reagents') {
-    const boxes = data.units.flatMap(u => u.sections.flatMap(s => s.boxes));
-    const types = ['Enzyme', 'Primer', 'gRNA', 'Antibody', 'Plasmid', 'Chemical', 'Buffer', 'Cells', 'Other'];
-    objs.forEach(o => {
-      const box = boxes.find(b => b.name.toLowerCase() === (o.box || '').toLowerCase());
-      let pos = null;
-      if (box) for (let r = 0; r < box.size && !pos; r++) for (let c = 0; c < box.size && !pos; c++) if (!box.items[`${r}-${c}`]) pos = `${r}-${c}`;
-      if (!pos) { skipped++; return; }
-      delete o.box;
-      o.type = types.find(t => t.toLowerCase() === (o.type || '').toLowerCase()) || 'Other';
-      if (o.seq) { o.seq = cleanSeq(o.seq); if (!SEQ_OK[o.seqKind]?.test(o.seq)) { delete o.seq; delete o.seqKind; } } else delete o.seqKind;
-      box.items[pos] = o; done++;
-    });
-  } else { objs.forEach(o => { (data[tab] ||= []).push({ id: uid(), ...o }); done++; }); }
-  save(); render();
-  alert(`Imported ${done} row(s).` + (skipped ? ` Skipped ${skipped}: the box name was not found or the box is full.` : ''));
-};
-let _t3; $('search').oninput = () => { if (tab !== 'reagents') renderStock(); renderSearch(); clearTimeout(_t3); _t3 = setTimeout(update3D, 180); };
-$('search').onkeydown = e => { if (e.key === 'Enter') $('gresults').querySelector('button')?.click(); };
-
-function render() { renderSummary(); renderTabs(); renderProfiles(); if (tab === 'reagents') { renderSidebar(); renderContent(); } else renderStock(); update3D(); renderSearch(); renderAlerts(); renderNote(); }
-
-const CLOUD = { url: 'https://oghknjqpynleotghteav.supabase.co', key: 'sb_publishable_FOExlwlcolEhrdKGRsA36w_1sKQIGyG' };
-const CLOUD_KEY = 'azizlab.cloud', CLOUD_SESS = 'azizlab.cloudsess', CLOUD_STAMP = 'azizlab.cloudstamp', CLOUD_PEND = 'azizlab.cloudpending';
-let cloud = {}, sess = null, stamp = null, pending = false, cloudTimer = null, cloudBusy = false, cloudDirty = false, seq = 0;
-try { cloud = JSON.parse(localStorage.getItem(CLOUD_KEY)) || {}; sess = JSON.parse(localStorage.getItem(CLOUD_SESS)); stamp = localStorage.getItem(CLOUD_STAMP); pending = localStorage.getItem(CLOUD_PEND) === '1'; } catch (e) {}
-const cloudUrl = () => (CLOUD.url || cloud.url || '').replace(/\/+$/, ''), cloudApiKey = () => CLOUD.key || cloud.key || '';
-const cloudOn = () => !viewer && !!cloudUrl() && !!cloudApiKey() && !!sess;
-const setCloud = t => { $('cloudStatus').textContent = t; };
-const setPending = v => { pending = v; try { localStorage.setItem(CLOUD_PEND, v ? '1' : '0'); } catch (e) {} };
-const setStamp = v => { stamp = v; try { v ? localStorage.setItem(CLOUD_STAMP, v) : localStorage.removeItem(CLOUD_STAMP); } catch (e) {} };
-
-async function authCall(grant, body) {
-  const r = await fetch(`${cloudUrl()}/auth/v1/token?grant_type=${grant}`, { method: 'POST', headers: { apikey: cloudApiKey(), 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error_description || 'Sign-in failed');
-  const j = await r.json();
-  sess = { access: j.access_token, refresh: j.refresh_token, exp: Date.now() + (j.expires_in - 60) * 1000 };
-  localStorage.setItem(CLOUD_SESS, JSON.stringify(sess));
-}
-async function db(method, query, body, prefer, table = 'azizlab_inventory') {
-  if (Date.now() > sess.exp) await authCall('refresh_token', { refresh_token: sess.refresh });
-  const headers = { apikey: cloudApiKey(), Authorization: `Bearer ${sess.access}`, 'Content-Type': 'application/json' };
-  if (prefer) headers.Prefer = prefer;
-  const r = await fetch(`${cloudUrl()}/rest/v1/${table}${query}`, { method, headers, body: body && JSON.stringify(body) });
-  if (!r.ok) { const j = await r.json().catch(() => ({})); const e = new Error(`Cloud error ${r.status}${j.message ? ': ' + j.message : ''}`); e.status = r.status; throw e; }
-  const t = await r.text(); return t ? JSON.parse(t) : null;
-}
-function adopt(row) {
-  const next = upgrade(row.data); if (!next) throw new Error('Cloud data is not a valid inventory');
-  const keep = { profile: data.id, unit: unitId, box: boxId };
-  store = next; data = store.profiles.find(p => p.id === keep.profile) || store.profiles[0]; store.current = data.id;
-  unitId = data.units.some(u => u.id === keep.unit) ? keep.unit : data.units[0]?.id;
-  boxId = data.units.some(u => u.sections.some(s => s.boxes.some(b => b.id === keep.box))) ? keep.box : null; hit = null;
-  if (!boxId) viewMode3D = 'unit';
-  setStamp(row.updated_at); setPending(false);
-  try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) {}
-  render();
-}
-async function pushPublic() {
-  const shared = store.profiles.filter(p => p.public);
-  const pub = { current: shared[0]?.id, updated: Date.now(), profiles: shared.map(publicCopy) };
-  await db('POST', '?on_conflict=id', { id: 'main', data: pub, updated_at: new Date().toISOString() }, 'resolution=merge-duplicates,return=minimal', 'azizlab_public');
-}
-async function applyShare() {
-  try { if (cloud.share) await pushPublic(); else await db('DELETE', '?id=eq.main', null, null, 'azizlab_public'); }
-  catch (e) { setCloud(`Public copy: ${e.message}`); }
-}
-async function cloudConflict(given) {
-  const rows = given || await db('GET', '?select=data,updated_at');
-  if (!rows.length) { setStamp(null); cloudSoon(); return; }
-  if (confirm("The cloud copy was changed from another device.\n\nOK = load the cloud copy here (this device's unsaved changes are replaced).\nCancel = overwrite the cloud with this device's copy.")) { adopt(rows[0]); setCloud('Loaded newer cloud copy'); }
-  else { setStamp(rows[0].updated_at); cloudSoon(); }
-}
-function cloudSoon() {
-  if (!cloudOn()) return;
-  seq++; setPending(true); setCloud('Saving to cloud…');
-  clearTimeout(cloudTimer); cloudTimer = setTimeout(cloudPush, 1500);
-}
-async function cloudPush() {
-  if (!cloudOn()) return;
-  if (cloudBusy) { cloudDirty = true; return; }
-  cloudBusy = true; cloudDirty = false;
-  const mine = seq;
-  try {
-    const body = { data: store, updated_at: new Date().toISOString() };
-    let rows;
-    if (!stamp) rows = await db('POST', '', body, 'return=representation').catch(e => { if (e.status === 409) return null; throw e; });
-    else rows = await db('PATCH', `?updated_at=eq.${encodeURIComponent(stamp)}`, body, 'return=representation');
-    if (!rows || !rows.length) await cloudConflict();
-    else {
-      setStamp(rows[0].updated_at); if (mine === seq) setPending(false);
-      try { if (cloud.share) await pushPublic(); setCloud('Saved to cloud ✓'); } catch (e) { setCloud(`Saved privately; public copy failed (${e.message})`); }
-    }
-  } catch (e) { setCloud(`Not saved to cloud (${e.message}). Kept on this device; retries on the next change.`); }
-  finally { cloudBusy = false; if (cloudDirty) cloudSoon(); }
-}
-async function cloudStart() {
-  if (!cloudOn()) { setCloud(cloudUrl() ? 'Cloud: signed out' : ''); return; }
-  if (cloudBusy || document.querySelector('dialog[open]')) return;
-  try {
-    const rows = await db('GET', '?select=data,updated_at');
-    if (!rows.length) { setStamp(null); cloudSoon(); }
-    else if (rows[0].updated_at === stamp) { if (pending) cloudSoon(); else setCloud('Cloud ✓ up to date'); }
-    else if (pending) await cloudConflict(rows);
-    else { adopt(rows[0]); setCloud('Loaded latest from cloud ✓'); }
-  } catch (e) { setCloud(`Cloud unavailable (${e.message}). Working from this device's copy.`); }
-}
-document.addEventListener('visibilitychange', () => { if (!document.hidden) cloudStart(); });
-window.addEventListener('online', cloudStart);
-
-$('cloudBtn').onclick = () => {
-  const f = $('cloudForm').elements;
-  f.url.value = cloudUrl(); f.key.value = cloudApiKey();
-  f.email.value = viewer ? '' : (cloud.email || ''); f.password.value = '';
-  f.share.checked = !!cloud.share || (viewer && !!lastShared);
-  f.url.closest('label').style.display = viewer ? 'none' : '';
-  f.key.closest('label').style.display = viewer ? 'none' : '';
-  $('cloudMsg').textContent = viewer ? 'Sign in with the owner email and password to edit.'
-    : sess ? 'Connected. Sign in again to change account.' : '';
-  $('cloudDlg').showModal();
-};
-$('ownerBtn').onclick = () => $('cloudBtn').onclick();
-$('cloudCancel').onclick = () => $('cloudDlg').close();
-$('cloudOff').onclick = () => { sess = null; localStorage.removeItem(CLOUD_SESS); setCloud('Cloud: signed out'); $('cloudDlg').close(); };
-$('cloudForm').onsubmit = async e => {
-  e.preventDefault();
-  const f = $('cloudForm').elements;
-  cloud = { url: f.url.value.trim(), key: f.key.value.trim(), email: f.email.value.trim(), share: f.share.checked };
-  localStorage.setItem(CLOUD_KEY, JSON.stringify(cloud));
-  try {
-    if (f.password.value || !sess) {
-      if (!f.password.value) throw new Error('Enter your password');
-      $('cloudMsg').textContent = 'Connecting…';
-      await authCall('password', { email: cloud.email, password: f.password.value });
-      f.password.value = '';
-      const rows = await db('GET', '?select=data,updated_at');
-      const wasViewer = viewer;
-      if (wasViewer) {
-        if (!rows.length) throw new Error('Signed in, but no private inventory was found in the cloud.');
-        viewer = false;
-        document.body.classList.remove('viewer');
-        $('ownerBtn').hidden = true;
-        try { localStorage.setItem('azizlab.owner', '1'); } catch (e) {}
-      }
-      if (!rows.length) { setStamp(null); cloudSoon(); }
-      else if (wasViewer || localStorage.getItem(KEY) === null || confirm("The cloud already has an inventory.\n\nOK = load it here (replaces this device's data).\nCancel = overwrite the cloud with this device's data.")) adopt(rows[0]);
-      else { setStamp(rows[0].updated_at); cloudSoon(); }
-    }
-    await applyShare();
-    $('cloudDlg').close();
-  } catch (err) { $('cloudMsg').textContent = err.message; }
-};
-cloudStart();
-
-if (viewer && !SNAP) $('viewNote').textContent = 'Loading inventory…'; else render();
-loadShared();
