@@ -1044,7 +1044,7 @@ async function db(method, query, body, prefer) {
   if (Date.now() > sess.exp) await authCall('refresh_token', { refresh_token: sess.refresh });
   const headers = { apikey: cloudApiKey(), Authorization: `Bearer ${sess.access}`, 'Content-Type': 'application/json' };
   if (prefer) headers.Prefer = prefer;
-  const r = await fetch(`${cloudUrl()}/rest/v1/inventory${query}`, { method, headers, body: body && JSON.stringify(body) });
+  const r = await fetch(`${cloudUrl()}/rest/v1/azizlab_inventory${query}`, { method, headers, body: body && JSON.stringify(body) });
   if (!r.ok) { const e = new Error(`Cloud error ${r.status}`); e.status = r.status; throw e; }
   return r.json();
 }
