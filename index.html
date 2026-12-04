@@ -177,6 +177,20 @@
   #steam { position: fixed; inset: 0; z-index: 150; pointer-events: none; opacity: 0; background: radial-gradient(circle at 50% 60%, rgba(230,245,255,.35), rgba(76,201,255,.12), transparent 70%); transition: opacity .6s; display: grid; place-items: center; font: 14px ui-monospace, Consolas, monospace; letter-spacing: .25em; color: #fff; text-transform: uppercase; }
   #steam.on { opacity: 1; }
 
+
+  /* ---------- organism scanner + interactive scope ---------- */
+  #organism-scan { position: fixed; z-index: 12; display: none; pointer-events: none; transform: translate(14px, 14px); min-width: 170px; padding: 7px 10px; border: 1px solid var(--gfp); background: rgba(2,10,14,.9); color: var(--gfp); font: 10px/1.55 ui-monospace, Consolas, monospace; letter-spacing: .08em; text-transform: uppercase; box-shadow: 0 0 14px rgba(57,255,136,.2); }
+  #organism-scan.on { display: block; }
+  #organism-scan::before { content: "◈ SCAN LOCK"; display: block; color: var(--cyan); letter-spacing: .18em; }
+  .scope { cursor: pointer; user-select: none; }
+  .scope:focus-visible { outline: 2px solid var(--cyan); outline-offset: 6px; }
+  .scope-meta { margin-top: 5px; color: var(--cyan); font-size: 10px; line-height: 1.7; letter-spacing: .12em; }
+  #breach-flash { position: fixed; inset: 0; z-index: 180; pointer-events: none; opacity: 0; border: 10px solid #ff3333; box-shadow: inset 0 0 90px rgba(255,0,0,.5); }
+  #breach-flash.on { animation: breachFlash .22s steps(2,end) 7; }
+  @keyframes breachFlash { 50% { opacity: .85; background: rgba(255,0,0,.12); } }
+  .reboot { font-size: 15px; line-height: 1; padding: 5px 8px; }
+  @media (prefers-reduced-motion: reduce) { #breach-flash.on { animation: none; opacity: .35; } }
+
   /* ---------- intro v2: hint + breach mode ---------- */
   #intro { user-select: none; -webkit-user-select: none; touch-action: none; }
   #log { min-height: 118px; overflow: hidden; }
@@ -280,7 +294,7 @@
 <canvas id="fx" aria-hidden="true" style="position:fixed;inset:0;width:100%;height:100%;z-index:5;pointer-events:none"></canvas>
 <div class="grid" aria-hidden="true"></div>
 <div class="scan" aria-hidden="true"></div>
-<div class="vignette" aria-hidden="true"></div>
+<div class="vignette" aria-hidden="true"></div>\n<div id="organism-scan" aria-hidden="true"></div><div id="breach-flash" aria-hidden="true"></div>
 <div id="steam" aria-hidden="true">Autoclave Cycle // 121 °C · 15 PSI</div>
 
 <header class="top">
@@ -291,7 +305,7 @@
   <div class="status">
     <button id="fluoro-btn" class="tbtn" type="button" aria-pressed="false" title="Toggle GFP / mCherry fluorescence mode">Fluorescence: Off</button>
     <span class="hide-sm" id="clock">--:--:--</span>
-    <span><i class="dot"></i>System online</span>
+    <span id="system-online" title="Click to replay startup sequence"><i class="dot"></i>System online</span>\n    <button class="tbtn reboot" id="reboot-btn" type="button" title="Replay startup sequence" aria-label="Replay startup sequence">↻</button>
   </div>
 </header>
 
@@ -352,7 +366,11 @@
     </a>
   </div>
   <aside>
-    <div class="scope" aria-hidden="true"><canvas id="scope" width="440" height="440"></canvas>MAG 400&times;</div>
+    <div class="scope" id="scope-control" role="button" tabindex="0" aria-label="Microscope. Click to change magnification and imaging mode">
+      <canvas id="scope" width="440" height="440"></canvas>
+      <div id="scope-mag">MAG 400×</div>
+      <div class="scope-meta" id="scope-mode">PHASE CONTRAST · CLICK TO ADJUST</div>
+    </div>
     <div class="hud" id="alerts-panel">
       <div class="hud-head"><span>Inventory Alerts</span><b id="alert-count">0</b></div>
       <div class="alert-list" id="alert-list"></div>
@@ -527,6 +545,9 @@ const LAB = { fluoro: false };
   addEventListener('resize', resize); resize();
 
   let tx = null, clock = 0, phase = 0, last = 0, hover = false, pinned = false;
+  let scanTarget = null, scanPointer = { x: 0, y: 0 }, crisprUntil = 0;
+  const scanEl = document.getElementById('organism-scan');
+  window.triggerCrisprCut = () => { crisprUntil = performance.now() + 1900; SFX.pop(); };
   const WAITED_TX = ['divide', 'bloom', 'lattice', 'ripple'];
   const FORCED_TX = ['shatter', 'emp', 'swarm', 'purge'];
   window.playTransition = forced => {
@@ -556,6 +577,58 @@ const LAB = { fluoro: false };
     return best;
   }
 
+  function findOrganismAt(x, y) {
+    let best = null, bestD = Infinity;
+    for (const o of life) {
+      const radius = o.kind === 'fish' ? 54 * o.s : o.kind === 'phage' ? 40 * o.s : 38 * o.s;
+      const d = Math.hypot(o.x - x, o.y - y);
+      if (d < radius && d < bestD) { bestD = d; best = o; }
+    }
+    return best;
+  }
+  function organismLabel(o) {
+    if (o.kind === 'fish') {
+      const names = {
+        'wt': 'Danio rerio · Wild-Type',
+        'fli1:GFP': 'Danio rerio · Tg(fli1:GFP)',
+        'cmlc2:mCh': 'Danio rerio · Tg(cmlc2:mCherry)',
+        'ectopic:GFP': 'Danio rerio · GFP reporter',
+        'ectopic:mCh': 'Danio rerio · mCherry reporter',
+        'neural:CFP': 'Danio rerio · CFP neural line',
+        'somite:YFP': 'Danio rerio · YFP somite line'
+      };
+      return names[o.fishTag] || 'Danio rerio · Transgenic line';
+    }
+    if (o.kind === 'phage') return 'Bacteriophage · Click to lyse';
+    if (o.kind === 'bacterium') return 'Bacterium · Host cell';
+    return 'Virus-like particle · Background model';
+  }
+  function drawScanner() {
+    if (!scanTarget) return;
+    const x = scanTarget.x, y = scanTarget.y, r = scanTarget.kind === 'fish' ? 34 : 24;
+    front2d.save(); front2d.strokeStyle = '#39ff88'; front2d.fillStyle = '#39ff88';
+    front2d.shadowColor = '#39ff88'; front2d.shadowBlur = 10; front2d.lineWidth = 1;
+    front2d.beginPath(); front2d.arc(x, y, r, 0, Math.PI * 2); front2d.stroke();
+    const L = 9;
+    [[-1,-1],[1,-1],[-1,1],[1,1]].forEach(([sx,sy]) => {
+      front2d.beginPath(); front2d.moveTo(x + sx*r, y + sy*(r-L)); front2d.lineTo(x + sx*r, y + sy*r); front2d.lineTo(x + sx*(r-L), y + sy*r); front2d.stroke();
+    });
+    front2d.beginPath(); front2d.moveTo(x-4,y); front2d.lineTo(x+4,y); front2d.moveTo(x,y-4); front2d.lineTo(x,y+4); front2d.stroke();
+    front2d.restore();
+  }
+  function drawCrispr(ms) {
+    if (ms >= crisprUntil) return;
+    const g = geo(), y = H * .48, alpha = Math.min(1, (crisprUntil - ms) / 450);
+    back2d.save(); back2d.globalAlpha = alpha; back2d.globalCompositeOperation = 'destination-out';
+    back2d.fillRect(g.cx - 58, y - 7, 116, 14);
+    back2d.globalCompositeOperation = 'source-over';
+    back2d.strokeStyle = '#ff4d6d'; back2d.shadowColor = '#ff4d6d'; back2d.shadowBlur = 18; back2d.lineWidth = 3;
+    back2d.beginPath(); back2d.moveTo(g.cx - 30, y - 24); back2d.lineTo(g.cx + 30, y + 24);
+    back2d.moveTo(g.cx - 30, y + 24); back2d.lineTo(g.cx + 30, y - 24); back2d.stroke();
+    back2d.fillStyle = '#ff4d6d'; back2d.font = '10px ui-monospace, monospace'; back2d.textAlign = 'center';
+    back2d.fillText('CAS9 // CUT SITE', g.cx, y - 34); back2d.restore();
+  }
+
   function triggerPhageAttack(phage) {
     if (!phage) phage = life.find(o => o.kind === 'phage' && !o.attack);
     if (!phage) {
@@ -573,11 +646,23 @@ const LAB = { fluoro: false };
   window.triggerPhageAttack = () => triggerPhageAttack(null);
 
   addEventListener('pointermove', e => {
-    const overPhage = e.pointerType === 'mouse' && !e.target.closest('a,button,input,aside,header,.gene,.searchbox,#intro,#term') && !!findPhageAt(e.clientX, e.clientY);
-    hover = e.pointerType === 'mouse' && onHelix(e);
+    const blocked = e.target.closest('a,button,input,aside,header,.gene,.searchbox,#intro,#term,#scope-control');
+    hover = e.pointerType === 'mouse' && !blocked && onHelix(e);
+    scanTarget = e.pointerType === 'mouse' && !blocked && !document.body.classList.contains('pre')
+      ? findOrganismAt(e.clientX, e.clientY) : null;
+    scanPointer = { x: e.clientX, y: e.clientY };
+    if (scanTarget) {
+      scanEl.textContent = organismLabel(scanTarget);
+      scanEl.style.left = Math.min(innerWidth - 210, e.clientX) + 'px';
+      scanEl.style.top = Math.min(innerHeight - 62, e.clientY) + 'px';
+      scanEl.classList.add('on');
+    } else scanEl.classList.remove('on');
+    const overPhage = scanTarget && scanTarget.kind === 'phage';
     document.body.style.cursor = (hover || overPhage) ? 'pointer' : '';
   });
-  document.documentElement.addEventListener('pointerleave', () => { hover = false; });
+  document.documentElement.addEventListener('pointerleave', () => {
+    hover = false; scanTarget = null; scanEl.classList.remove('on'); document.body.style.cursor = '';
+  });
 
   addEventListener('click', e => {
     if (document.body.classList.contains('pre')) return;
@@ -1048,10 +1133,12 @@ const LAB = { fluoro: false };
     phase += dt * .65; if (!document.body.classList.contains('pre')) clock += dt * .6;
     if (tx !== null) { if (!runTransition(ms)) tx = null; } else network();
     helix(phase, clock);
+    drawCrispr(ms);
     if (!document.body.classList.contains('pre')) {
       organisms(dt * .85);
       drawBursts(dt);
       front2d.clearRect(0, 0, W, H); ctx = W >= 1000 ? front2d : back2d; drawProtein(dt * .6); ctx = back2d;
+      drawScanner();
     }
     if (!reduce) requestAnimationFrame(frame);
   }
@@ -1064,7 +1151,8 @@ const LAB = { fluoro: false };
   const tick = () => clock.textContent = new Date().toLocaleTimeString('en-GB');
   tick(); setInterval(tick, 1000);
   let s = ''; for (let i = 0; i < 260; i++) s += 'ATGC'[Math.random() * 4 | 0] + (i % 4 === 3 ? ' ' : '');
-  document.getElementById('seq').textContent = 'SEQ // ' + s;
+  document.getElementById('seq').textContent = 'SEQ // ' + s +
+    '   //   LATEST PUB: J. GLOB. ANTIMICROB. RESIST. 2026   //   UNITS ONLINE: 3   //   ACTIVE GENE: GFP   //   ';
 })();
 
 /* ===== Inventory: Stats and Alerts Panel ===== */
@@ -1145,12 +1233,27 @@ const LAB = { fluoro: false };
   }
 })();
 
+/* ===== Startup replay trigger ===== */
+(function () {
+  function replayIntro() {
+    const u = new URL(location.href);
+    u.searchParams.set('intro', '1');
+    location.assign(u.href);
+  }
+  document.getElementById('reboot-btn').addEventListener('click', replayIntro);
+  document.getElementById('system-online').addEventListener('click', replayIntro);
+  document.getElementById('system-online').style.cursor = 'pointer';
+})();
+
 /* ===== Intro sequence ===== */
 (function () {
   const intro = document.getElementById('intro'), body = document.body;
   const finishPage = () => body.classList.remove('pre');
   let seen = false; try { seen = localStorage.getItem('introSeen.v2'); } catch (e) {}
-  if (/[?&]intro/.test(location.search)) seen = false;          // add ?intro to the URL to replay
+  if (/[?&]intro(?:=1)?(?:&|$)/.test(location.search)) {
+    seen = false;
+    try { history.replaceState(null, '', location.pathname + location.hash); } catch (e) {}
+  }
   if (seen || matchMedia('(prefers-reduced-motion: reduce)').matches) { intro.remove(); finishPage(); return; }
   try { localStorage.setItem('introSeen.v2', '1'); } catch (e) {}
 
@@ -1273,17 +1376,38 @@ const LAB = { fluoro: false };
   requestAnimationFrame(loop);
 })();
 
-/* ===== Microscope & tab title ===== */
+/* ===== Interactive microscope & tab title ===== */
 (function () {
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const c = document.getElementById('scope').getContext('2d');
+  const canvas = document.getElementById('scope');
+  const c = canvas.getContext('2d');
+  const control = document.getElementById('scope-control');
+  const magLabel = document.getElementById('scope-mag');
+  const modeLabel = document.getElementById('scope-mode');
+  const mags = ['100×', '400×', '1000× OIL'];
+  const modes = ['PHASE CONTRAST', 'DUAL-CHANNEL FLUORESCENCE'];
+  let mag = 1, mode = 0;
   const cells = Array.from({ length: 11 }, (_, i) => ({ x: Math.random() * 440, y: Math.random() * 440, r: 18 + Math.random() * 28, v: .15 + Math.random() * .4, p: Math.random() * 6, mch: i % 2 === 1 }));
-  (function draw(ms) {
-    c.fillStyle = LAB.fluoro ? '#020503' : '#0a1626'; c.fillRect(0, 0, 440, 440);
+  function advanceScope(switchMode = false) {
+    if (switchMode) mode = (mode + 1) % modes.length;
+    else mag = (mag + 1) % mags.length;
+    magLabel.textContent = 'MAG ' + mags[mag];
+    modeLabel.textContent = modes[mode] + ' · SHIFT-CLICK TO SWITCH MODE';
+    SFX.blip();
+  }
+  control.addEventListener('click', e => advanceScope(e.shiftKey));
+  control.addEventListener('keydown', e => {
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); advanceScope(e.shiftKey); }
+  });
+  function draw(ms) {
+    const dual = mode === 1 || LAB.fluoro;
+    const zoom = [0.72, 1, 1.42][mag];
+    c.fillStyle = dual ? '#020503' : '#0a1626'; c.fillRect(0, 0, 440, 440);
+    c.save(); c.translate(220, 220); c.scale(zoom, zoom); c.translate(-220, -220);
     for (const k of cells) {
       k.x += k.v; k.y += Math.sin(ms / 1400 + k.p) * .25; if (k.x - k.r > 440) k.x = -k.r;
       c.save();
-      if (LAB.fluoro) {
+      if (dual) {
         const col = k.mch ? '#ff4d6d' : '#39ff88';
         c.shadowColor = col; c.shadowBlur = 16;
         c.fillStyle = k.mch ? 'rgba(255,77,109,.28)' : 'rgba(57,255,136,.28)';
@@ -1293,16 +1417,17 @@ const LAB = { fluoro: false };
       }
       c.lineWidth = 2;
       c.beginPath(); c.ellipse(k.x, k.y, k.r, k.r * (.8 + Math.sin(ms / 900 + k.p) * .08), k.p, 0, 6.283); c.fill(); c.stroke();
-      c.fillStyle = LAB.fluoro ? (k.mch ? '#ff99ac' : '#a8ffcb') : 'rgba(127,140,255,.65)';
+      c.fillStyle = dual ? (k.mch ? '#ff99ac' : '#a8ffcb') : 'rgba(127,140,255,.65)';
       c.beginPath(); c.arc(k.x + k.r * .2, k.y, k.r * .3, 0, 6.283); c.fill();
       c.restore();
     }
-    c.strokeStyle = LAB.fluoro ? 'rgba(57,255,136,.35)' : 'rgba(230,240,255,.45)'; c.lineWidth = 1.5; c.beginPath();
+    c.restore();
+    c.strokeStyle = dual ? 'rgba(57,255,136,.35)' : 'rgba(230,240,255,.45)'; c.lineWidth = 1.5; c.beginPath();
     c.moveTo(220, 0); c.lineTo(220, 440); c.moveTo(0, 220); c.lineTo(440, 220); c.stroke();
     c.beginPath(); c.arc(220, 220, 40, 0, 6.283); c.stroke();
     if (!still) requestAnimationFrame(draw);
-  })(0);
-
+  }
+  requestAnimationFrame(draw);
   const title = document.title;
   document.addEventListener('visibilitychange', () => { document.title = document.hidden ? 'Signal lost… return to AzizLab' : title; });
 })();
@@ -1360,6 +1485,13 @@ const LAB = { fluoro: false };
   render();
 })();
 
+/* ===== Global red-alert effect ===== */
+window.triggerBreachAlert = () => {
+  const flash = document.getElementById('breach-flash');
+  flash.classList.remove('on'); void flash.offsetWidth; flash.classList.add('on');
+  setTimeout(() => flash.classList.remove('on'), 1700);
+};
+
 /* ===== Secret Terminal ===== */
 (function () {
   const modal = document.getElementById('term'), out = document.getElementById('term-out');
@@ -1402,7 +1534,7 @@ const LAB = { fluoro: false };
     const arg = rest.join('');
     switch (cmd.toLowerCase()) {
       case 'help':
-        log('Commands: transcribe <DNA>, autoclave, phage, fluoro, gfp, status, clear, exit');
+        log('Commands: transcribe <DNA>, autoclave, phage, fluoro, gfp, crispr, breach, inventory, status, clear, exit');
         break;
       case 'transcribe': {
         const seq = (arg || GENE.seq).toUpperCase().replace(/[^ATGC]/g, '');
@@ -1427,6 +1559,20 @@ const LAB = { fluoro: false };
         window.setFluoro();
         log('Fluorescence excitation toggled: ' + (LAB.fluoro ? 'GFP / mCherry ACTIVE' : 'OFF'), 'ok');
         break;
+      case 'crispr':
+        if (window.triggerCrisprCut) window.triggerCrisprCut();
+        log('CRISPR-Cas9 guide locked. Visual DNA cleavage event triggered.', 'ok');
+        break;
+      case 'breach':
+        if (window.triggerBreachAlert) window.triggerBreachAlert();
+        log('SECURITY BREACH // RED ALERT STROBE ENGAGED.', 'warn');
+        break;
+      case 'inventory': {
+        const count = document.getElementById('alert-count')?.textContent || '0';
+        const rows = [...document.querySelectorAll('#alert-list .alert-row')].map(el => el.textContent.trim()).join(' | ');
+        log(`FRIDGE / BOX SUMMARY: ${rows || 'No saved inventory records'} | ALERT COUNT: ${count}`, 'ok');
+        break;
+      }
       case 'status':
         log(`Active gene: ${GENE.seq} | Fluorescence: ${LAB.fluoro ? 'ON' : 'OFF'} | Clearance: Level 4`, 'ok');
         break;
