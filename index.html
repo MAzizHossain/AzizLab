@@ -50,18 +50,6 @@
   .hint-bar kbd { border: 1px solid var(--line); padding: 1px 6px; color: var(--cyan); background: rgba(8,14,26,.8); }
   .rule { width: 120px; height: 2px; margin: 22px 0 28px; background: linear-gradient(90deg, var(--cyan), transparent); }
 
-  /* ---------- quick inventory search ---------- */
-  .searchbox { max-width: 760px; margin-bottom: 22px; border: 1px solid var(--line); background: rgba(8,14,26,.84); backdrop-filter: blur(8px); padding: 10px 14px; }
-  .searchrow { display: flex; align-items: center; gap: 10px; font: 12px/1 ui-monospace, Consolas, monospace; }
-  .searchrow label { color: var(--cyan); letter-spacing: .16em; text-transform: uppercase; white-space: nowrap; }
-  .searchrow input { flex: 1; min-width: 0; background: transparent; border: 0; border-bottom: 1px solid var(--line); color: var(--ice); font: 13px/1.6 ui-monospace, Consolas, monospace; padding: 4px 2px; outline: none; }
-  .searchrow input:focus { border-bottom-color: var(--cyan); }
-  #sresults { margin-top: 8px; display: grid; gap: 6px; font: 12px/1.5 ui-monospace, Consolas, monospace; }
-  #sresults:empty { display: none; }
-  .sitem { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 6px 8px; background: rgba(14,24,42,.65); border-left: 2px solid var(--cyan); }
-  .sitem .sloc { color: var(--cyan); }
-  .sitem .smeta { color: var(--steel); font-size: 11px; }
-
   /* ---------- panels ---------- */
   .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 22px; max-width: 760px; }
   .card { position: relative; display: block; padding: 26px 26px 24px; color: inherit; text-decoration: none;
@@ -215,16 +203,51 @@
   .ctx-box::after { bottom: 8px; right: 8px; border-left: 0; border-top: 0; }
   .ctx-ring { position: relative; width: 108px; height: 108px; margin: 0 auto 14px; display: grid; place-items: center; }
   .ctx-ring svg.ctx-arc { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
-  .ctx-ring circle.ctx-prog { fill: none; stroke: var(--cyan); stroke-width: 2.5; stroke-dasharray: 289; stroke-dashoffset: 289; transition: stroke-dashoffset 1s cubic-bezier(.25,.8,.25,1); filter: drop-shadow(0 0 6px var(--cyan)); }
+  .ctx-ring circle.ctx-prog { fill: none; stroke: var(--cyan); stroke-width: 2.5; stroke-dasharray: 289; stroke-dashoffset: 289; transition: stroke-dashoffset 3.2s cubic-bezier(.22,.8,.28,1); filter: drop-shadow(0 0 6px var(--cyan)); }
   .ctx-ring svg.ctx-ico { width: 46px; height: 46px; stroke: var(--cyan); fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 0 8px rgba(76,201,255,.5)); }
   .ctx-code { font-size: 11px; letter-spacing: .26em; color: var(--steel); text-transform: uppercase; }
   .ctx-title { margin: 8px 0 12px; font-size: 17px; letter-spacing: .16em; color: #fff; text-transform: uppercase; }
-  .ctx-log { min-height: 46px; text-align: left; font-size: 11px; line-height: 1.85; letter-spacing: .08em; color: var(--steel); text-transform: uppercase; }
+  .ctx-log { min-height: 92px; text-align: left; font-size: 11px; line-height: 1.85; letter-spacing: .08em; color: var(--steel); text-transform: uppercase; }
   .ctx-log .ok { float: right; color: var(--cyan); }
   .ctx-bar { height: 3px; margin-top: 10px; background: rgba(120,170,230,.18); }
-  .ctx-bar i { display: block; height: 100%; width: 0; background: var(--cyan); box-shadow: 0 0 10px var(--cyan); transition: width 1s cubic-bezier(.25,.8,.25,1); }
+  .ctx-bar i { display: block; height: 100%; width: 0; background: var(--cyan); box-shadow: 0 0 10px var(--cyan); transition: width 3.2s cubic-bezier(.22,.8,.28,1); }
   #ctx-skip { margin-top: 14px; background: none; border: 1px solid var(--line); color: var(--steel); padding: 5px 12px; font: 10px ui-monospace, Consolas, monospace; letter-spacing: .2em; text-transform: uppercase; cursor: pointer; }
   #ctx-skip:hover { color: var(--cyan); border-color: var(--cyan); }
+
+  /* ---------- inventory cryo-vault opening sequence ---------- */
+  #vault-tx { position: fixed; inset: 0; z-index: 230; display: none; place-items: center; overflow: hidden; background: radial-gradient(circle at 50% 50%, #103252, #030912 72%); font-family: ui-monospace, Consolas, monospace; }
+  #vault-tx.on { display: grid; }
+  .vdoor { position: absolute; top: 0; bottom: 0; width: 50%; z-index: 2; transition: transform 1.05s cubic-bezier(.78,0,.18,1);
+    background: repeating-linear-gradient(-45deg, rgba(76,201,255,.045) 0 14px, transparent 14px 28px), linear-gradient(180deg, #0b1424, #050a14 50%, #091220); }
+  .vdoor.l { left: 0; border-right: 2px solid var(--cyan); box-shadow: inset -24px 0 40px rgba(0,0,0,.7), 4px 0 22px rgba(76,201,255,.35); }
+  .vdoor.r { right: 0; border-left: 2px solid var(--cyan); box-shadow: inset 24px 0 40px rgba(0,0,0,.7), -4px 0 22px rgba(76,201,255,.35); }
+  .vdoor::before { content: ""; position: absolute; top: 18px; bottom: 18px; width: 10px; border: 1px solid rgba(76,201,255,.22); background: rgba(76,201,255,.06); }
+  .vdoor.l::before { right: 16px; } .vdoor.r::before { left: 16px; }
+  #vault-tx.open .vdoor.l { transform: translateX(-103%); }
+  #vault-tx.open .vdoor.r { transform: translateX(103%); }
+  .vmist { position: absolute; inset: 0; z-index: 3; pointer-events: none; opacity: 0; background: radial-gradient(ellipse at 50% 55%, rgba(205,240,255,.38), rgba(76,201,255,.14), transparent 72%); transition: opacity .6s ease; }
+  #vault-tx.vent .vmist { opacity: 1; }
+  #vault-tx.open .vmist { opacity: .2; }
+  .vcore { position: relative; z-index: 4; width: min(420px, 90vw); text-align: center; transition: opacity .45s ease, transform .45s ease; }
+  #vault-tx.open .vcore { opacity: 0; transform: scale(1.08); }
+  .vwheel-wrap { position: relative; width: 196px; height: 196px; margin: 0 auto 18px; display: grid; place-items: center; }
+  .vwheel-svg { width: 100%; height: 100%; overflow: visible; }
+  #vwheel { transform-origin: 100px 100px; transition: transform 1.2s cubic-bezier(.45,.05,.25,1); }
+  #vault-tx.spin #vwheel { transform: rotate(240deg); }
+  .vpin { transition: transform .35s ease, fill .25s ease; fill: #182b47; stroke: var(--cyan); stroke-width: 1.5; }
+  .vpin.off { fill: var(--cyan); filter: drop-shadow(0 0 8px var(--cyan)); }
+  .vpin.p0.off { transform: translateY(-14px); } .vpin.p1.off { transform: translateX(14px); }
+  .vpin.p2.off { transform: translateY(14px); } .vpin.p3.off { transform: translateX(-14px); }
+  .vbadge { font-size: 11px; letter-spacing: .28em; color: var(--cyan); text-transform: uppercase; }
+  .vtitle { margin: 8px 0 12px; font-size: 20px; letter-spacing: .22em; color: #fff; text-transform: uppercase; }
+  .vlog { min-height: 76px; text-align: left; padding: 10px 14px; border: 1px solid var(--line); background: rgba(4,9,18,.86); font-size: 11px; line-height: 1.85; letter-spacing: .08em; color: var(--steel); text-transform: uppercase; }
+  .vlog .ok { float: right; color: var(--gfp); }
+  .vchamber { position: relative; z-index: 1; text-align: center; opacity: 0; transform: scale(.92); transition: opacity .6s ease .25s, transform .6s ease .25s; }
+  #vault-tx.open .vchamber { opacity: 1; transform: scale(1); }
+  .vchamber strong { display: block; font-size: clamp(22px, 5vw, 34px); font-weight: 300; letter-spacing: .28em; color: #fff; text-shadow: 0 0 24px rgba(76,201,255,.8); text-transform: uppercase; }
+  .vchamber span { display: block; margin-top: 8px; font-size: 12px; letter-spacing: .28em; color: var(--cyan); text-transform: uppercase; }
+  #vskip { position: absolute; z-index: 6; right: 22px; bottom: 20px; background: rgba(4,9,18,.75); border: 1px solid var(--line); color: var(--steel); padding: 7px 13px; font: 11px ui-monospace, Consolas, monospace; letter-spacing: .2em; text-transform: uppercase; cursor: pointer; }
+  #vskip:hover { color: var(--cyan); border-color: var(--cyan); }
 </style>
 </head>
 <body class="pre">
@@ -278,14 +301,6 @@
   <p class="tag">Advanced laboratory workspace for genetics, cell biology and experimental research.</p>
   <div class="hint-bar">Click a bacteriophage to trigger lysis · Press <kbd>`</kbd> for secret terminal</div>
   <div class="rule"></div>
-
-  <div class="searchbox">
-    <div class="searchrow">
-      <label for="inv-search">Reagent Lookup //</label>
-      <input id="inv-search" type="search" placeholder="Search reagent, chemical, or equipment (reads Inventory)..." autocomplete="off">
-    </div>
-    <div id="sresults" aria-live="polite"></div>
-  </div>
 
   <div class="layout">
   <div class="cards">
@@ -398,6 +413,42 @@
   </div>
 </div>
 
+<!-- Cryo-Vault Opening Sequence (Inventory) -->
+<div id="vault-tx" aria-hidden="true">
+  <div class="vdoor l"></div>
+  <div class="vdoor r"></div>
+  <div class="vmist"></div>
+  <div class="vchamber">
+    <strong>Vault Unsealed</strong>
+    <span>Cryo-Storage −80.0 °C // Access Granted</span>
+  </div>
+  <div class="vcore">
+    <div class="vwheel-wrap">
+      <svg class="vwheel-svg" viewBox="0 0 200 200">
+        <circle cx="100" cy="100" r="92" fill="#06101f" stroke="rgba(76,201,255,.35)" stroke-width="2" stroke-dasharray="6 6"/>
+        <circle cx="100" cy="100" r="76" fill="none" stroke="var(--cyan)" stroke-width="2"/>
+        <rect class="vpin p0" id="vp0" x="94" y="4" width="12" height="20" rx="2"/>
+        <rect class="vpin p1" id="vp1" x="176" y="94" width="20" height="12" rx="2"/>
+        <rect class="vpin p2" id="vp2" x="94" y="176" width="12" height="20" rx="2"/>
+        <rect class="vpin p3" id="vp3" x="4" y="94" width="20" height="12" rx="2"/>
+        <g id="vwheel">
+          <circle cx="100" cy="100" r="56" fill="#0a192e" stroke="var(--cyan)" stroke-width="3"/>
+          <line x1="100" y1="44" x2="100" y2="156" stroke="var(--cyan)" stroke-width="4"/>
+          <line x1="44" y1="100" x2="156" y2="100" stroke="var(--cyan)" stroke-width="4"/>
+          <line x1="60" y1="60" x2="140" y2="140" stroke="rgba(76,201,255,.55)" stroke-width="2.5"/>
+          <line x1="140" y1="60" x2="60" y2="140" stroke="rgba(76,201,255,.55)" stroke-width="2.5"/>
+          <circle cx="100" cy="100" r="18" fill="#040812" stroke="var(--cyan)" stroke-width="2.5"/>
+          <circle cx="100" cy="100" r="6" fill="var(--cyan)"/>
+        </g>
+      </svg>
+    </div>
+    <div class="vbadge">ID // INV-02 · CRYO-VAULT</div>
+    <div class="vtitle" id="vtitle">Unsealing Vault</div>
+    <div class="vlog" id="vlog"></div>
+  </div>
+  <button id="vskip" type="button">Skip &#9656;</button>
+</div>
+
 <script>
 /* ===== Gene model ===== */
 const GENE = (function () {
@@ -475,8 +526,20 @@ const LAB = { fluoro: false };
   }
   addEventListener('resize', resize); resize();
 
-  let born = null, clock = 0, phase = 0, last = 0, hover = false, pinned = false;
-  window.divideCells = () => { born = performance.now(); };
+  let tx = null, clock = 0, phase = 0, last = 0, hover = false, pinned = false;
+  const WAITED_TX = ['divide', 'bloom', 'lattice', 'ripple'];
+  const FORCED_TX = ['shatter', 'emp', 'swarm', 'purge'];
+  window.playTransition = forced => {
+    const pool = forced ? FORCED_TX : WAITED_TX;
+    const kind = pool[Math.random() * pool.length | 0];
+    const sparks = Array.from({ length: 42 }, (_, i) => {
+      const a = (i / 42) * 6.283 + (Math.random() - .5) * .3, sp = 140 + Math.random() * 340;
+      return { a, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, r: 3 + Math.random() * 7, rot: Math.random() * 6.28, vr: (Math.random() - .5) * 9 };
+    });
+    tx = { kind, start: performance.now(), sparks };
+    if (forced) SFX.pop(); else SFX.chime();
+  };
+  window.divideCells = () => window.playTransition(false);
   const geo = () => { const wide = W >= 1380; return { wide, cx: wide ? W - 128 : W * 0.5, R: wide ? 66 : 54 }; };
   const onHelix = e => { const g = geo(); return Math.abs(e.clientX - g.cx) < g.R + 44 && e.clientY > 60 && !e.target.closest('a,button,input,aside,header,.gene,.searchbox,#intro,#term'); };
 
@@ -529,19 +592,138 @@ const LAB = { fluoro: false };
     ctx.beginPath(); ctx.arc(x, y, r, 0, 6.283); ctx.fill(); ctx.stroke();
     ctx.fillStyle = 'rgba(127,140,255,.8)'; ctx.beginPath(); ctx.arc(x, y, r * .35, 0, 6.283); ctx.fill(); ctx.globalAlpha = 1;
   }
-  function division(ms) {
-    const s = (ms - born) / 1000, ease = v => { v = Math.max(0, Math.min(1, v)); return v * v * (3 - 2 * v); };
-    const cx = W / 2, cy = H / 2, a = ease((s - .5) / .6), b = ease((s - 1.2) / .6), m = ease((s - 1.9) / 1.3);
-    const quad = i => ({ x: cx + (i % 2 ? 1 : -1) * 70 * a, y: cy + (i < 2 ? -1 : 1) * 60 * b });
-    if (m === 0) {
-      const r = 52 * ease(s / .4) * (1 - .18 * a - .12 * b);
-      for (let i = 0; i < 4; i++) { const q = quad(i); cell(q.x, q.y, r, 1); }
-      return true;
+  function runTransition(ms) {
+    const s = (ms - tx.start) / 1000, ease = v => { v = Math.max(0, Math.min(1, v)); return v * v * (3 - 2 * v); };
+    const cx = W / 2, cy = H / 2, k = tx.kind;
+    if (k === 'divide') {
+      const a = ease((s - .5) / .6), b = ease((s - 1.2) / .6), m = ease((s - 1.9) / 1.3);
+      const quad = i => ({ x: cx + (i % 2 ? 1 : -1) * 70 * a, y: cy + (i < 2 ? -1 : 1) * 60 * b });
+      if (m === 0) {
+        const r = 52 * ease(s / .4) * (1 - .18 * a - .12 * b);
+        for (let i = 0; i < 4; i++) { const q = quad(i); cell(q.x, q.y, r, 1); }
+        return true;
+      }
+      for (let i = 0; i < 4; i++) { const q = quad(i); cell(q.x, q.y, 36 * (1 - m), 1 - m); }
+      ctx.fillStyle = `rgba(150,200,255,${1 - .45 * m})`;
+      nodes.forEach((p, i) => { const q = quad(i % 4); ctx.beginPath(); ctx.arc(q.x + (p.x - q.x) * m, q.y + (p.y - q.y) * m, p.r + 3 * (1 - m), 0, 6.283); ctx.fill(); });
+      return m < 1;
     }
-    for (let i = 0; i < 4; i++) { const q = quad(i); cell(q.x, q.y, 36 * (1 - m), 1 - m); }
-    ctx.fillStyle = `rgba(150,200,255,${1 - .45 * m})`;
-    nodes.forEach((p, i) => { const q = quad(i % 4); ctx.beginPath(); ctx.arc(q.x + (p.x - q.x) * m, q.y + (p.y - q.y) * m, p.r + 3 * (1 - m), 0, 6.283); ctx.fill(); });
-    return m < 1;
+    if (k === 'bloom') {
+      const p = clamp(s / 2.8), maxR = Math.hypot(cx, cy);
+      for (let w = 0; w < 3; w++) {
+        const wp = clamp((s - w * .35) / 1.8);
+        if (wp > 0 && wp < 1) {
+          ctx.strokeStyle = w % 2 ? `rgba(57,255,136,${(1 - wp) * .65})` : `rgba(76,201,255,${(1 - wp) * .8})`;
+          ctx.lineWidth = 2.5 * (1 - wp); ctx.beginPath(); ctx.arc(cx, cy, wp * maxR * .75, 0, 6.283); ctx.stroke();
+        }
+      }
+      const m = ease((s - .7) / 1.9);
+      nodes.forEach((n, i) => {
+        const ang = i * .45 + s * 1.4, rad = 28 * (1 - m);
+        const sx = cx + Math.cos(ang) * rad, sy = cy + Math.sin(ang) * rad;
+        dot(mix(sx, n.x, m), mix(sy, n.y, m), mix(4.5, n.r, m), i % 3 ? '#4cc9ff' : '#39ff88', .9);
+      });
+      ctx.globalAlpha = 1;
+      return p < 1;
+    }
+    if (k === 'lattice') {
+      const p = clamp(s / 2.6), rad = ease(p) * Math.hypot(cx, cy) * 1.1;
+      ctx.strokeStyle = `rgba(76,201,255,${(1 - p) * .5})`; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(cx, cy, rad, 0, 6.283); ctx.stroke();
+      for (let i = 0; i < nodes.length; i++) {
+        const a = nodes[i], da = Math.hypot(a.x - cx, a.y - cy);
+        if (da > rad) continue;
+        dot(a.x, a.y, a.r + (1 - p) * 2.5, '#4cc9ff', .85);
+        for (let j = i + 1; j < nodes.length; j++) {
+          const b = nodes[j];
+          if (Math.hypot(b.x - cx, b.y - cy) <= rad && Math.hypot(a.x - b.x, a.y - b.y) < 170) {
+            line(a.x, a.y, b.x, b.y, '#4cc9ff', (1 - p * .6) * .35, 1);
+          }
+        }
+      }
+      ctx.globalAlpha = 1;
+      return p < 1;
+    }
+    if (k === 'ripple') {
+      const p = clamp(s / 2.8);
+      for (let r = 0; r < 5; r++) {
+        const rp = clamp((s - r * .28) / 1.7);
+        if (rp > 0 && rp < 1) {
+          ctx.strokeStyle = `rgba(94,230,168,${(1 - rp) * .55})`; ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.arc(cx, cy, rp * Math.min(W, H) * .65, 0, 6.283); ctx.stroke();
+        }
+      }
+      tx.sparks.slice(0, 20).forEach((sp, i) => {
+        const dp = ease(s / 2.4), x = cx + sp.vx * dp * .8, y = cy + sp.vy * dp * .8;
+        cell(x, y, sp.r * (1.2 - dp * .5), (1 - p) * .85);
+      });
+      return p < 1;
+    }
+    if (k === 'shatter') {
+      const p = clamp(s / 2.4), fade = 1 - clamp((p - .5) / .5);
+      for (let i = 0; i < 14; i++) {
+        const a = (i / 14) * 6.283 + .2, len = ease(Math.min(1, s / .4)) * Math.hypot(cx, cy) * .9;
+        line(cx, cy, cx + Math.cos(a) * len, cy + Math.sin(a) * len, '#ff4d4d', fade * .55, 1.5);
+      }
+      tx.sparks.forEach((sp, i) => {
+        const x = cx + sp.vx * s * 1.15, y = cy + sp.vy * s * 1.15;
+        ctx.save(); ctx.translate(x, y); ctx.rotate(sp.rot + sp.vr * s);
+        ctx.globalAlpha = fade; ctx.fillStyle = i % 3 ? 'rgba(255,77,77,.65)' : 'rgba(255,196,107,.7)';
+        ctx.strokeStyle = '#ff6b6b'; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(-sp.r, -sp.r * .5); ctx.lineTo(sp.r, 0); ctx.lineTo(-sp.r * .3, sp.r); ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.restore();
+      });
+      ctx.globalAlpha = 1;
+      return p < 1;
+    }
+    if (k === 'emp') {
+      const p = clamp(s / 2.3), fade = 1 - p;
+      for (let w = 0; w < 3; w++) {
+        const wp = clamp((s - w * .22) / 1.1);
+        if (wp > 0 && wp < 1) {
+          ctx.strokeStyle = w === 0 ? `rgba(255,77,77,${(1 - wp) * .9})` : `rgba(255,160,90,${(1 - wp) * .7})`;
+          ctx.lineWidth = 4 * (1 - wp); ctx.beginPath(); ctx.arc(cx, cy, wp * Math.hypot(cx, cy), 0, 6.283); ctx.stroke();
+        }
+      }
+      for (let g = 0; g < 8; g++) {
+        if (Math.random() < .65 * fade) {
+          ctx.fillStyle = `rgba(255,77,77,${.18 * fade})`;
+          ctx.fillRect(0, Math.random() * H, W, 3 + Math.random() * 14);
+        }
+      }
+      nodes.forEach(n => dot(n.x + (Math.random() - .5) * 14 * fade, n.y, n.r + 1.5 * fade, '#ff4d4d', .85));
+      ctx.globalAlpha = 1;
+      return p < 1;
+    }
+    if (k === 'swarm') {
+      const p = clamp(s / 2.6), fade = 1 - clamp((p - .6) / .4);
+      tx.sparks.slice(0, 18).forEach((sp, i) => {
+        const d = ease(Math.min(1, s / 2.0)) * (160 + (i % 4) * 110);
+        const a = sp.a + s * 1.1, x = cx + Math.cos(a) * d, y = cy + Math.sin(a) * d;
+        ctx.save(); ctx.translate(x, y); ctx.rotate(a); ctx.globalAlpha = fade;
+        ctx.strokeStyle = '#ff4d6d'; ctx.fillStyle = 'rgba(255,77,77,.28)'; ctx.lineWidth = 1.6;
+        ctx.beginPath(); ctx.moveTo(0, -14); ctx.lineTo(8, -8); ctx.lineTo(8, 0); ctx.lineTo(0, 5); ctx.lineTo(-8, 0); ctx.lineTo(-8, -8); ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(0, 5); ctx.lineTo(0, 16); ctx.moveTo(0, 16); ctx.lineTo(-7, 21); ctx.moveTo(0, 16); ctx.lineTo(7, 21); ctx.stroke();
+        ctx.restore();
+      });
+      ctx.globalAlpha = 1;
+      return p < 1;
+    }
+    /* 'purge': emergency thermal decontamination sweep */
+    const p = clamp(s / 2.4), fade = 1 - clamp((p - .6) / .4);
+    const sweepY = ease(Math.min(1, s / 1.5)) * H;
+    const grad = ctx.createLinearGradient(0, sweepY - 80, 0, sweepY + 80);
+    grad.addColorStop(0, 'transparent');
+    grad.addColorStop(.5, `rgba(255,77,77,${.45 * fade})`);
+    grad.addColorStop(1, 'transparent');
+    ctx.fillStyle = grad; ctx.fillRect(0, sweepY - 80, W, 160);
+    line(0, sweepY, W, sweepY, '#ff9a9a', fade * .9, 2);
+    tx.sparks.forEach(sp => {
+      const y = (sweepY - Math.abs(sp.vy) * .35 * s + H) % H, x = cx + sp.vx * .9;
+      dot(x, y, 2.5, '#ffc46b', fade * .8);
+    });
+    ctx.globalAlpha = 1;
+    return p < 1;
   }
 
   function network() {
@@ -632,11 +814,15 @@ const LAB = { fluoro: false };
     if (p.age > 22) protein = null;
   }
 
+  const FISH_TAGS = ['wt', 'fli1:GFP', 'cmlc2:mCh', 'ectopic:GFP', 'ectopic:mCh', 'neural:CFP', 'somite:YFP'];
   function spawn() {
     const kind = ['fish', 'bacterium', 'phage', 'virus'][Math.random() * 4 | 0], left = Math.random() < .5;
+    const fishTag = kind === 'fish' ? FISH_TAGS[Math.random() * FISH_TAGS.length | 0] : null;
+    const patches = kind === 'fish' ? Array.from({ length: 4 }, () => ({ x: -20 + Math.random() * 44, y: -7 + Math.random() * 14, r: 3 + Math.random() * 4 })) : null;
     life.push({ kind, x: left ? -70 : W + 70, y: 90 + Math.random() * (H - 180), a: (left ? 0 : Math.PI) + (Math.random() - .5) * .9,
       v: kind === 'fish' ? 55 + Math.random() * 40 : 22 + Math.random() * 28, s: .75 + Math.random() * .55, age: 0, turn: 0,
-      fp: kind === 'bacterium' ? 'gfp' : kind === 'phage' || kind === 'virus' ? 'mch' : (Math.random() < .5 ? 'gfp' : 'mch') });
+      fishTag, patches,
+      fp: kind === 'bacterium' ? 'gfp' : kind === 'phage' || kind === 'virus' ? 'mch' : (fishTag && /mCh/i.test(fishTag) ? 'mch' : fishTag === 'wt' ? 'wt' : 'gfp') });
   }
 
   function spawnBurst(x, y, color, count = 16) {
@@ -699,8 +885,8 @@ const LAB = { fluoro: false };
       }
 
       ctx.save(); ctx.translate(o.x, o.y);
-      if (LAB.fluoro) {
-        const glow = o.fp === 'gfp' ? '#39ff88' : '#ff4d6d';
+      if (LAB.fluoro && o.fp !== 'wt') {
+        const glow = o.fishTag === 'neural:CFP' ? '#4cc9ff' : o.fishTag === 'somite:YFP' ? '#ffd447' : o.fp === 'gfp' ? '#39ff88' : '#ff4d6d';
         ctx.shadowColor = glow; ctx.shadowBlur = 18;
       }
       ctx.rotate(o.kind === 'phage' ? (o.attack ? 0 : Math.sin(o.age * .7) * .6) : o.kind === 'virus' ? o.age * .4 : o.a);
@@ -724,17 +910,37 @@ const LAB = { fluoro: false };
     ctx.strokeStyle = color; ctx.lineWidth = w; ctx.stroke();
   }
   function fish(t, o) {
-    const gfp = LAB.fluoro && o.fp === 'gfp', mch = LAB.fluoro && o.fp === 'mch';
+    const tag = o.fishTag || 'wt', fl = LAB.fluoro;
     const wag = Math.sin(t * 9) * 7;
-    const finC = gfp ? '#39ff88' : mch ? '#ff4d6d' : '#9fd8ff';
-    const bodyC = gfp ? 'rgba(57,255,136,.78)' : mch ? 'rgba(255,77,109,.78)' : '#b9c9d8';
-    const stripeC = gfp ? '#0e6b3a' : mch ? '#7a1228' : '#2b4f9e';
-    path(finC, .85, 1.5, [[-30, 0], [-50, -13 + wag], [-43, wag], [-50, 13 + wag]], gfp ? 'rgba(57,255,136,.3)' : mch ? 'rgba(255,77,109,.3)' : 'rgba(120,190,255,.3)');
+    const isWT = tag === 'wt';
+    const tagCol = tag.includes('GFP') ? '#39ff88' : tag.includes('mCh') ? '#ff4d6d' : tag.includes('CFP') ? '#4cc9ff' : '#ffd447';
+    const finC = fl && !isWT && tag === 'fli1:GFP' ? '#39ff88' : '#9fd8ff';
+    const bodyC = fl ? (isWT ? '#384659' : 'rgba(65,90,115,.65)') : '#b9c9d8';
+    const stripeC = fl ? (isWT ? '#162030' : '#1b2b3d') : '#2b4f9e';
+
+    path(finC, .85, 1.5, [[-30, 0], [-50, -13 + wag], [-43, wag], [-50, 13 + wag]], fl && tag === 'fli1:GFP' ? 'rgba(57,255,136,.38)' : 'rgba(120,190,255,.25)');
     const body = () => { ctx.beginPath(); ctx.moveTo(42, 0); ctx.quadraticCurveTo(15, -18, -32, -3); ctx.lineTo(-32, 3); ctx.quadraticCurveTo(15, 18, 42, 0); };
     ctx.globalAlpha = .88; body(); ctx.fillStyle = bodyC; ctx.fill();
-    ctx.save(); body(); ctx.clip(); ctx.fillStyle = stripeC; [-8, -2, 4, 10].forEach(y => ctx.fillRect(-34, y, 62, 2.8)); ctx.restore();
+    ctx.save(); body(); ctx.clip();
+    ctx.fillStyle = stripeC; [-8, -2, 4, 10].forEach(y => ctx.fillRect(-34, y, 62, 2.8));
+
+    /* Specific transgenic & ectopic reporter domains */
+    if (tag === 'fli1:GFP') {
+      line(-28, 0, 24, 0, '#39ff88', fl ? .95 : .22, 2.5);
+    } else if (tag === 'cmlc2:mCh') {
+      dot(17, 5, fl ? 5.5 : 3.2, '#ff4d6d', fl ? 1 : .35);
+    } else if (tag === 'ectopic:GFP' || tag === 'ectopic:mCh') {
+      (o.patches || []).forEach(pt => dot(pt.x, pt.y, pt.r, tagCol, fl ? .92 : .28));
+    } else if (tag === 'neural:CFP') {
+      line(-24, -4, 24, -4, '#4cc9ff', fl ? .95 : .25, 3);
+      dot(20, -5, 4, '#4cc9ff', fl ? .95 : .25);
+    } else if (tag === 'somite:YFP') {
+      [-18, -6, 6, 16].forEach(sx => line(sx, -8, sx - 4, 8, '#ffd447', fl ? .9 : .25, 2.5));
+    }
+    ctx.restore();
+
     dot(29, -3, 3.8, '#fff', .95); dot(30, -3, 2, '#05070c', 1);
-    path(finC, .7, 1, [[2, -10], [-14, -19], [-18, -7]], 'rgba(120,190,255,.25)');
+    path(finC, .7, 1, [[2, -10], [-14, -19], [-18, -7]], fl && tag === 'fli1:GFP' ? 'rgba(57,255,136,.35)' : 'rgba(120,190,255,.22)');
   }
   function bacterium(t, o) {
     const col = LAB.fluoro ? '#39ff88' : '#5ee6a8';
@@ -840,7 +1046,7 @@ const LAB = { fluoro: false };
     ctx.clearRect(0, 0, W, H);
     const dt = Math.max(0, Math.min(50, ms - last)) / 1000 * (hover ? 2.5 : 1); last = ms;
     phase += dt * .65; if (!document.body.classList.contains('pre')) clock += dt * .6;
-    if (born !== null) { if (!division(ms)) born = null; } else network();
+    if (tx !== null) { if (!runTransition(ms)) tx = null; } else network();
     helix(phase, clock);
     if (!document.body.classList.contains('pre')) {
       organisms(dt * .85);
@@ -861,10 +1067,9 @@ const LAB = { fluoro: false };
   document.getElementById('seq').textContent = 'SEQ // ' + s;
 })();
 
-/* ===== Inventory: Stats, Homepage Search, and Alerts Panel ===== */
+/* ===== Inventory: Stats and Alerts Panel ===== */
 (function () {
   const alertList = document.getElementById('alert-list'), alertCount = document.getElementById('alert-count');
-  const searchInput = document.getElementById('inv-search'), sresults = document.getElementById('sresults');
   const records = [];
 
   function parseDate(raw) {
@@ -938,21 +1143,6 @@ const LAB = { fluoro: false };
       `<div class="alert-row ${a.crit ? 'crit' : ''}" title="${a.loc}"><span>${a.name}</span><span class="alert-tag">${a.tag}</span></div>`
     ).join('');
   }
-
-  /* Live Search */
-  const esc = s => String(s).replace(/[&<>"']/g, m => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[m]));
-  searchInput.addEventListener('input', () => {
-    const q = searchInput.value.trim().toLowerCase();
-    if (!q) { sresults.innerHTML = ''; return; }
-    if (!records.length) {
-      sresults.innerHTML = `<div class="sitem"><span>No inventory loaded in this browser.</span><a class="sloc" href="inventory.html">Open Inventory →</a></div>`;
-      return;
-    }
-    const hits = records.filter(r => r.name.toLowerCase().includes(q) || r.loc.toLowerCase().includes(q) || String(r.notes).toLowerCase().includes(q)).slice(0, 8);
-    sresults.innerHTML = hits.length
-      ? hits.map(h => `<div class="sitem"><div><b>${esc(h.name)}</b> <span class="smeta">(${esc(h.kind)}${h.qty !== undefined ? ' · ' + esc(h.qty) + esc(h.unit) : ''})</span></div><span class="sloc">${esc(h.loc)}</span></div>`).join('')
-      : `<div class="sitem"><span>No reagents matching "${esc(q)}"</span><span class="smeta">0 hits</span></div>`;
-  });
 })();
 
 /* ===== Intro sequence ===== */
@@ -1014,7 +1204,7 @@ const LAB = { fluoro: false };
   const bump = (u, c, w, hh) => hh * Math.exp(-(((u - c) / w) ** 2));
   const wave = x => { const u = (x % 220) / 220; return bump(u, .2, .04, 7) - bump(u, .37, .012, 8) + bump(u, .4, .014, 38) - bump(u, .43, .012, 14) + bump(u, .65, .06, 11); };
 
-  let p = 0, held = false, granted = false, loopOn = true, ended = false, stepIdx = 0, bi = 0, nextMsg = 0, last = performance.now();
+  let p = 0, held = false, granted = false, wasForced = false, loopOn = true, ended = false, stepIdx = 0, bi = 0, nextMsg = 0, last = performance.now();
   const col = () => intro.classList.contains('breach') ? '#ff4d4d' : '#4cc9ff';
 
   function setBreach(on) {
@@ -1027,6 +1217,7 @@ const LAB = { fluoro: false };
   function grant() {
     granted = true;
     const forced = intro.classList.contains('breach');
+    wasForced = forced;
     if (forced) {
       scramble('ACCESS FORCED', 500);
       addLine('Override successful. Nobody saw anything.', 'SHH', true);
@@ -1064,7 +1255,7 @@ const LAB = { fluoro: false };
     if (done) return; done = true; loopOn = false;
     timers.forEach(clearTimeout); clearInterval(strandIv); clearInterval(scrIv);
     intro.classList.add('open');
-    if (skipped === true) finishPage(); else { window.divideCells(); setTimeout(finishPage, 2200); }
+    if (skipped === true) finishPage(); else { window.playTransition(wasForced || intro.classList.contains('breach')); setTimeout(finishPage, 2200); }
     setTimeout(() => intro.remove(), 1200);
   }
 
@@ -1290,7 +1481,7 @@ const LAB = { fluoro: false };
   })();
 })();
 
-/* ===== First-time Card Transition Sequence ===== */
+/* ===== First-time Card Transition Sequences ===== */
 (function () {
   const KEY = 'azizlab.cardSeen.v1';
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -1299,55 +1490,128 @@ const LAB = { fluoro: false };
   const titleEl = document.getElementById('ctx-title'), logEl = document.getElementById('ctx-log');
   const bar = document.getElementById('ctx-bar'), skipBtn = document.getElementById('ctx-skip');
 
+  const vOv = document.getElementById('vault-tx'), vLog = document.getElementById('vlog');
+  const vTitle = document.getElementById('vtitle'), vSkip = document.getElementById('vskip');
+  const vPins = [0, 1, 2, 3].map(i => document.getElementById('vp' + i));
+
   const SEQS = {
     prf: {
       code: 'ID // PRF-01', title: 'Accessing Dossier',
       icon: '<circle cx="32" cy="22" r="11"/><path d="M10 56q0-18 22-18t22 18"/>',
-      steps: [['Verifying biometric signature', 'OK'], ['Opening researcher profile', 'GRANTED']]
-    },
-    inv: {
-      code: 'ID // INV-02', title: 'Mounting Cryo-Vault',
-      icon: '<rect x="16" y="6" width="32" height="52" rx="4"/><path d="M18 23h28M18 40h28M41 26v12"/>',
-      steps: [['Scanning −80 °C freezer racks', 'OK'], ['Syncing reagent ledger', 'OPEN']]
+      steps: [
+        ['Verifying biometric signature', 'OK'],
+        ['Decrypting researcher dossier', 'OK'],
+        ['Syncing academic profile', 'OK'],
+        ['Clearance confirmed', 'GRANTED']
+      ]
     },
     sim: {
       code: 'ID // SIM-03', title: 'Booting Bio-Sandbox',
       icon: '<circle cx="32" cy="32" r="22"/><path d="M22 22c6 6 14-6 20 0M22 42c6-6 14 6 20 0M28 16v32M36 16v32"/>',
-      steps: [['Calibrating CRISPR & petri engines', 'OK'], ['Pressurizing simulation bay', 'READY']]
+      steps: [
+        ['Loading CRISPR-Cas9 & base editors', 'OK'],
+        ['Seeding petri dish & phage engines', 'OK'],
+        ['Calibrating fluorescence optics', 'OK'],
+        ['Pressurizing simulation bay', 'READY']
+      ]
     },
     pub: {
       code: 'ID // PUB-04', title: 'Querying Archive',
       icon: '<path d="M12 10h28l12 12v32H12z"/><path d="M40 10v12h12M20 32h24M20 40h18M20 24h12"/>',
-      steps: [['Indexing publications.json', 'OK'], ['Rendering project visuals', 'READY']]
+      steps: [
+        ['Connecting to publications.json', 'OK'],
+        ['Resolving DOI & citation index', 'OK'],
+        ['Generating molecular visuals', 'OK'],
+        ['Archive ready', 'OPEN']
+      ]
     }
   };
 
   let seen = {};
   try { seen = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) {}
-  let navTimer = null, stepTimer = null, targetUrl = null;
+  let timers = [], targetUrl = null;
+  const later = (fn, ms) => timers.push(setTimeout(fn, ms));
 
-  function resetOverlay() {
-    clearTimeout(navTimer); clearTimeout(stepTimer);
+  function resetAll() {
+    timers.forEach(clearTimeout); timers = [];
     ov.classList.remove('on');
     prog.style.strokeDashoffset = '289';
     bar.style.width = '0%';
+    vOv.classList.remove('on', 'spin', 'vent', 'open');
+    vPins.forEach(p => p.classList.remove('off'));
     targetUrl = null;
   }
-  addEventListener('pageshow', e => { if (e.persisted) resetOverlay(); });
+  addEventListener('pageshow', e => { if (e.persisted) resetAll(); });
 
   function goNow() {
     const url = targetUrl;
-    resetOverlay();
+    resetAll();
     if (url) location.href = url;
   }
   skipBtn.addEventListener('click', goNow);
+  vSkip.addEventListener('click', goNow);
+
+  function addLog(el, [msg, res]) {
+    const d = document.createElement('div'); d.textContent = '> ' + msg;
+    const s = document.createElement('span'); s.className = 'ok'; s.textContent = res;
+    d.appendChild(s); el.appendChild(d);
+    while (el.children.length > 4) el.removeChild(el.firstChild);
+  }
+
+  function runVault(url) {
+    targetUrl = url;
+    vLog.innerHTML = '';
+    vTitle.textContent = 'Unsealing Vault';
+    vPins.forEach(p => p.classList.remove('off'));
+    vOv.classList.remove('spin', 'vent', 'open');
+    vOv.classList.add('on');
+    void vOv.offsetWidth;
+    SFX.blip();
+    addLog(vLog, ['Engaging −80 °C cryo-lock protocol', 'ARMED']);
+
+    [0, 1, 2, 3].forEach(i => later(() => {
+      vPins[i].classList.add('off');
+      SFX.blip();
+      if (i === 1) addLog(vLog, ['Retracting quad locking bolts', '2/4']);
+      if (i === 3) addLog(vLog, ['All mechanical bolts retracted', '4/4']);
+    }, 350 + i * 320));
+
+    later(() => {
+      vOv.classList.add('spin');
+      addLog(vLog, ['Rotating vault seal & venting N₂', '−80 °C']);
+      SFX.blip();
+    }, 1550);
+
+    later(() => {
+      vOv.classList.add('vent');
+      vTitle.textContent = 'Seal Released';
+      SFX.chime();
+    }, 2350);
+
+    later(() => {
+      vOv.classList.add('open');
+      addLog(vLog, ['Cryo-vault doors open', 'ACCESS']);
+    }, 2900);
+
+    later(goNow, 4200);
+  }
 
   document.querySelectorAll('.card[data-tx]').forEach(card => {
     card.addEventListener('click', e => {
       if (reduce || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
-      const id = card.dataset.tx, cfg = SEQS[id];
-      if (!cfg || seen[id]) return;
+      const id = card.dataset.tx;
+      if (seen[id]) return;
 
+      if (id === 'inv') {
+        e.preventDefault();
+        seen[id] = 1;
+        try { localStorage.setItem(KEY, JSON.stringify(seen)); } catch (err) {}
+        runVault(card.href);
+        return;
+      }
+
+      const cfg = SEQS[id];
+      if (!cfg) return;
       e.preventDefault();
       seen[id] = 1;
       try { localStorage.setItem(KEY, JSON.stringify(seen)); } catch (err) {}
@@ -1363,19 +1627,15 @@ const LAB = { fluoro: false };
       void ov.offsetWidth;
       SFX.blip();
 
-      const addLine = ([msg, res]) => {
-        const d = document.createElement('div'); d.textContent = '> ' + msg;
-        const s = document.createElement('span'); s.className = 'ok'; s.textContent = res;
-        d.appendChild(s); logEl.appendChild(d);
-      };
-
       requestAnimationFrame(() => {
         prog.style.strokeDashoffset = '0';
         bar.style.width = '100%';
-        addLine(cfg.steps[0]);
+        addLog(logEl, cfg.steps[0]);
       });
-      stepTimer = setTimeout(() => { addLine(cfg.steps[1]); SFX.chime(); }, 520);
-      navTimer = setTimeout(goNow, 1250);
+      later(() => { addLog(logEl, cfg.steps[1]); SFX.blip(); }, 850);
+      later(() => { addLog(logEl, cfg.steps[2]); SFX.blip(); }, 1700);
+      later(() => { addLog(logEl, cfg.steps[3]); SFX.chime(); }, 2550);
+      later(goNow, 3500);
     });
   });
 })();
