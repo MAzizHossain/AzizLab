@@ -112,9 +112,6 @@
   .hud div { display: flex; justify-content: space-between; } .hud b { color: var(--cyan); font-weight: 500; text-transform: none; }
   .scope { width: 250px; text-align: center; font: 11px ui-monospace, Consolas, monospace; letter-spacing: .2em; color: var(--steel); }
   .scope canvas { width: 220px; height: 220px; border-radius: 50%; border: 6px solid #101b2e; outline: 1px solid var(--cyan); box-shadow: 0 0 24px rgba(76,201,255,.25); display: block; margin: 0 auto 12px; }
-  .glow { position: fixed; inset: 0; z-index: -2; pointer-events: none; opacity: 0; transition: opacity .4s;
-    background-image: linear-gradient(rgba(76,201,255,.55) 1px, transparent 1px), linear-gradient(90deg, rgba(76,201,255,.55) 1px, transparent 1px); background-size: 64px 64px;
-    mask-image: radial-gradient(circle 170px at var(--mx) var(--my), #000, transparent); -webkit-mask-image: radial-gradient(circle 170px at var(--mx) var(--my), #000, transparent); }
   #ecg { position: absolute; z-index: 1; left: 0; bottom: 9vh; width: 100%; height: 90px; pointer-events: none; transition: opacity .4s; }
   #badge { position: absolute; z-index: 3; left: 50%; top: 50%; width: min(340px, 88vw); transform: translate(-50%,-50%); padding: 22px; border: 1px solid var(--cyan); background: #08162a; box-shadow: 0 0 34px rgba(76,201,255,.45); color: var(--ice); font-size: 12px; line-height: 2; letter-spacing: .2em; text-transform: uppercase; opacity: 0; clip-path: inset(0 0 100% 0); transition: clip-path .7s ease, opacity .3s; pointer-events: none; }
   #badge.on { opacity: 1; clip-path: inset(0); } #badge strong { display: block; font-size: 22px; font-weight: 400; color: var(--cyan); }
@@ -150,7 +147,6 @@
 <button id="snd" type="button" aria-pressed="false" aria-label="Toggle sound" title="Sound off">&#128263;</button>
 <canvas id="bg" aria-hidden="true"></canvas>
 <div class="grid" aria-hidden="true"></div>
-<div class="glow" aria-hidden="true"></div>
 <div class="scan" aria-hidden="true"></div>
 <div class="vignette" aria-hidden="true"></div>
 
@@ -243,17 +239,15 @@ const SFX = (function () {
   }
   addEventListener('resize', resize); resize();
 
-  const mouse = { x: -999, y: -999 }, glow = document.querySelector('.glow');
-  let born = null, phase = 0, last = 0, hover = false, pinned = false;
+  let born = null, clock = 0, phase = 0, last = 0, hover = false, pinned = false;
   window.divideCells = () => { born = performance.now(); };
   const geo = () => { const wide = W >= 1380; return { wide, cx: wide ? W - 100 : W * 0.5, R: wide ? 66 : 54 }; };
   const onHelix = e => { const g = geo(); return Math.abs(e.clientX - g.cx) < g.R + 14 && e.clientY > 60 && !e.target.closest('a,button,aside,header,#intro'); };
   addEventListener('pointermove', e => {
-    mouse.x = e.clientX; mouse.y = e.clientY; hover = e.pointerType === 'mouse' && onHelix(e);
-    glow.style.setProperty('--mx', mouse.x + 'px'); glow.style.setProperty('--my', mouse.y + 'px'); glow.style.opacity = 1;
+    hover = e.pointerType === 'mouse' && onHelix(e);
     document.body.style.cursor = hover ? 'pointer' : '';
   });
-  document.documentElement.addEventListener('pointerleave', () => { mouse.x = mouse.y = -999; hover = false; glow.style.opacity = 0; });
+  document.documentElement.addEventListener('pointerleave', () => { hover = false; });
   addEventListener('click', e => { if (onHelix(e)) { pinned = !pinned; SFX.blip(); if (reduce) requestAnimationFrame(frame); } });
 
   function cell(x, y, r, a) {
@@ -289,44 +283,98 @@ const SFX = (function () {
         if (d < 150) { ctx.strokeStyle = `rgba(110,170,240,${(1 - d / 150) * .22})`; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); }
       }
     }
-    for (const p of nodes) {
-      const d = Math.hypot(p.x - mouse.x, p.y - mouse.y);
-      if (d < 180) { ctx.strokeStyle = `rgba(76,201,255,${(1 - d / 180) * .7})`; ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(mouse.x, mouse.y); ctx.stroke(); }
-    }
     ctx.fillStyle = 'rgba(150,200,255,.55)';
     for (const p of nodes) { ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 6.283); ctx.fill(); }
   }
 
-  function helix(t) {
-    const { wide, cx, R } = geo();
-    const labels = hover || pinned, top = 70, bottom = H - 50, steps = Math.floor((bottom - top) / 16);
-    const alpha = wide || labels ? 1 : .3;
-    for (let i = 0; i <= steps; i++) {
-      const y = top + i * 16, a = t + i * 0.42;
-      const x1 = cx + Math.cos(a) * R, z1 = Math.sin(a);
-      const x2 = cx - Math.cos(a) * R, z2 = -z1;
-      ctx.strokeStyle = `rgba(110,170,240,${.22 * alpha})`; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.moveTo(x1, y); ctx.lineTo(x2, y); ctx.stroke();
-      [[x1, z1, '76,201,255'], [x2, z2, '120,140,255']].forEach(([x, z, c]) => {
-        const s = 3.5 + z * 1.8;
-        ctx.fillStyle = `rgba(${c},${(.55 + z * .4) * alpha})`;
-        ctx.shadowColor = `rgba(${c},.9)`; ctx.shadowBlur = z > 0 ? 12 : 0;
-        ctx.beginPath(); ctx.arc(x, y, Math.max(s, 1.5), 0, 6.283); ctx.fill();
-      });
-      ctx.shadowBlur = 0;
-      if (labels) {
-        const pair = ['AT', 'GC', 'TA', 'CG'][(i * 7 + (i >> 2)) % 4], side = x1 < x2 ? -1 : 1;
-        ctx.fillStyle = '#e6f0ff'; ctx.font = '11px ui-monospace, Consolas, monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        ctx.fillText(pair[0], x1 + side * 12, y); ctx.fillText(pair[1], x2 - side * 12, y);
+  /* DNA -> unwinding -> transcription -> translation, looping */
+  const CODING = 'ATGGCTAAAGGTGAACTGTTCACCTGGTAA', N = CODING.length;
+  const PAIR = { A: 'T', T: 'A', G: 'C', C: 'G' }, AA = ['Met', 'Ala', 'Lys', 'Gly', 'Glu', 'Leu', 'Phe', 'Thr', 'Trp'];
+  const COL = { A: '#5ee6a8', T: '#ff8f8f', U: '#ffc46b', G: '#b69cff', C: '#4cc9ff' };
+  const clamp = v => Math.max(0, Math.min(1, v)), mix = (a, b, v) => a + (b - a) * v;
+
+  function dot(x, y, r, fill, a) { if (a <= 0) return; ctx.globalAlpha = a; ctx.fillStyle = fill; ctx.beginPath(); ctx.arc(x, y, r, 0, 6.283); ctx.fill(); }
+  function text(str, x, y, a, color = '#e6f0ff', size = 11) {
+    if (a <= 0) return; ctx.globalAlpha = a; ctx.fillStyle = color; ctx.font = size + 'px ui-monospace, Consolas, monospace';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(str, x, y);
+  }
+  function line(x1, y1, x2, y2, color, a, w = 2) { if (a <= 0) return; ctx.globalAlpha = a; ctx.strokeStyle = color; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); }
+  function blob(x, y, rx, ry, color, a) { if (a <= 0) return; ctx.globalAlpha = a; ctx.fillStyle = color; ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, 6.283); ctx.fill(); }
+
+  function helix(t, clock) {
+    const { wide, cx, R } = geo(), labels = hover || pinned;
+    const T = clock % 34, top = 96, gap = (H - 60 - top) / (N - 1), Y = i => top + i * gap;
+    const dim = wide || labels ? 1 : .3;
+    const back = clamp((T - 31.5) / 2);            /* new helix fading in */
+    const old = (1 - clamp((T - 30) / 1.5)) * dim; /* mRNA, ribosome, protein fading out */
+    const unwind = clamp((T - 6) / 3), loseCoding = clamp((T - 9) / 1.2);
+    const made = clamp((T - 10) / 6) * N, loseTemplate = clamp((T - 16) / 1.2), centre = clamp((T - 17) / 1.2);
+    const stage = T < 6 || T >= 31.5 ? 'DNA' : T < 9 ? 'UNWINDING' : T < 17 ? 'TRANSCRIPTION' : 'TRANSLATION';
+    text(stage, cx, 74, dim, '#4cc9ff', 12);
+
+    /* DNA: double helix, then unzipping from the top, then the template alone */
+    const dna = (alphaCoding, alphaTemplate, u) => {
+      for (let i = 0; i < N; i++) {
+        const k = clamp(u * 1.7 - i / N * .7), a = t + i * .55, z = Math.sin(a) * (1 - k), y = Y(i);
+        const x1 = mix(cx + Math.cos(a) * R, cx - 46, k), x2 = mix(cx - Math.cos(a) * R, cx + 46, k);
+        const b1 = CODING[i], b2 = PAIR[b1];
+        line(x1, y, x2, y, 'rgb(110,170,240)', .35 * (1 - k) * Math.min(alphaCoding, alphaTemplate));
+        if (i < N - 1) {
+          const n = clamp(u * 1.7 - (i + 1) / N * .7), c = Math.cos(t + (i + 1) * .55) * R;
+          line(x1, y, mix(cx + c, cx - 46, n), Y(i + 1), '#4cc9ff', .45 * alphaCoding);
+          line(x2, y, mix(cx - c, cx + 46, n), Y(i + 1), '#7f8cff', .45 * alphaTemplate);
+        }
+        dot(x1, y, 4 + z * 1.6, '#4cc9ff', (.8 + z * .2) * alphaCoding);
+        dot(x2, y, 4 - z * 1.6, '#7f8cff', (.8 - z * .2) * alphaTemplate);
+        if (labels || k > .6) { text(b1, x1 - 12, y, alphaCoding); text(b2, x2 + 12, y, alphaTemplate); }
       }
+    };
+    if (T < 17.2) dna((1 - loseCoding) * dim, (1 - loseTemplate) * dim, unwind);
+    if (back > 0) dna(back * dim, back * dim, 0);
+
+    /* mRNA built against the template, then moved to the centre */
+    if (T >= 10 && T < 31.5) {
+      const mx = mix(cx - 4, cx, centre), count = Math.min(N, Math.floor(made));
+      for (let i = 0; i < count; i++) {
+        const b = CODING[i] === 'T' ? 'U' : CODING[i], y = Y(i);
+        if (i) line(mx, Y(i - 1), mx, y, '#ffc46b', .7 * old);
+        line(mx, y, cx + 46, y, COL[b], .5 * (1 - loseTemplate) * old);
+        dot(mx, y, 4, COL[b], old); text(b, mx + 14, y, old, COL[b]);
+      }
+      if (T < 16) { const y = Y(Math.min(N - 1, made)); blob(cx + 14, y, 62, 30, 'rgba(127,140,255,.28)', old); text('RNA Pol', cx - 76, y, old); }
+      if (count) { text('5′', mx, top - 11, centre * old, '#ffc46b'); text('3′', mx, Y(N - 1) + 16, centre * clamp(made - N + 1) * old, '#ffc46b'); }
     }
+
+    /* ribosome reads one codon per step and the protein grows */
+    if (T >= 18) {
+      const p = clamp((T - 19) / 10) * 9, done = Math.min(9, Math.floor(p) + (T >= 19 ? 1 : 0));
+      const pos = Math.floor(p) + clamp((p % 1) * 3 - 2);     /* pause, then step */
+      const y = Y(pos * 3 + 1), arrive = clamp(T - 18), released = clamp((T - 29.2) / 1);
+      const ra = arrive * (1 - released) * old, rx = cx + (1 - arrive) * 80 + released * 60;
+      blob(rx + 14, y, 36, gap * 2.1, 'rgba(76,201,255,.2)', ra);   /* large subunit */
+      blob(rx - 6, y, 22, gap * 1.6, 'rgba(127,140,255,.25)', ra);  /* small subunit */
+      text(pos >= 9 ? 'STOP' : 'Ribosome', rx + 62, y, ra);
+      /* newest amino acid sits at the ribosome; older ones trail away */
+      const step = Math.max(24, gap * 1.15);
+      let px = cx - 36, py = y;
+      for (let j = done - 1; j >= 0; j--) {
+        const age = done - 1 - j;
+        const bx = cx - 50 - (age % 2) * 30 - released * 6, by = y - age * step * .8 - released * 40;
+        if (age) line(px, py, bx, by, '#e6f0ff', .5 * old);
+        dot(bx, by, 12, j ? '#2f6bff' : '#1f9d78', old); text(AA[j], bx, by, old, '#fff', 10);
+        px = bx; py = by;
+      }
+      if (released > .5) text('Protein', cx - 62, y - 12, old, '#4cc9ff');
+    }
+    ctx.globalAlpha = 1;
   }
 
   function frame(ms) {
     ctx.clearRect(0, 0, W, H);
-    phase += Math.min(50, ms - last) / 1000 * (hover ? 3.2 : 1.1); last = ms;
+    const dt = Math.max(0, Math.min(50, ms - last)) / 1000 * (hover ? 2.5 : 1); last = ms;
+    phase += dt * 1.1; if (!document.body.classList.contains('pre')) clock += dt;
     if (born !== null) { if (!division(ms)) born = null; } else network();
-    helix(phase);
+    helix(phase, clock);
     if (!reduce) requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
