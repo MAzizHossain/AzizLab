@@ -64,6 +64,21 @@
   <p class="tag">Advanced laboratory workspace for genetics, cell biology and experimental research.</p>
   <div class="hint-bar">Click a bacteriophage to trigger lysis · Press <kbd>`</kbd> for secret terminal</div>
   <div class="rule"></div>
+<section class="bc" aria-label="Live biological overview (simulated)">
+  <h2 class="bc-head">Reading <em>living systems</em> in real time</h2>
+  <figure class="bc-twin">
+    <canvas id="bc-cell" role="img" aria-label="Rotating holographic model of a eukaryotic cell with labelled nucleus, mitochondrion and membrane"></canvas>
+    <figcaption>Illustrative model · simulated telemetry</figcaption>
+  </figure>
+  <div class="bc-side">
+    <div class="bc-m" data-v="96.4" data-min="92" data-max="99" data-step=".25" data-dec="1"><i class="bc-ring"></i><span>Cell viability</span><div><b>96.4</b><em>%</em></div><svg viewBox="0 0 100 26" preserveAspectRatio="none"><polyline/></svg></div>
+    <div class="bc-m" data-v="37.0" data-min="36.4" data-max="37.6" data-step=".05" data-dec="1"><i class="bc-ring"></i><span>Incubator</span><div><b>37.0</b><em>°C</em></div><svg viewBox="0 0 100 26" preserveAspectRatio="none"><polyline/></svg></div>
+    <div class="bc-m" data-v="1.8" data-min="0.6" data-max="3" data-step=".12" data-dec="2"><i class="bc-ring"></i><span>GFP signal</span><div><b>1.80</b><em>a.u.</em></div><svg viewBox="0 0 100 26" preserveAspectRatio="none"><polyline/></svg></div>
+  </div>
+  <ol class="bc-flow" aria-label="Experiment pipeline">
+    <li class="done">gRNA design</li><li class="done">Cloning</li><li class="done">Transformation</li><li class="run">Imaging</li><li>Analysis</li>
+  </ol>
+</section>
 
   <div class="layout">
   <div class="cards">
@@ -252,5 +267,6 @@
 
 <script src="js/index.js"></script>
 <script src="js/visual-lab.js"></script>
+<script src="js/biocore.js"></script>
 </body>
 </html>
