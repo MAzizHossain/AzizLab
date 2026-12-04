@@ -312,6 +312,18 @@
   <form id="unitForm" method="dialog">
     <h3>Add fridge / freezer</h3>
     <label>Name <input name="name" required placeholder="e.g. Freezer by the window"></label>
+    <label>Model no. (optional — shapes 3D style)
+      <input name="modelNo" list="unitModels" placeholder="e.g. TSX600, CryoCube F570, MDF-C2156, DW-86">
+      <datalist id="unitModels">
+        <option value="Thermo TSX600 (-80 °C Upright)">
+        <option value="Eppendorf CryoCube F570 (-80 °C Upright)">
+        <option value="Eppendorf CryoCube FC660 (-80 °C Chest)">
+        <option value="PHCbi MDF-U76V (-80 °C Upright)">
+        <option value="Haier DW-86W420 (-80 °C Chest)">
+        <option value="VWR Glass 4 °C Double-Door">
+        <option value="Fisher Isotemp -20 °C">
+      </datalist>
+    </label>
     <label>Temperature <select name="temp">
       <option value="4">4 °C fridge (upright)</option><option value="-20">-20 °C freezer (upright)</option><option value="-80">-80 °C freezer (upright)</option>
       <option value="chest-20">-20 °C horizontal chest freezer</option><option value="chest-80">-80 °C horizontal chest freezer</option>
@@ -428,6 +440,9 @@
         <option value="bench">Landmark: Wet Bench / Island</option>
         <option value="sink">Landmark: Sink Station</option>
         <option value="door">Landmark: Doorway</option>
+        <option value="wall">Landmark: Lab Wall / Partition</option>
+        <option value="wallcab">Landmark: Wall-Mounted Cabinet</option>
+        <option value="scope">Landmark: Microscope Station</option>
       </select>
       <button type="button" id="lmAdd">+ Add Landmark</button>
       <button type="button" id="lmDel" class="danger" disabled>Remove Landmark</button>
@@ -685,7 +700,7 @@ function syncCombo() {
 }
 $('unitForm').elements.temp.onchange = syncCombo;
 $('unitForm').onsubmit = () => {
-  const { name, temp, shelves, freezerShelves, freezerPos } = Object.fromEntries(new FormData($('unitForm')));
+  const { name, modelNo, temp, shelves, freezerShelves, freezerPos } = Object.fromEntries(new FormData($('unitForm')));
   const make = (prefix, n, t) => Array.from({ length: n }, (_, i) =>
     ({ id: uid(), name: `${prefix} ${i + 1}`, ...(t ? { temp: t } : {}), boxes: [] }));
   let sections;
@@ -698,7 +713,7 @@ $('unitForm').onsubmit = () => {
     sections = make('Rack', Number(shelves), cTemp);
   } else sections = make('Shelf', Number(shelves));
   const defName = temp === 'combo' ? 'Fridge + freezer' : temp === 'chest-80' ? '-80 °C Chest Freezer' : temp === 'chest-20' ? '-20 °C Chest Freezer' : `${temp} °C unit`;
-  const unit = { id: uid(), name: name.trim() || defName, temp, sections };
+  const unit = { id: uid(), name: name.trim() || defName, ...(modelNo?.trim() ? { modelNo: modelNo.trim() } : {}), temp, sections };
   data.units.push(unit); unitId = unit.id; boxId = null; hit = null; save(); render();
 };
 
@@ -1216,7 +1231,17 @@ const SHAPES = {
   'chest-80': { w: 1.98, h: 1.02, d: 1.02, across: 2, chest: true, color: 0x111a2c, tempTxt: '-80 °C CHEST' },
   combo:      { w: 1.05, h: 1.94, d: 0.82, across: 2, color: 0x172233, tempTxt: '4 / -20 °C' }
 };
-const shapeOf = unit => SHAPES[unit.temp] || SHAPES[unit.name.toLowerCase().includes('chest') ? (unit.name.includes('80') ? 'chest-80' : 'chest-20') : unit.name.includes('80') ? '-80' : unit.name.includes('4 °C') ? '4' : '-20'];
+const shapeOf = unit => {
+  const base = SHAPES[unit.temp] || SHAPES[unit.name.toLowerCase().includes('chest') ? (unit.name.includes('80') ? 'chest-80' : 'chest-20') : unit.name.includes('80') ? '-80' : unit.name.includes('4 °C') ? '4' : '-20'];
+  const mn = String(unit.modelNo || '').toLowerCase();
+  if (!mn) return base;
+  const mod = { ...base, modelNo: unit.modelNo };
+  if (/chest|fc\d|mdf-c|dw-86w/.test(mn)) { mod.chest = true; mod.w = Math.max(base.w, 1.85); mod.h = 1.0; mod.d = 0.98; }
+  if (/double|twin|728|f740|tsx700|2-door/.test(mn)) { mod.w = Math.max(mod.w, 1.55); mod.across = 3; mod.doubleDoor = true; }
+  if (/tsx|cryocube|mdf|dw-86|ult|-80/.test(mn)) { mod.ult = true; mod.color = 0x101c2e; }
+  if (/glass|hyc|chrom/.test(mn)) { mod.glass = true; }
+  return mod;
+};
 
 function findSelectedBox() {
   for (const u of data.units) for (const s of u.sections) for (const b of s.boxes) if (b.id === boxId) return { u, s, b };
@@ -1258,12 +1283,15 @@ function defaultFloorplan(nodes) {
 }
 
 const LANDMARK_SPECS = {
-  fume:  { label: 'Fume Hood', w: 1.5, d: 0.85 },
-  pcr:   { label: 'PCR Bench', w: 1.6, d: 0.78 },
-  bsc:   { label: 'Biosafety Cab', w: 1.45, d: 0.82 },
-  bench: { label: 'Wet Bench', w: 2.0, d: 0.85 },
-  sink:  { label: 'Sink', w: 0.9, d: 0.7 },
-  door:  { label: 'Doorway', w: 1.1, d: 0.25 }
+  fume:    { label: 'Fume Hood', w: 1.5, d: 0.85 },
+  pcr:     { label: 'PCR Bench', w: 1.6, d: 0.78 },
+  bsc:     { label: 'Biosafety Cab', w: 1.45, d: 0.82 },
+  bench:   { label: 'Wet Bench', w: 2.0, d: 0.85 },
+  sink:    { label: 'Sink', w: 0.9, d: 0.7 },
+  door:    { label: 'Doorway', w: 1.1, d: 0.25 },
+  wall:    { label: 'Lab Wall', w: 2.6, d: 0.16 },
+  wallcab: { label: 'Wall Cabinet', w: 1.4, d: 0.42 },
+  scope:   { label: 'Microscope', w: 1.35, d: 0.8 }
 };
 
 function getProfileFloorNodes() {
@@ -1345,11 +1373,12 @@ function update3D() {
   });
 }
 window.update3D = update3D;
-window.pick3D = (uId, bId) => {
+window.pick3D = (uId, bId, focusUnit) => {
   if (tab !== 'reagents') tab = 'reagents';
   if (uId) unitId = uId;
   boxId = bId ?? null;
   hit = null;
+  if (focusUnit && viewMode3D === 'map') viewMode3D = 'unit';
   render();
 };
 window.pickStockItem3D = (kind, item) => {
@@ -1919,7 +1948,7 @@ try {
   const cryoGlow = new THREE.PointLight(0x4cc9ff, 1.4, 5); cryoGlow.position.set(0, 0.4, 0.8); scene.add(cryoGlow);
 
   let root = new THREE.Group(), doors = [], lids = [], doorAngle = -1.55, open = true;
-  let yaw = 0.22, pitch = 0.2, zoom = 1, height = 2, spanX = 1.6, targets = [], hovered = null, mode = 'unit';
+  let yaw = 0.22, pitch = 0.2, zoom = 1, panX = 0, panY = 0, height = 2, spanX = 1.6, targets = [], hovered = null, mode = 'unit';
 
   function makeMesh(parent, geo, x, y, z, matOpts) {
     const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial(matOpts));
@@ -1954,8 +1983,8 @@ try {
     renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix();
     const fitH = Math.max(height * 1.85, spanX * 0.72);
     const dist = fitH * Math.max(1, 0.85 / camera.aspect) / zoom;
-    camera.position.set(dist * Math.sin(yaw) * Math.cos(pitch), dist * Math.sin(pitch) + 0.12, dist * Math.cos(yaw) * Math.cos(pitch));
-    camera.lookAt(0, 0, 0);
+    camera.position.set(panX + dist * Math.sin(yaw) * Math.cos(pitch), panY + dist * Math.sin(pitch) + 0.12, dist * Math.cos(yaw) * Math.cos(pitch));
+    camera.lookAt(panX, panY, 0);
     renderer.render(scene, camera);
   }
 
@@ -1997,17 +2026,18 @@ try {
       targets.push(lbl);
     }
 
+    const tagUnit = m => { m.userData = { kind: 'unit', unitId: unit.id, label: `Open unit: ${unit.name}${model.modelNo ? ' (' + model.modelNo + ')' : ''}` }; targets.push(m); return m; };
     if (chest) {
       /* Horizontal Chest Freezer (-20 °C / -80 °C) */
-      makeMesh(grp, new THREE.BoxGeometry(w, h, t), 0, 0, -d / 2, metal);
-      makeMesh(grp, new THREE.BoxGeometry(w, h, t), 0, 0, d / 2, metal);
-      makeMesh(grp, new THREE.BoxGeometry(t, h, d), -w / 2, 0, 0, metal);
-      makeMesh(grp, new THREE.BoxGeometry(t, h, d), w / 2, 0, 0, metal);
-      makeMesh(grp, new THREE.BoxGeometry(w, t, d), 0, -h / 2, 0, metal);
+      tagUnit(makeMesh(grp, new THREE.BoxGeometry(w, h, t), 0, 0, -d / 2, metal));
+      tagUnit(makeMesh(grp, new THREE.BoxGeometry(w, h, t), 0, 0, d / 2, metal));
+      tagUnit(makeMesh(grp, new THREE.BoxGeometry(t, h, d), -w / 2, 0, 0, metal));
+      tagUnit(makeMesh(grp, new THREE.BoxGeometry(t, h, d), w / 2, 0, 0, metal));
+      tagUnit(makeMesh(grp, new THREE.BoxGeometry(w, t, d), 0, -h / 2, 0, metal));
       /* Compressor grille & LED controller on front face */
       makeMesh(grp, new THREE.BoxGeometry(w * 0.24, h * 0.42, 0.02), -w * 0.33, -h * 0.18, d / 2 + 0.01, { color: 0x0a111c, roughness: 0.8 });
       makeMesh(grp, new THREE.BoxGeometry(w - 0.02, 0.02, 0.02), 0, h / 2 - 0.02, d / 2 + 0.008, { color: 0x4cc9ff, emissive: 0x4cc9ff, emissiveIntensity: 0.6 });
-      makeLabel(grp, tempTxt, Math.min(0.55, w * 0.32), w * 0.24, 0.14, d / 2 + 0.032, '#040a14', '#4cc9ff', '#4cc9ff');
+      makeLabel(grp, model.modelNo ? `${tempTxt} · ${model.modelNo.slice(0, 14)}` : tempTxt, Math.min(0.68, w * 0.4), w * 0.22, 0.14, d / 2 + 0.032, '#040a14', '#4cc9ff', '#4cc9ff');
 
       /* Side-by-side vertical racks inside chest */
       const count = Math.max(1, unit.sections.length), rackW = (w - 2 * t) / count;
@@ -2042,15 +2072,15 @@ try {
       makeMesh(lid, new THREE.CylinderGeometry(0.016, 0.016, w * 0.45, 10), 0, 0.08, d - 0.05, { color: 0x4cc9ff, emissive: 0x4cc9ff, emissiveIntensity: 0.45 }).rotation.z = Math.PI / 2;
     } else {
       /* Upright Fridge / Freezer */
-      makeMesh(grp, new THREE.BoxGeometry(w, h, t), 0, 0, -d / 2, metal);
-      makeMesh(grp, new THREE.BoxGeometry(t, h, d), -w / 2, 0, 0, metal);
-      makeMesh(grp, new THREE.BoxGeometry(t, h, d), w / 2, 0, 0, metal);
-      makeMesh(grp, new THREE.BoxGeometry(w + 0.04, t + 0.06, d + 0.04), 0, h / 2 + 0.02, 0, { color: 0x0e1828, metalness: 0.7, roughness: 0.3 });
-      makeMesh(grp, new THREE.BoxGeometry(w, t, d), 0, -h / 2, 0, metal);
-      const stripCol = isActiveUnit ? 0x4cc9ff : 0x2f6bff;
+      tagUnit(makeMesh(grp, new THREE.BoxGeometry(w, h, t), 0, 0, -d / 2, metal));
+      tagUnit(makeMesh(grp, new THREE.BoxGeometry(t, h, d), -w / 2, 0, 0, metal));
+      tagUnit(makeMesh(grp, new THREE.BoxGeometry(t, h, d), w / 2, 0, 0, metal));
+      tagUnit(makeMesh(grp, new THREE.BoxGeometry(w + 0.04, t + 0.06, d + 0.04), 0, h / 2 + 0.02, 0, { color: 0x0e1828, metalness: 0.7, roughness: 0.3 }));
+      tagUnit(makeMesh(grp, new THREE.BoxGeometry(w, t, d), 0, -h / 2, 0, metal));
+      const stripCol = model.ult ? 0x9b8cff : isActiveUnit ? 0x4cc9ff : 0x2f6bff;
       makeMesh(grp, new THREE.BoxGeometry(0.015, h, 0.015), -w / 2 + 0.02, 0, d / 2 + 0.005, { color: stripCol, emissive: stripCol, emissiveIntensity: isActiveUnit ? 0.8 : 0.4 });
       makeMesh(grp, new THREE.BoxGeometry(0.015, h, 0.015), w / 2 - 0.02, 0, d / 2 + 0.005, { color: stripCol, emissive: stripCol, emissiveIntensity: isActiveUnit ? 0.8 : 0.4 });
-      makeLabel(grp, tempTxt || unit.name.slice(0, 10), Math.min(0.46, w * 0.45), 0, h / 2 + 0.025, d / 2 + 0.03, '#040a14', '#4cc9ff', '#4cc9ff');
+      makeLabel(grp, model.modelNo ? `${tempTxt} · ${model.modelNo.slice(0, 12)}` : (tempTxt || unit.name.slice(0, 10)), Math.min(0.68, w * 0.62), 0, h / 2 + 0.025, d / 2 + 0.03, '#040a14', '#4cc9ff', '#4cc9ff');
 
       const count = Math.max(1, unit.sections.length), gap = h / count;
       for (let i = 0; i < count; i++) {
@@ -2243,8 +2273,17 @@ try {
       makeMesh(grp, new THREE.BoxGeometry(0.08, 1.92, 0.14), w / 2 - 0.04, 0, 0, { color: mint, emissive: mint, emissiveIntensity: 0.45 });
       makeMesh(grp, new THREE.BoxGeometry(w, 0.09, 0.14), 0, 0.96, 0, { color: mint, emissive: mint, emissiveIntensity: 0.45 });
       makeLabel(grp, lm.label, w * 0.95, 0, 1.22, 0, '#04120d', '#39ff88', '#39ff88');
+    } else if (k === 'wall') {
+      makeMesh(grp, new THREE.BoxGeometry(lm.w, 1.98, lm.d), 0, 0, 0, { color: 0x182538, metalness: 0.4, roughness: 0.6 });
+      makeMesh(grp, new THREE.BoxGeometry(lm.w, 0.04, lm.d + 0.02), 0, 0.98, 0, { color: 0x4cc9ff, emissive: 0x4cc9ff, emissiveIntensity: 0.35 });
+    } else if (k === 'wallcab') {
+      const w = lm.w, d = lm.d, ch = 0.78;
+      makeMesh(grp, new THREE.BoxGeometry(w, ch, d), 0, 0.48, 0, { color: 0x1a2a42, metalness: 0.55, roughness: 0.35 });
+      makeMesh(grp, new THREE.BoxGeometry(w - 0.08, ch - 0.1, 0.02), 0, 0.48, d / 2 + 0.005, { color: 0x7fb4ff, transparent: true, opacity: 0.28 });
+      makeMesh(grp, new THREE.BoxGeometry(w - 0.06, 0.02, 0.03), 0, 0.08, d / 2 - 0.02, { color: 0x4cc9ff, emissive: 0x4cc9ff, emissiveIntensity: 0.7 });
+      makeLabel(grp, lm.label, Math.max(0.85, w * 0.85), 0, 1.04, 0, '#04120d', '#e6f0ff', '#4cc9ff');
     } else {
-      /* Bench, PCR Bench, or Sink */
+      /* Bench, PCR Bench, Microscope Station, or Sink */
       const w = lm.w, d = lm.d;
       makeMesh(grp, new THREE.BoxGeometry(w, 0.06, d), 0, -maxH / 2 + 0.78, 0, { color: 0x24344c, metalness: 0.55 });
       makeMesh(grp, new THREE.BoxGeometry(w, 0.02, 0.02), 0, -maxH / 2 + 0.78, d / 2, { color: mint, emissive: mint, emissiveIntensity: 0.5 });
@@ -2253,11 +2292,19 @@ try {
       if (k === 'pcr') {
         makeMesh(grp, new THREE.BoxGeometry(0.32, 0.18, 0.28), -w * 0.22, -maxH / 2 + 0.9, 0, { color: 0x4cc9ff, emissive: 0x103050, emissiveIntensity: 0.6 });
         makeMesh(grp, new THREE.BoxGeometry(0.22, 0.24, 0.16), w * 0.22, -maxH / 2 + 0.93, 0, { color: 0x7f8cff });
+      } else if (k === 'scope') {
+        const bx = 0, by = -maxH / 2 + 0.82;
+        makeMesh(grp, new THREE.BoxGeometry(0.24, 0.05, 0.28), bx, by + 0.02, 0, { color: 0xd0dce8, metalness: 0.4 });
+        makeMesh(grp, new THREE.BoxGeometry(0.08, 0.30, 0.08), bx, by + 0.18, -0.09, { color: 0xe6f0ff, metalness: 0.5 });
+        makeMesh(grp, new THREE.BoxGeometry(0.18, 0.025, 0.18), bx, by + 0.14, 0.02, { color: 0x162438 });
+        makeMesh(grp, new THREE.BoxGeometry(0.08, 0.012, 0.05), bx, by + 0.16, 0.02, { color: 0x39ff88, emissive: 0x39ff88, emissiveIntensity: 0.9 });
+        const head = makeMesh(grp, new THREE.CylinderGeometry(0.03, 0.03, 0.14, 10), bx, by + 0.34, 0.03, { color: 0x4cc9ff, metalness: 0.6 });
+        head.rotation.x = 0.55;
       } else if (k === 'sink') {
         makeMesh(grp, new THREE.BoxGeometry(w * 0.65, 0.08, d * 0.6), 0, -maxH / 2 + 0.80, 0, { color: 0x0a1424 });
         makeMesh(grp, new THREE.CylinderGeometry(0.02, 0.02, 0.22, 10), 0, -maxH / 2 + 0.92, -d * 0.26, { color: 0x9fb4d0, metalness: 0.8 });
       }
-      makeLabel(grp, lm.label, Math.max(0.85, w * 0.8), 0, -maxH / 2 + 1.25, 0, '#04120d', '#e6f0ff', '#39ff88');
+      makeLabel(grp, lm.label, Math.max(0.85, w * 0.8), 0, -maxH / 2 + 1.28, 0, '#04120d', '#e6f0ff', '#39ff88');
     }
     return grp;
   }
@@ -2380,7 +2427,8 @@ try {
     renderFrame();
   };
 
-  let start = null, last = null;
+  let start = null, last = null, panning = false, pinchDist = null;
+  const ptrs = new Map();
   const ray = new THREE.Raycaster(), ptr = new THREE.Vector2();
   function hitTest(e) {
     const r = view.getBoundingClientRect();
@@ -2391,11 +2439,35 @@ try {
     return ray.intersectObjects(pool)[0]?.object || null;
   }
 
-  view.onpointerdown = e => { start = last = [e.clientX, e.clientY]; view.setPointerCapture(e.pointerId); };
+  view.oncontextmenu = e => e.preventDefault();
+  view.addEventListener('wheel', e => {
+    e.preventDefault();
+    zoom = Math.max(0.4, Math.min(3.0, zoom * (e.deltaY < 0 ? 1.12 : 0.89)));
+    renderFrame();
+  }, { passive: false });
+
+  view.onpointerdown = e => {
+    ptrs.set(e.pointerId, [e.clientX, e.clientY]);
+    if (ptrs.size === 2) {
+      const [a, b] = [...ptrs.values()];
+      pinchDist = Math.hypot(a[0] - b[0], a[1] - b[1]);
+      last = null; return;
+    }
+    panning = e.button === 2 || e.shiftKey;
+    start = last = [e.clientX, e.clientY];
+    view.setPointerCapture(e.pointerId);
+  };
   view.onpointermove = e => {
+    if (ptrs.has(e.pointerId)) ptrs.set(e.pointerId, [e.clientX, e.clientY]);
+    if (ptrs.size === 2) {
+      const [a, b] = [...ptrs.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]);
+      if (pinchDist) { zoom = Math.max(0.4, Math.min(3.0, zoom * (d / pinchDist))); renderFrame(); }
+      pinchDist = d; return;
+    }
     if (last) {
-      yaw = Math.max(-1.6, Math.min(1.6, yaw - (e.clientX - last[0]) * 0.008));
-      pitch = Math.max(-0.4, Math.min(1.15, pitch + (e.clientY - last[1]) * 0.006));
+      const dx = e.clientX - last[0], dy = e.clientY - last[1];
+      if (panning) { panX = Math.max(-5, Math.min(5, panX - dx * 0.008 / zoom)); panY = Math.max(-3, Math.min(3, panY + dy * 0.008 / zoom)); }
+      else { yaw = Math.max(-1.6, Math.min(1.6, yaw - dx * 0.008)); pitch = Math.max(-0.4, Math.min(1.15, pitch + dy * 0.006)); }
       last = [e.clientX, e.clientY]; renderFrame();
       return;
     }
@@ -2408,19 +2480,22 @@ try {
     }
   };
   view.onpointerup = e => {
-    const tap = start && Math.hypot(e.clientX - start[0], e.clientY - start[1]) < 6;
-    start = last = null;
+    ptrs.delete(e.pointerId);
+    if (ptrs.size < 2) pinchDist = null;
+    const tap = !panning && start && Math.hypot(e.clientX - start[0], e.clientY - start[1]) < 6;
+    start = last = null; panning = false;
     if (!tap) return;
     const hitObj = hitTest(e);
     const u = hitObj?.userData;
     if (!u) return;
     if (u.kind === 'box') window.pick3D(u.unitId, u.id);
-    else if (u.kind === 'unit') window.pick3D(u.unitId, null);
+    else if (u.kind === 'unit') window.pick3D(u.unitId, null, true);
     else if (u.kind === 'slot') window.openSlot3D(u.box, u.pos);
     else if (u.kind === 'stock') window.pickStockItem3D(u.stockKind, u.item);
   };
-  view.onpointercancel = () => { start = last = null; };
-  document.getElementById('front').onclick = () => { yaw = mode === 'box' ? 0 : mode === 'map' || mode === 'stock' ? 0.08 : 0.22; pitch = mode === 'box' ? 0.55 : 0.18; zoom = 1; renderFrame(); };
+  view.onpointercancel = e => { ptrs.delete(e.pointerId); pinchDist = null; start = last = null; panning = false; };
+  view.ondblclick = () => document.getElementById('front').click();
+  document.getElementById('front').onclick = () => { yaw = mode === 'box' ? 0 : mode === 'map' || mode === 'stock' ? 0.08 : 0.22; pitch = mode === 'box' ? 0.55 : 0.18; zoom = 1; panX = 0; panY = 0; renderFrame(); };
   document.getElementById('door').onclick = () => { open = !open; };
   document.getElementById('zoomIn').onclick = () => { zoom = Math.min(2.6, zoom * 1.2); renderFrame(); };
   document.getElementById('zoomOut').onclick = () => { zoom = Math.max(0.45, zoom / 1.2); renderFrame(); };
