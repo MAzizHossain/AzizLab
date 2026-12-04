@@ -897,7 +897,7 @@ function update3D() {
     $('door').hidden = false;
     $('view3dTitle').textContent = `Full Lab 3D Map // ${data.name} · ${all ? 'All rooms' : roomsOf().find(r => r.id === roomId).name} (${nodes.length} fixtures)`;
     $('view3dHint').textContent = 'Full Lab 3D Map for this profile: Click Floorplan to arrange units/cabinets · Click any box, bottle, or crate to jump straight to it.';
-    window.drawFullMap3D?.({ rooms, activeUnitId: unitId, selected: boxId, hitPos: hit, searchQ: q });
+    window.drawFullMap3D?.({ rooms, nodes, activeUnitId: unitId, selected: boxId, hitPos: hit, searchQ: q });
     return;
   }
 
