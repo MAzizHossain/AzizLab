@@ -527,13 +527,26 @@ $('quickAliquot').onclick = () => {
   };
 })();
 
+/* ---- Global search: fridges + equipment + chemicals; click a result to jump to it ---- */
+const searchHaystack = o => Object.entries(o).filter(([k]) => k !== 'id').map(([, v]) => v).join(' ').toLowerCase();
+const matchesQuery = (o, q) => { const h = searchHaystack(o); return q.split(/\s+/).every(t => h.includes(t)); };
+$('tabs').after(el('div', { id: 'gresults', className: 'panel panel-hud', hidden: true, style: 'max-height:280px;overflow:auto' }));
 function renderSearch() {
-  const q = $('search').value.trim().toLowerCase();
-  $('results').hidden = !q || tab !== 'reagents';
-  if (tab !== 'reagents' || !q) return;
-  const found = allItems().filter(f => Object.values(f.item).join(' ').toLowerCase().includes(q));
-  $('results').replaceChildren(el('h3', { textContent: `${found.length} match${found.length === 1 ? '' : 'es'}` }),
-    ...found.map(f => resultButton(f, '')));
+  const raw = $('search').value.trim(), q = raw.toLowerCase(), box = $('gresults');
+  $('results').hidden = true; // old reagents-only list, replaced by #gresults
+  box.hidden = !q;
+  if (!q) return;
+  const fridge = allItems().filter(f => matchesQuery(f.item, q)).map(f => ({
+    text: `${f.item.name || 'Unnamed item'} \u2192 ${f.unit.name} / ${shelfName(f.section)} / ${f.box.name} / ${label(f.pos)}`,
+    go: () => { tab = 'reagents'; goTo(f); } }));
+  const stock = ['equipment', 'chemicals'].flatMap(k => (data[k] || []).filter(i => matchesQuery(i, q)).map(i => ({
+    text: `${i.name || 'Unnamed item'} \u2192 ${k === 'equipment' ? 'Equipment' : 'Chemicals'} / ${i.location || 'No shelf'}`,
+    go: () => { tab = k; hit = null; render(); $('tabs').scrollIntoView({ behavior: 'smooth' }); } })));
+  const all = [...fridge, ...stock], MAX = 50;
+  box.replaceChildren(
+    el('h3', { textContent: all.length ? `${all.length} match${all.length === 1 ? '' : 'es'}` : `No match for \u201c${raw}\u201d` }),
+    ...all.slice(0, MAX).map(r => btn(r.text, r.go, 'link')),
+    ...(all.length > MAX ? [el('small', { textContent: `Showing the first ${MAX}. Type more to narrow it down.`, style: 'color:var(--steel)' })] : []));
 }
 $('search').oninput = renderSearch;
 
@@ -1181,7 +1194,7 @@ function deleteShelf(name) {
 }
 function renderStock() {
   const cfg = STOCK[tab], list = data[tab] || [], shelves = shelfList(), q = $('search').value.trim().toLowerCase();
-  const match = i => !q || Object.values(i).join(' ').toLowerCase().includes(q);
+  const match = i => !q || matchesQuery(i, q);
   const names = [...shelves, ...new Set(list.map(i => i.location).filter(l => l && !shelves.includes(l)))];
   const groups = [...names, ''].map(n => ({ n, items: list.filter(i => (i.location || '') === n && match(i))
       .sort((a, b) => (a.category || '').localeCompare(b.category || '') || a.name.localeCompare(b.name)) }))
@@ -1292,7 +1305,8 @@ $('bulkFile').onchange = async () => {
   save(); render();
   alert(`Imported ${done} row(s).` + (skipped ? ` Skipped ${skipped}: the box name was not found or the box is full.` : ''));
 };
-$('search').oninput = () => { if (tab === 'reagents') renderSearch(); else renderStock(); update3D(); };
+$('search').oninput = () => { if (tab !== 'reagents') renderStock(); renderSearch(); update3D(); };
+$('search').onkeydown = e => { if (e.key === 'Enter') $('gresults').querySelector('button')?.click(); };
 
 function render() { renderSummary(); renderTabs(); renderProfiles(); if (tab === 'reagents') { renderSidebar(); renderContent(); } else renderStock(); update3D(); renderSearch(); renderAlerts(); renderNote(); }
 
