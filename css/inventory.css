@@ -229,4 +229,6 @@
   }
   #viewNote { display: none; width: 100%; color: var(--cyan); font: 12px ui-monospace, Consolas, monospace; }
   body.viewer #viewNote { display: block; }
-  body.viewer :is(.editonly, #addProfile, #renameProfile, #deleteProfile, #importBtn, #pubWrap, #cloudBtn, #cloudStatus, #bulkBtn, #bulkTpl, #bulkFile, #exportJson, #publish, #syncBtn, #syncStatus) { display: none; }
+  body.viewer :is(.editonly, #addProfile, #renameProfile, #deleteProfile, #importBtn, #pubWrap, #cloudBtn, #cloudStatus, #bulkBtn, #bulkTpl, #bulkFile, #exportJson, #exportXlsx, #exportCsv, #printBox, #publish, #syncBtn, #syncStatus) { display: none !important; }
+body.viewer #content, body.viewer #summary, body.viewer #sidebar, body.viewer #results, body.viewer #alerts, body.viewer #view3dTitle, body.viewer #view3dHint { user-select: none; -webkit-user-select: none; }
+body.viewer input, body.viewer textarea, body.viewer select { user-select: text; -webkit-user-select: text; }
