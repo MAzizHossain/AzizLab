@@ -6,7 +6,7 @@ const TYPE_HEX = {
 try {
   const THREE = await import('https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js');
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5));
   view.replaceChildren(renderer.domElement);
 
   const scene = new THREE.Scene();
@@ -14,13 +14,16 @@ try {
   scene.add(new THREE.HemisphereLight(0xdff2ff, 0x1a2638, 1.5));
   const keyLight = new THREE.DirectionalLight(0xffffff, 1.4); keyLight.position.set(2.5, 4, 4.5); scene.add(keyLight);
   const rimLight = new THREE.DirectionalLight(0x4cc9ff, 1.1); rimLight.position.set(-3, 2, -2); scene.add(rimLight);
-  const cryoGlow = new THREE.PointLight(0x4cc9ff, 1.4, 5); cryoGlow.position.set(0, 0.4, 0.8); scene.add(cryoGlow);
 
   let root = new THREE.Group(), doors = [], lids = [], doorAngle = -1.55, open = true;
   let yaw = 0.22, pitch = 0.2, zoom = 1, panX = 0, panY = 0, height = 2, spanX = 1.6, targets = [], hovered = null, mode = 'unit';
 
+  const matCache = new Map();
   function makeMesh(parent, geo, x, y, z, matOpts) {
-    const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial(matOpts));
+    const k = JSON.stringify(matOpts);
+    let mat = matCache.get(k);
+    if (!mat) { mat = new THREE.MeshStandardMaterial(matOpts); mat.userData.shared = true; matCache.set(k, mat); }
+    const mesh = new THREE.Mesh(geo, mat);
     mesh.position.set(x, y, z); parent.add(mesh); return mesh;
   }
   function makeLabel(parent, value, width, x, y, z, bg = '#060c16', fg = '#e6f0ff', accent = '#4cc9ff') {
@@ -46,10 +49,12 @@ try {
     pin.scale.set(0.8, 1.4, 0.8);
   }
 
-  function renderFrame() {
+  let dirtyFlag = true, lastW = 0, lastH = 0;
+  function renderFrame() { dirtyFlag = true; }
+  function doRender() {
     const w = view.clientWidth, h = view.clientHeight;
-    if (!w || !h) return;
-    renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix();
+    if (!w || !h) { dirtyFlag = true; return; }
+    if (w !== lastW || h !== lastH) { renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix(); lastW = w; lastH = h; }
     const fitH = Math.max(height * 1.85, spanX * 0.72);
     const dist = fitH * Math.max(1, 0.85 / camera.aspect) / zoom;
     camera.position.set(panX + dist * Math.sin(yaw) * Math.cos(pitch), panY + dist * Math.sin(pitch) + 0.12, dist * Math.cos(yaw) * Math.cos(pitch));
@@ -74,7 +79,8 @@ try {
         lids.forEach(l => { if (l.rotation.x !== targetLid) { l.rotation.x = targetLid; dirty = true; } });
       }
     }
-    if (dirty) renderFrame();
+    if (dirty) dirtyFlag = true;
+    if (dirtyFlag) { dirtyFlag = false; doRender(); }
     requestAnimationFrame(tick);
   }
   requestAnimationFrame(tick);
@@ -351,7 +357,7 @@ try {
     addPedestal(-ch / 2 - 0.05, totalW);
     cabNames.forEach((name, idx) => {
       const cx = -totalW / 2 + idx * (cw + gap) + cw / 2;
-      const grp = buildCabinetGroup(root, kind, name, items.filter(i => (i.location || 'Unassigned items') === name), searchQ);
+      const grp = buildCabinetGroup(root, kind, name, items.filter(i => (i.location || 'General Cabinet') === name), searchQ);
       grp.position.set(cx, 0, 0);
     });
     if (searchQ) open = true;
@@ -496,7 +502,7 @@ try {
   }
 
   function clearScene() {
-    root.traverse(o => { o.geometry?.dispose(); o.material?.map?.dispose(); o.material?.dispose(); });
+    root.traverse(o => { o.geometry?.dispose(); if (o.material && !o.material.userData.shared) { o.material.map?.dispose(); o.material.dispose(); } });
     scene.remove(root); root = new THREE.Group(); scene.add(root);
     targets = []; doors = []; lids = []; hovered = null; hud.textContent = '';
   }
@@ -577,6 +583,7 @@ try {
       last = [e.clientX, e.clientY]; renderFrame();
       return;
     }
+    const _n = performance.now(); if (_n - (window._ht || 0) < 60) return; window._ht = _n;
     const hitObj = hitTest(e);
     const next = hitObj?.userData?.label ? hitObj : null;
     if (next !== hovered) {
