@@ -58,6 +58,7 @@
   .Antibody { background: #301c52; border-color: #b184ff; } .Plasmid { background: #4a1c1c; border-color: #ff7a6b; }
   .Chemical { background: #1f2456; border-color: #8a93ff; } .Buffer { background: #403d0b; border-color: #f2e34c; }
   .Cells { background: #4a1530; border-color: #ff6fa5; } .Other { background: #2b3238; border-color: #9aa8b4; }
+  .gRNA { background: #0f3d36; border-color: #3dffc4; }
   .empty { color: #6f7889; background: #0a0b0e; }
   .warn { border: 3px solid #ff6a1a; } .hit { outline: 4px solid #ff2bd6; } .picked { box-shadow: inset 0 0 0 4px #fff; }
   #viewNote { display: none; width: 100%; color: #4cc9ff; }
@@ -127,7 +128,7 @@
     <h3 id="dlgTitle"></h3>
     <label>Name <input name="name" required></label>
     <label>Type <select name="type">
-      <option>Enzyme</option><option>Primer</option><option>Antibody</option><option>Plasmid</option>
+      <option>Enzyme</option><option>Primer</option><option>gRNA</option><option>Antibody</option><option>Plasmid</option>
       <option>Chemical</option><option>Buffer</option><option>Cells</option><option>Other</option>
     </select></label>
     <label>Lot number <input name="lot"></label>
@@ -137,6 +138,13 @@
     <label>Low-stock alert at or below <input name="min" type="number" min="0" step="any"></label>
     <label>Owner <input name="owner"></label>
     <label>Expiry date <input name="expiry" type="date"></label>
+    <fieldset style="border:1px solid var(--line);border-radius:6px;margin:0 0 8px;padding:6px 8px">
+      <legend style="font-size:12px;color:var(--neon)">Sequence (primer, gRNA, antibody, plasmid)</legend>
+      <label>Sequence type <select name="seqKind"><option value="">None</option><option>DNA</option><option>RNA</option><option>gRNA</option><option>Protein</option></select></label>
+      <label>Sequence (5'→3' for nucleic acids, N→C for protein) <textarea name="seq" rows="3" spellcheck="false" style="font-family:ui-monospace,Consolas,monospace;word-break:break-all"></textarea></label>
+      <label>Target gene / epitope <input name="target" placeholder="e.g. TP53 exon 4, or CD3 epsilon"></label>
+      <small id="seqInfo" style="color:#9aa4b8"></small>
+    </fieldset>
     <label>Notes <textarea name="notes" rows="2"></textarea></label>
     <div class="row">
       <button class="primary" value="save">Save</button>
@@ -486,11 +494,26 @@ function openForm(box, positions) {
   $('dlgTitle').textContent = many ? `${box.name}: ${positions.length} positions`
     : `${box.name}: position ${label(positions[0])}`;
   $('remove').hidden = viewer || many || !items[0];
-  $('dlg').showModal();
+  seqInfo(); $('dlg').showModal();
 }
-$('form').onsubmit = () => {
+const SEQ_OK = { DNA: /^[ACGTNRYSWKMBDHV]*$/, RNA: /^[ACGUNRYSWKMBDHV]*$/, gRNA: /^[ACGUTN]*$/, Protein: /^[ACDEFGHIKLMNPQRSTVWYXBZUJO*]*$/ };
+const cleanSeq = v => v.replace(/[\s\d]/g, '').toUpperCase();
+function seqInfo() {
+  const f = $('form').elements, q = cleanSeq(f.seq.value), k = f.seqKind.value, out = $('seqInfo');
+  if (!q) { out.textContent = ''; return; }
+  const bad = k && !SEQ_OK[k].test(q);
+  const gc = k && k !== 'Protein' ? ` · GC ${Math.round(100 * (q.match(/[GC]/g) || []).length / q.length)}%` : '';
+  out.textContent = `${q.length} ${k === 'Protein' ? 'aa' : 'nt'}${gc}` + (k ? '' : ' · pick a sequence type') + (bad ? ' · contains letters not valid for this type' : '');
+}
+$('form').elements.seq.oninput = $('form').elements.seqKind.onchange = seqInfo;
+$('form').onsubmit = e => {
   if (viewer) return;
   const item = Object.fromEntries(new FormData($('form')));
+  item.seq = cleanSeq(item.seq || '');
+  if (item.seq && (!item.seqKind || !SEQ_OK[item.seqKind].test(item.seq))) {
+    e.preventDefault(); alert('Choose a sequence type, and check the sequence only has letters valid for it.'); return;
+  }
+  if (!item.seq) { delete item.seq; delete item.seqKind; }
   const { box, positions } = editing;
   const filled = positions.filter(p => box.items[p]).length;
   if (positions.length > 1 && filled &&
@@ -516,7 +539,10 @@ $('search').oninput = renderSearch;
 
 function renderAlerts() {
   const flagged = allItems().filter(f => status(f.item));
-  $('alerts').replaceChildren(el('h3', { textContent: `Needs attention (${flagged.length})` }),
+  const days = store.lastBackup ? Math.floor((Date.now() - store.lastBackup) / 86400000) : null;
+  const nag = !viewer && (days === null || days >= 30)
+    ? [el('p', { style: 'color:#ff6a1a;margin:0 0 8px', textContent: days === null ? 'No backup yet. Click Backup (top) to save a copy.' : `Last backup was ${days} days ago. Click Backup (top) to save a new copy.` })] : [];
+  $('alerts').replaceChildren(el('h3', { textContent: `Needs attention (${flagged.length})` }), ...nag,
     ...flagged.map(f => resultButton(f, ` (${status(f.item)})`)));
 }
 
@@ -525,9 +551,9 @@ function download(name, text, type) {
   el('a', { href: url, download: name }).click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
-$('exportJson').onclick = () => download('inventory-backup.json', JSON.stringify(store, null, 2), 'application/json');
+$('exportJson').onclick = () => { store.lastBackup = Date.now(); save(); renderAlerts(); download('inventory-backup.json', JSON.stringify(store, null, 2), 'application/json'); };
 $('exportCsv').onclick = () => {
-  const keys = ['name','type','lot','conc','aliquot','qty','min','owner','expiry','notes'];
+  const keys = ['name','type','lot','conc','aliquot','qty','min','owner','expiry','seqKind','seq','target','notes'];
   const quote = v => { let s = String(v ?? ''); if (/^[=+\-@]/.test(s)) s = "'" + s; return `"${s.replace(/"/g, '""')}"`; };
   const rows = [['storage','section','temperature','box','position', ...keys],
     ...allItems().map(f => [f.unit.name, f.section.name, f.section.temp === undefined ? '' : tempLabel(f.section.temp), f.box.name, label(f.pos), ...keys.map(k => f.item[k])])];
@@ -543,7 +569,7 @@ function loadExcel() {
   });
 }
 const FIELDS = [['name','Name'],['type','Type'],['lot','Lot number'],['conc','Concentration'],['aliquot','Aliquot amount'],['qty','Quantity'],
-  ['min','Low-stock level'],['owner','Owner'],['expiry','Expiry date'],['notes','Notes']];
+  ['min','Low-stock level'],['owner','Owner'],['expiry','Expiry date'],['seqKind','Sequence type'],['seq','Sequence'],['target','Target'],['notes','Notes']];
 const sortPos = (a, b) => { const x = a.split('-').map(Number), y = b.split('-').map(Number); return x[0] - y[0] || x[1] - y[1]; };
 
 // With a box given, export only that box; otherwise every box in the open profile
@@ -565,7 +591,7 @@ async function exportExcel(only) {
   const titles = ['Position', ...FIELDS.map(f => f[1])];
   if (!only) addSheet('All items', [['Fridge / freezer', 'Shelf', 'Temperature', 'Box', ...titles],
     ...boxes.flatMap(b => itemRows(b.box).map(r => [b.unit.name, b.section.name, b.section.temp === undefined ? '' : tempLabel(b.section.temp), b.box.name, ...r]))],
-    [20, 12, 12, 18, 9, 24, 10, 14, 14, 16, 9, 15, 12, 12, 30]);
+    [20, 12, 12, 18, 9, 24, 10, 14, 14, 16, 9, 15, 12, 12, 12, 40, 16, 30]);
   boxes.forEach(({ unit, section, box }, i) => {
     // Excel sheet names: 31 characters at most, some symbols banned; the number keeps them unique
     const sheetName = `${i + 1} ${box.name}`.replace(/[\\/?*:\[\]']/g, ' ').slice(0, 31).trim();
@@ -585,7 +611,7 @@ $('exportXlsx').onclick = () => exportExcel();
 function publicCopy(profile) {
   const copy = JSON.parse(JSON.stringify(profile));
   copy.units.forEach(u => u.sections.forEach(sec => sec.boxes.forEach(b =>
-    Object.values(b.items).forEach(item => { delete item.owner; delete item.notes; }))));
+    Object.values(b.items).forEach(item => { delete item.owner; delete item.notes; delete item.seq; delete item.seqKind; delete item.target; }))));
   return copy;
 }
 const SYNC_KEY = 'azizlab.sync';
