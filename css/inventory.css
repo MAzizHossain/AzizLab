@@ -232,3 +232,10 @@
   body.viewer :is(.editonly, #addProfile, #renameProfile, #deleteProfile, #importBtn, #pubWrap, #cloudBtn, #cloudStatus, #bulkBtn, #bulkTpl, #bulkFile, #exportJson, #exportXlsx, #exportCsv, #printBox, #publish, #syncBtn, #syncStatus) { display: none !important; }
 body.viewer #content, body.viewer #summary, body.viewer #sidebar, body.viewer #results, body.viewer #alerts, body.viewer #view3dTitle, body.viewer #view3dHint { user-select: none; -webkit-user-select: none; }
 body.viewer input, body.viewer textarea, body.viewer select { user-select: text; -webkit-user-select: text; }
+
+/* perf: blur filters + animated scan line force a re-blur under the WebGL canvas every frame */
+.panel, .stat-tile, header, dialog::backdrop { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+header { background: rgba(4,7,13,.97); }
+.panel { background: #0a1222; }
+.bg-scan { display: none; }
+#view3d { will-change: transform; }
