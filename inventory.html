@@ -126,6 +126,7 @@
     </select></label>
     <label>Lot number <input name="lot"></label>
     <label>Concentration <input name="conc"></label>
+    <label>Aliquot amount (per tube) <input name="aliquot" placeholder="e.g. 50 µL"></label>
     <label>Quantity in each position <input name="qty" type="number" min="0" step="any"></label>
     <label>Low-stock alert at or below <input name="min" type="number" min="0" step="any"></label>
     <label>Owner <input name="owner"></label>
@@ -355,7 +356,7 @@ function renderBox(section, box) {
     if (item) {
       cell.classList.add(['Enzyme','Primer','Antibody','Plasmid','Chemical','Buffer','Cells'].includes(item.type) ? item.type : 'Other');
       if (status(item)) cell.classList.add('warn');
-      cell.title = [item.name, item.type, status(item)].filter(Boolean).join(' | ');
+      cell.title = [item.name, item.type, item.conc, item.aliquot, status(item)].filter(Boolean).join(' | ');
       cell.draggable = !selecting && !viewer;
       cell.ondragstart = e => e.dataTransfer.setData('text/plain', pos);
     } else cell.classList.add('empty');
@@ -441,7 +442,7 @@ function download(name, text, type) {
 }
 $('exportJson').onclick = () => download('inventory-backup.json', JSON.stringify(store, null, 2), 'application/json');
 $('exportCsv').onclick = () => {
-  const keys = ['name','type','lot','conc','qty','min','owner','expiry','notes'];
+  const keys = ['name','type','lot','conc','aliquot','qty','min','owner','expiry','notes'];
   const quote = v => { let s = String(v ?? ''); if (/^[=+\-@]/.test(s)) s = "'" + s; return `"${s.replace(/"/g, '""')}"`; };
   const rows = [['storage','section','box','position', ...keys],
     ...allItems().map(f => [f.unit.name, f.section.name, f.box.name, label(f.pos), ...keys.map(k => f.item[k])])];
@@ -456,7 +457,7 @@ function loadExcel() {
     document.head.append(tag);
   });
 }
-const FIELDS = [['name','Name'],['type','Type'],['lot','Lot number'],['conc','Concentration'],['qty','Quantity'],
+const FIELDS = [['name','Name'],['type','Type'],['lot','Lot number'],['conc','Concentration'],['aliquot','Aliquot amount'],['qty','Quantity'],
   ['min','Low-stock level'],['owner','Owner'],['expiry','Expiry date'],['notes','Notes']];
 const sortPos = (a, b) => { const x = a.split('-').map(Number), y = b.split('-').map(Number); return x[0] - y[0] || x[1] - y[1]; };
 
@@ -479,7 +480,7 @@ async function exportExcel(only) {
   const titles = ['Position', ...FIELDS.map(f => f[1])];
   if (!only) addSheet('All items', [['Fridge / freezer', 'Shelf', 'Box', ...titles],
     ...boxes.flatMap(b => itemRows(b.box).map(r => [b.unit.name, b.section.name, b.box.name, ...r]))],
-    [20, 12, 18, 9, 24, 10, 14, 14, 9, 15, 12, 12, 30]);
+    [20, 12, 18, 9, 24, 10, 14, 14, 16, 9, 15, 12, 12, 30]);
   boxes.forEach(({ unit, section, box }, i) => {
     // Excel sheet names: 31 characters at most, some symbols banned; the number keeps them unique
     const sheetName = `${i + 1} ${box.name}`.replace(/[\\/?*:\[\]']/g, ' ').slice(0, 31).trim();
