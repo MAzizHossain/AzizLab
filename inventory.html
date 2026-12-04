@@ -263,6 +263,8 @@
   <button id="syncBtn">Live sync</button><span id="syncStatus" style="font-size:12px;color:#9aa4b8"></span>
   <span id="viewNote">View only: a snapshot shared by the owner.</span>
   <input id="search" type="search" placeholder="Search name, lot, target, owner...">
+  <button id="seqBtn" type="button">Sequence Match</button>
+  <button id="mixBtn" type="button">Mastermix Calc</button>
   <button id="cloudBtn">Cloud sync</button><span id="cloudStatus" style="font-size:11px;color:var(--steel);font-family:ui-monospace,Consolas,monospace"></span>
   <button id="ownerBtn" hidden>🔒 Owner sign in to edit</button>
   <button id="shop">Shopping list</button>
@@ -285,8 +287,9 @@
       <div class="panel panel-hud">
         <div class="row">
           <h3 id="view3dTitle" style="margin:0 auto 0 0">3D Cryo-Chamber</h3>
-          <button type="button" id="btnMap3d">Lab 3D Map</button>
-          <button type="button" id="btnUnit3d" class="active">Active Unit</button>
+          <button type="button" id="btnMap3d">Full Lab 3D Map</button>
+          <button type="button" id="btnUnit3d" class="active">Active View</button>
+          <button type="button" id="floorBtn" class="editonly">Floorplan</button>
           <button type="button" id="mode3d" class="primary" hidden>Inspect Box Tubes in 3D</button>
           <button type="button" id="door">Open / close door</button>
           <button type="button" id="front">Front view</button>
@@ -351,8 +354,10 @@
       <button type="button" id="revComp">Reverse complement</button> <small id="seqInfo" style="color:var(--steel)"></small>
     </fieldset>
     <label>Notes <textarea name="notes" rows="2"></textarea></label>
+    <label>Features / Resistance Tags <input name="features" placeholder="e.g. AmpR, KanR, GFP, mCherry, His6"></label>
     <div class="row">
       <button class="primary" value="save">Save</button>
+      <button type="button" id="quickAliquot">Aliquot → N slots</button>
       <button type="button" id="cancel">Cancel</button>
       <button type="button" id="useOne">Use one</button>
       <button type="button" id="remove" class="danger">Delete item</button>
@@ -409,6 +414,79 @@
       <button type="button" id="syncOff" class="danger">Disconnect</button>
     </div>
   </form>
+</dialog>
+
+<dialog id="floorDlg" style="width:min(660px,96vw)">
+  <form id="floorForm" method="dialog">
+    <h3 style="margin-top:0">Custom Lab 3D Floorplan &amp; Room Landmarks</h3>
+    <p style="font-size:12px;color:var(--steel);margin:0 0 10px">Drag fridges, chest freezers, cabinets, and room landmarks to match your physical lab. Click an item to select and rotate 90°.</p>
+    <div class="row">
+      <select id="lmType" style="width:auto;flex:1">
+        <option value="fume">Landmark: Fume Hood</option>
+        <option value="pcr">Landmark: PCR Bench</option>
+        <option value="bsc">Landmark: Biosafety Cabinet</option>
+        <option value="bench">Landmark: Wet Bench / Island</option>
+        <option value="sink">Landmark: Sink Station</option>
+        <option value="door">Landmark: Doorway</option>
+      </select>
+      <button type="button" id="lmAdd">+ Add Landmark</button>
+      <button type="button" id="lmDel" class="danger" disabled>Remove Landmark</button>
+    </div>
+    <canvas id="floorCv" width="580" height="360" style="width:100%;background:#040812;border:1px solid var(--line);cursor:grab;display:block;margin-bottom:10px;touch-action:none"></canvas>
+    <div class="row">
+      <span id="floorSelInfo" style="margin-right:auto;font:11.5px ui-monospace,Consolas,monospace;color:var(--cyan)">Select an item to rotate</span>
+      <button type="button" id="floorRot">Rotate 90°</button>
+      <button type="button" id="floorReset">Auto-Arrange</button>
+      <button class="primary" value="save">Save Floorplan</button>
+      <button type="button" id="floorCancel">Cancel</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="seqDlg" style="width:min(620px,96vw)">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+    <h3 style="margin:0">Sequence Quick-Search &amp; Primer Pair Matcher</h3>
+    <button type="button" id="seqClose">Close</button>
+  </div>
+  <div class="row">
+    <button type="button" id="sqTab1" class="active">Find Sequence in Stock</button>
+    <button type="button" id="sqTab2">Primer Pair &amp; Amplicon Check</button>
+  </div>
+  <div id="sqPanel1">
+    <label>Paste DNA / RNA / gRNA / Protein sequence (checks exact, reverse complement, and ≥12-nt overlap)
+      <textarea id="sqInput" rows="3" spellcheck="false" placeholder="5'→3' sequence, e.g. ATGGCTAAAGGTGAACTG..." style="font-family:ui-monospace,Consolas,monospace"></textarea>
+    </label>
+    <div id="sqStats" style="font:11.5px ui-monospace,Consolas,monospace;color:var(--cyan);margin-bottom:8px"></div>
+    <div id="sqResults" style="max-height:240px;overflow-y:auto;display:grid;gap:6px"></div>
+  </div>
+  <div id="sqPanel2" hidden>
+    <label>Forward primer (5'→3') <input id="ppFwd" spellcheck="false" placeholder="e.g. ATGGCTAAAGGTGAACTG" style="font-family:ui-monospace,Consolas,monospace"></label>
+    <label>Reverse primer (5'→3') <input id="ppRev" spellcheck="false" placeholder="e.g. TTACCAGGTGAACAGTTC" style="font-family:ui-monospace,Consolas,monospace"></label>
+    <label>Optional template DNA (5'→3') to check binding &amp; amplicon size
+      <textarea id="ppTpl" rows="2" spellcheck="false" placeholder="Optional template sequence..." style="font-family:ui-monospace,Consolas,monospace"></textarea>
+    </label>
+    <div id="ppOut" style="padding:10px;border:1px solid var(--line);background:rgba(4,8,18,.8);font:12px/1.6 ui-monospace,Consolas,monospace;color:var(--steel)"></div>
+  </div>
+</dialog>
+
+<dialog id="mixDlg" style="width:min(540px,96vw)">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+    <h3 style="margin:0">PCR / Gibson Mastermix Calculator</h3>
+    <button type="button" id="mixClose">Close</button>
+  </div>
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+    <label>Reactions (N) <input id="mxN" type="number" min="1" max="384" value="8"></label>
+    <label>Rxn Volume (µL) <input id="mxVol" type="number" min="5" max="200" value="25"></label>
+  </div>
+  <label>Polymerase / Mix <select id="mxPol"></select></label>
+  <label>Buffer <select id="mxBuf"></select></label>
+  <label>Forward Primer <select id="mxFwd"></select></label>
+  <label>Reverse Primer <select id="mxRev"></select></label>
+  <label>Template <select id="mxTpl"></select></label>
+  <div id="mxOut" style="padding:10px;border:1px solid var(--line);background:rgba(4,8,18,.8);font:12px/1.6 ui-monospace,Consolas,monospace;color:var(--ice);margin:8px 0"></div>
+  <div class="row">
+    <button type="button" id="mxDeduct" class="primary editonly">Deduct 1× from selected stocks</button>
+  </div>
 </dialog>
 
 <script id="snapshot" type="application/json"></script>
@@ -710,10 +788,12 @@ function renderBox(section, box) {
     el('span', { textContent: 'Hover a slot to inspect metadata · Drag filled slots to swap positions.' }));
 
   const typesPresent = [...new Set(Object.values(box.items).map(it => KNOWN_TYPES.includes(it.type) ? it.type : 'Other'))];
+  const featPresent = [...new Set(Object.values(box.items).flatMap(it => String(it.features || '').split(/[,;\s]+/).map(s => s.trim()).filter(Boolean)))];
   const filterBar = el('div', { className: 'filter-bar' },
     el('span', { textContent: 'Filter:', style: 'font:10.5px ui-monospace,Consolas,monospace;color:var(--steel);letter-spacing:.12em;text-transform:uppercase' }),
-    ...['ALL', ...typesPresent, 'FLAGGED'].map(f => {
-      const chip = el('button', { type: 'button', textContent: f === 'ALL' ? 'All' : f === 'FLAGGED' ? 'Alerts' : f,
+    ...['ALL', ...typesPresent, ...featPresent.map(ft => 'F:' + ft), 'FLAGGED'].map(f => {
+      const lbl = f === 'ALL' ? 'All' : f === 'FLAGGED' ? 'Alerts' : f.startsWith('F:') ? '#' + f.slice(2) : f;
+      const chip = el('button', { type: 'button', textContent: lbl,
         className: 'fchip' + (typeFilter === f ? ' on' : '') + (KNOWN_TYPES.includes(f) ? ' ' + f : ''),
         onclick: () => { typeFilter = f; render(); } });
       return chip;
@@ -730,6 +810,23 @@ function renderBox(section, box) {
       const pos = `${r}-${c}`, item = box.items[pos];
       const cell = el('button', { type: 'button', className: 'cell',
         onclick: e => selecting ? pick(box, pos, e.shiftKey) : openForm(box, [pos]) });
+      cell.dataset.r = r; cell.dataset.c = c;
+      cell.onkeydown = e => {
+        let nr = r, nc = c;
+        if (e.key === 'ArrowRight') nc = Math.min(box.size - 1, c + 1);
+        else if (e.key === 'ArrowLeft') nc = Math.max(0, c - 1);
+        else if (e.key === 'ArrowDown') nr = Math.min(box.size - 1, r + 1);
+        else if (e.key === 'ArrowUp') nr = Math.max(0, r - 1);
+        else if ((e.key === 'd' || e.key === 'D') && item && !viewer) {
+          e.preventDefault();
+          const nextPos = allPositions(box).find(p => !box.items[p]);
+          if (!nextPos) { alert('Box is full.'); return; }
+          box.items[nextPos] = { ...item }; save(); render();
+          return;
+        } else return;
+        e.preventDefault();
+        grid.querySelector(`[data-r="${nr}"][data-c="${nc}"]`)?.focus();
+      };
       if (picked.has(pos)) cell.classList.add('picked');
       if (selecting) cell.setAttribute('aria-pressed', picked.has(pos));
       if (item) {
@@ -738,7 +835,9 @@ function renderBox(section, box) {
         const st = status(item, section);
         if (st) cell.classList.add('warn');
         if (typeFilter !== 'ALL') {
-          const match = typeFilter === 'FLAGGED' ? !!st : tCls === typeFilter;
+          const match = typeFilter === 'FLAGGED' ? !!st
+            : typeFilter.startsWith('F:') ? String(item.features || '').toLowerCase().includes(typeFilter.slice(2).toLowerCase())
+            : tCls === typeFilter;
           if (!match) cell.classList.add('dim');
         }
         const metaParts = [item.qty !== undefined && item.qty !== '' ? `×${item.qty}` : '', item.conc || item.aliquot].filter(Boolean);
@@ -856,6 +955,60 @@ $('remove').onclick = () => {
   if (!confirm('Delete this item?')) return;
   delete editing.box.items[editing.positions[0]]; $('dlg').close(); save(); render();
 };
+$('quickAliquot').onclick = () => {
+  if (viewer) return;
+  const f = $('form'), item = Object.fromEntries(new FormData(f));
+  if (!item.name) { alert('Enter an item name first.'); return; }
+  const { box } = editing;
+  const free = allPositions(box).filter(p => !box.items[p]);
+  if (!free.length) { alert('No empty slots left in this box.'); return; }
+  const n = Number(ask(`Split into how many empty slots? (${free.length} available)`, String(Math.min(10, free.length))));
+  if (!Number.isInteger(n) || n < 1 || n > free.length) return;
+  item.qty = item.qty || '1';
+  free.slice(0, n).forEach(p => { box.items[p] = { ...item }; });
+  $('dlg').close(); save(); render();
+};
+
+/* ---- PCR / Gibson Mastermix Calculator ---- */
+(function () {
+  const dlg = $('mixDlg'), sels = ['mxPol', 'mxBuf', 'mxFwd', 'mxRev', 'mxTpl'];
+  let entries = [];
+  function fillSelect(id, filterFn) {
+    const sel = $(id), list = entries.filter(filterFn);
+    sel.replaceChildren(el('option', { value: '', textContent: '— None —' }),
+      ...list.map((f, i) => el('option', { value: String(entries.indexOf(f)), textContent: `${f.item.name} (${f.box.name} ${label(f.pos)})` })));
+  }
+  function calc() {
+    const n = Math.max(1, Number($('mxN').value) || 1), vol = Math.max(5, Number($('mxVol').value) || 25);
+    const mult = n * 1.1; // 10% overage
+    const buf = +(vol * 0.2 * mult).toFixed(1), dntp = +(vol * 0.02 * mult).toFixed(1);
+    const prim = +(vol * 0.05 * mult).toFixed(1), pol = +(vol * 0.01 * mult).toFixed(1), tpl = +(vol * 0.04 * mult).toFixed(1);
+    const h2o = Math.max(0, +(vol * mult - buf - dntp - prim * 2 - pol - tpl).toFixed(1));
+    $('mxOut').innerHTML =
+      `<div><b>${n} rxns × ${vol} µL (+10% overage = ${(vol * mult).toFixed(1)} µL):</b></div>` +
+      `<div>• Nuclease-free H₂O: <b>${h2o} µL</b></div>` +
+      `<div>• 5× Buffer: <b>${buf} µL</b> · dNTPs (10 mM): <b>${dntp} µL</b></div>` +
+      `<div>• Fwd Primer: <b>${prim} µL</b> · Rev Primer: <b>${prim} µL</b></div>` +
+      `<div>• Polymerase: <b>${pol} µL</b> · Template: <b>${tpl} µL</b></div>`;
+  }
+  $('mixBtn').onclick = () => {
+    entries = allItems();
+    fillSelect('mxPol', f => f.item.type === 'Enzyme' || /pol|taq|q5|phusion|gibson/i.test(f.item.name));
+    fillSelect('mxBuf', f => f.item.type === 'Buffer' || /buffer|mix/i.test(f.item.name));
+    fillSelect('mxFwd', f => f.item.type === 'Primer');
+    fillSelect('mxRev', f => f.item.type === 'Primer');
+    fillSelect('mxTpl', f => f.item.type === 'Plasmid' || f.item.type === 'Cells' || f.item.type === 'Other');
+    calc(); dlg.showModal();
+  };
+  $('mixClose').onclick = () => dlg.close();
+  ['mxN', 'mxVol', ...sels].forEach(id => $(id).oninput = calc);
+  $('mxDeduct').onclick = () => {
+    if (viewer) return;
+    let count = 0;
+    sels.forEach(id => { const idx = $(id).value; if (idx !== '' && entries[idx]) { useOne(entries[idx].item); count++; } });
+    if (count) { save(); render(); alert(`Deducted 1× from ${count} selected stock(s).`); }
+  };
+})();
 
 function renderSearch() {
   const q = $('search').value.trim().toLowerCase();
@@ -1077,47 +1230,113 @@ $('mode3d').onclick = () => {
   update3D();
 };
 
+function cabinetsFor(kind) {
+  const savedShelves = data.stockShelves?.[kind] || [];
+  const list = data[kind] || [];
+  const used = list.map(i => i.location).filter(l => l && !savedShelves.includes(l));
+  const names = [...savedShelves, ...new Set(used)];
+  if (list.some(i => !i.location) || !names.length) names.push('General Cabinet');
+  return names.map(name => ({ key: `${kind === 'chemicals' ? 'c' : 'e'}:${name}`, kind, name, items: list.filter(i => (i.location || 'General Cabinet') === name) }));
+}
+
+function defaultFloorplan(nodes) {
+  const out = {};
+  const units = nodes.filter(n => n.type === 'unit');
+  const cabs = nodes.filter(n => n.type !== 'unit');
+  const placeRow = (arr, z) => {
+    const gap = 0.65;
+    const totalW = arr.reduce((s, n) => s + n.w, 0) + Math.max(0, arr.length - 1) * gap;
+    let cx = -totalW / 2;
+    arr.forEach(n => {
+      out[n.key] = { x: +(cx + n.w / 2).toFixed(2), z, rot: 0 };
+      cx += n.w + gap;
+    });
+  };
+  placeRow(units, cabs.length ? -1.4 : 0);
+  placeRow(cabs, units.length ? 1.4 : 0);
+  return out;
+}
+
+const LANDMARK_SPECS = {
+  fume:  { label: 'Fume Hood', w: 1.5, d: 0.85 },
+  pcr:   { label: 'PCR Bench', w: 1.6, d: 0.78 },
+  bsc:   { label: 'Biosafety Cab', w: 1.45, d: 0.82 },
+  bench: { label: 'Wet Bench', w: 2.0, d: 0.85 },
+  sink:  { label: 'Sink', w: 0.9, d: 0.7 },
+  door:  { label: 'Doorway', w: 1.1, d: 0.25 }
+};
+
+function getProfileFloorNodes() {
+  const nodes = [
+    ...data.units.map(u => {
+      const m = shapeOf(u);
+      return { key: 'u:' + u.id, type: 'unit', label: u.name, w: m.w, d: m.d, unit: u, model: m };
+    }),
+    ...cabinetsFor('chemicals').map(c => ({ key: c.key, type: 'chemicals', label: c.name, w: 1.25, d: 0.72, cab: c })),
+    ...cabinetsFor('equipment').map(c => ({ key: c.key, type: 'equipment', label: c.name, w: 1.25, d: 0.72, cab: c }))
+  ];
+  const defs = defaultFloorplan(nodes);
+  const saved = data.floorplan || {};
+  nodes.forEach(n => {
+    const p = saved[n.key] || defs[n.key];
+    n.x = p.x; n.z = p.z; n.rot = p.rot || 0;
+  });
+  (data.landmarks || []).forEach(lm => {
+    const sp = LANDMARK_SPECS[lm.kind] || LANDMARK_SPECS.bench;
+    nodes.push({ key: 'lm:' + lm.id, type: 'landmark', lmKind: lm.kind, id: lm.id, label: lm.label || sp.label, w: sp.w, d: sp.d, x: lm.x, z: lm.z, rot: lm.rot || 0 });
+  });
+  return nodes;
+}
+
 function update3D() {
   const unit = data.units.find(u => u.id === unitId);
   const foundBox = findSelectedBox();
   const q = $('search').value.trim().toLowerCase();
 
-  if (tab !== 'reagents') {
-    $('btnMap3d').hidden = true;
-    $('btnUnit3d').hidden = true;
+  if (viewMode3D === 'map') {
+    const nodes = getProfileFloorNodes();
+    $('btnMap3d').hidden = false;
+    $('btnUnit3d').hidden = false;
+    $('btnMap3d').classList.add('active');
+    $('btnUnit3d').classList.remove('active');
     $('mode3d').hidden = true;
     $('door').hidden = false;
-    const shelves = [...shelfList(), ...new Set((data[tab] || []).map(i => i.location).filter(l => l && !shelfList().includes(l)))];
-    const hasUngrouped = (data[tab] || []).some(i => !i.location);
-    const cabNames = [...shelves, ...(hasUngrouped || !shelves.length ? ['General Cabinet'] : [])];
-    $('view3dTitle').textContent = tab === 'chemicals' ? '3D Chemical Storage Cabinets' : '3D Equipment & Supply Cabinets';
-    $('view3dHint').textContent = 'Drag to orbit · Click any 3D bottle or supply item to inspect or edit it · Matching search items glow magenta.';
-    window.drawStock3D?.(tab, cabNames, data[tab] || [], q);
+    $('view3dTitle').textContent = `Full Lab 3D Map // ${data.name} (${nodes.length} fixtures)`;
+    $('view3dHint').textContent = 'Full Lab 3D Map for this profile: Click Floorplan to arrange units/cabinets · Click any box, bottle, or crate to jump straight to it.';
+    window.drawFullMap3D?.({ nodes, activeUnitId: unitId, selected: boxId, hitPos: hit, searchQ: q });
     return;
   }
 
   $('btnMap3d').hidden = false;
   $('btnUnit3d').hidden = false;
+  $('btnMap3d').classList.remove('active');
+  $('btnUnit3d').classList.add('active');
+
+  if (tab !== 'reagents') {
+    $('mode3d').hidden = true;
+    $('door').hidden = false;
+    const cabs = cabinetsFor(tab);
+    $('view3dTitle').textContent = tab === 'chemicals' ? '3D Chemical Storage Cabinets' : '3D Equipment & Supply Cabinets';
+    $('view3dHint').textContent = 'Drag to orbit · Switch to Full Lab 3D Map to see fridges & cabinets together · Click any 3D bottle or supply item to edit.';
+    window.drawStock3D?.(tab, cabs.map(c => c.name), data[tab] || [], q);
+    return;
+  }
+
   if (!foundBox && viewMode3D === 'box') viewMode3D = 'unit';
-  $('btnMap3d').classList.toggle('active', viewMode3D === 'map');
-  $('btnUnit3d').classList.toggle('active', viewMode3D === 'unit');
   const modeBtn = $('mode3d');
   modeBtn.hidden = !foundBox;
   modeBtn.textContent = viewMode3D === 'box' ? '← Back to Cryo-Unit' : 'Inspect Box Tubes in 3D';
   $('door').hidden = viewMode3D === 'box';
-  $('view3dHint').textContent = viewMode3D === 'map'
-    ? 'Lab 3D Map: All fridges & chest freezers side-by-side · Click any unit or box to focus · Search results show glowing locator beacons.'
-    : 'Drag to orbit · Click a 3D box (or 3D vial in Box mode) to open it.';
+  $('view3dHint').textContent = viewMode3D === 'box'
+    ? 'Inspecting 3D cryo-vials · Click any slot or vial to edit metadata.'
+    : 'Drag to orbit · Click a 3D box (or switch to Full Lab 3D Map to view the whole lab).';
   $('view3dTitle').textContent = viewMode3D === 'box' && foundBox
     ? `3D Cryo-Box // ${foundBox.b.name} (${foundBox.b.size}×${foundBox.b.size})`
-    : viewMode3D === 'map'
-      ? `3D Lab Map // ${data.units.length} Storage Unit${data.units.length === 1 ? '' : 's'}`
-      : `3D Cryo-Chamber${unit ? ' // ' + unit.name : ''}`;
+    : `3D Cryo-Chamber${unit ? ' // ' + unit.name : ''}`;
 
   window.draw3D?.({
     mode: viewMode3D,
     unit,
-    units: data.units.map(u => ({ unit: u, model: shapeOf(u) })),
     model: unit && shapeOf(unit),
     selected: boxId,
     hitPos: hit,
@@ -1127,13 +1346,206 @@ function update3D() {
 }
 window.update3D = update3D;
 window.pick3D = (uId, bId) => {
+  if (tab !== 'reagents') tab = 'reagents';
   if (uId) unitId = uId;
   boxId = bId ?? null;
   hit = null;
-  if (viewMode3D === 'map' && !bId) { /* stay or focus unit smoothly */ }
   render();
 };
-window.pickStockItem3D = (kind, item) => openStock(kind, item);
+window.pickStockItem3D = (kind, item) => {
+  if (tab !== kind) { tab = kind; render(); }
+  openStock(kind, item);
+};
+
+/* ---- Custom 2D Room Floorplan & Landmarks Editor ---- */
+(function () {
+  const cv = $('floorCv'), ctx = cv.getContext('2d'), info = $('floorSelInfo'), delBtn = $('lmDel');
+  let draft = [], selKey = null, dragging = null;
+  const W = cv.width, H = cv.height, SCALE = 46;
+  const toPx = (x, z) => [W / 2 + x * SCALE, H / 2 + z * SCALE];
+  const toWorld = (px, py) => [(px - W / 2) / SCALE, (py - H / 2) / SCALE];
+
+  function drawPlan() {
+    ctx.fillStyle = '#040812'; ctx.fillRect(0, 0, W, H);
+    ctx.strokeStyle = 'rgba(76,201,255,.12)'; ctx.lineWidth = 1;
+    for (let x = W / 2 % (SCALE / 2); x < W; x += SCALE / 2) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
+    for (let y = H / 2 % (SCALE / 2); y < H; y += SCALE / 2) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+    ctx.strokeStyle = 'rgba(76,201,255,.35)'; ctx.strokeRect(12, 12, W - 24, H - 24);
+
+    draft.forEach(n => {
+      const [px, py] = toPx(n.x, n.z);
+      const pw = n.w * SCALE, pd = n.d * SCALE;
+      const col = n.type === 'unit' ? '#4cc9ff' : n.type === 'chemicals' ? '#ffc46b' : n.type === 'equipment' ? '#7f8cff' : '#39ff88';
+      ctx.save(); ctx.translate(px, py); ctx.rotate(n.rot);
+      ctx.fillStyle = n.key === selKey ? 'rgba(255,43,214,.26)' : n.type === 'landmark' ? 'rgba(18,38,32,.8)' : 'rgba(20,34,58,.85)';
+      ctx.strokeStyle = n.key === selKey ? '#ff2bd6' : col;
+      ctx.lineWidth = n.key === selKey ? 2.5 : 1.5;
+      if (n.type === 'landmark') ctx.setLineDash([4, 3]);
+      ctx.fillRect(-pw / 2, -pd / 2, pw, pd); ctx.strokeRect(-pw / 2, -pd / 2, pw, pd);
+      ctx.setLineDash([]);
+      ctx.fillStyle = col; ctx.fillRect(-pw / 2 + 4, pd / 2 - 4, pw - 8, 3);
+      ctx.fillStyle = '#e6f0ff'; ctx.font = '11px ui-monospace, Consolas, monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(n.label.slice(0, 14), 0, 0, pw - 8);
+      ctx.restore();
+    });
+    const sel = draft.find(n => n.key === selKey);
+    delBtn.disabled = !(sel && sel.type === 'landmark');
+    info.textContent = sel ? `${sel.label} · (${sel.x}m, ${sel.z}m) · ${Math.round(sel.rot * 180 / Math.PI)}°` : 'Drag fixtures to arrange · Click to select & rotate';
+  }
+
+  $('floorBtn').onclick = () => {
+    draft = getProfileFloorNodes().map(n => ({ ...n }));
+    selKey = draft[0]?.key || null;
+    drawPlan();
+    $('floorDlg').showModal();
+  };
+  $('lmAdd').onclick = () => {
+    const kind = $('lmType').value, sp = LANDMARK_SPECS[kind];
+    const id = uid(), key = 'lm:' + id;
+    draft.push({ key, type: 'landmark', lmKind: kind, id, label: sp.label, w: sp.w, d: sp.d, x: 0, z: 0, rot: 0 });
+    selKey = key;
+    drawPlan();
+  };
+  $('lmDel').onclick = () => {
+    const idx = draft.findIndex(n => n.key === selKey && n.type === 'landmark');
+    if (idx === -1) return;
+    draft.splice(idx, 1);
+    selKey = draft[0]?.key || null;
+    drawPlan();
+  };
+  $('floorRot').onclick = () => {
+    const s = draft.find(n => n.key === selKey);
+    if (!s) return;
+    s.rot = ((Math.round(s.rot / (Math.PI / 2)) + 1) % 4) * (Math.PI / 2);
+    drawPlan();
+  };
+  $('floorReset').onclick = () => {
+    const inv = draft.filter(n => n.type !== 'landmark');
+    const defs = defaultFloorplan(inv);
+    inv.forEach(n => { n.x = defs[n.key].x; n.z = defs[n.key].z; n.rot = 0; });
+    drawPlan();
+  };
+  $('floorCancel').onclick = () => $('floorDlg').close();
+  $('floorForm').onsubmit = () => {
+    if (viewer) return;
+    const fp = {}, lms = [];
+    draft.forEach(n => {
+      if (n.type === 'landmark') lms.push({ id: n.id, kind: n.lmKind, label: n.label, x: n.x, z: n.z, rot: n.rot });
+      else fp[n.key] = { x: n.x, z: n.z, rot: n.rot };
+    });
+    data.floorplan = fp;
+    data.landmarks = lms;
+    viewMode3D = 'map';
+    save(); render();
+  };
+
+  cv.onpointerdown = e => {
+    const r = cv.getBoundingClientRect();
+    const px = (e.clientX - r.left) * (W / r.width), py = (e.clientY - r.top) * (H / r.height);
+    const [wx, wz] = toWorld(px, py);
+    const hitNode = [...draft].reverse().find(n => Math.abs(wx - n.x) <= Math.max(n.w, n.d) * 0.65 && Math.abs(wz - n.z) <= Math.max(n.w, n.d) * 0.65);
+    if (hitNode) {
+      selKey = hitNode.key;
+      dragging = { node: hitNode, dx: hitNode.x - wx, dz: hitNode.z - wz };
+      cv.setPointerCapture(e.pointerId);
+      drawPlan();
+    }
+  };
+  cv.onpointermove = e => {
+    if (!dragging) return;
+    const r = cv.getBoundingClientRect();
+    const [wx, wz] = toWorld((e.clientX - r.left) * (W / r.width), (e.clientY - r.top) * (H / r.height));
+    const snap = v => Math.round(v * 4) / 4;
+    dragging.node.x = Math.max(-5.5, Math.min(5.5, snap(wx + dragging.dx)));
+    dragging.node.z = Math.max(-3.3, Math.min(3.3, snap(wz + dragging.dz)));
+    drawPlan();
+  };
+  cv.onpointerup = cv.onpointercancel = () => { dragging = null; };
+})();
+
+/* ---- Sequence Quick-Search & Primer Pair Matcher ---- */
+(function () {
+  const dlg = $('seqDlg'), sqIn = $('sqInput'), sqOut = $('sqResults'), sqStats = $('sqStats');
+  const ppF = $('ppFwd'), ppR = $('ppRev'), ppT = $('ppTpl'), ppOut = $('ppOut');
+
+  const rc = s => [...s].reverse().map(c => COMP[c] || c).join('');
+  const calcTm = q => {
+    const n = (q.match(/[ACGT]/g) || []).length;
+    if (n !== q.length || q.length < 8) return null;
+    const gc = (q.match(/[GC]/g) || []).length;
+    return q.length < 14 ? 2 * (q.length - gc) + 4 * gc : 64.9 + 41 * (gc - 16.4) / q.length;
+  };
+  const gcPct = q => q.length ? Math.round(100 * (q.match(/[GC]/g) || []).length / q.length) : 0;
+
+  $('seqBtn').onclick = () => { dlg.showModal(); runSeqSearch(); runPrimerPair(); };
+  $('seqClose').onclick = () => dlg.close();
+  $('sqTab1').onclick = () => { $('sqTab1').classList.add('active'); $('sqTab2').classList.remove('active'); $('sqPanel1').hidden = false; $('sqPanel2').hidden = true; };
+  $('sqTab2').onclick = () => { $('sqTab2').classList.add('active'); $('sqTab1').classList.remove('active'); $('sqPanel2').hidden = false; $('sqPanel1').hidden = true; };
+
+  function findSeqMatches(query) {
+    if (query.length < 6) return [];
+    const rev = rc(query), hits = [];
+    allItems().forEach(f => {
+      const s = cleanSeq(f.item.seq || '');
+      if (!s) return;
+      let kind = '';
+      if (s === query) kind = 'Exact match';
+      else if (s === rev) kind = 'Exact reverse complement';
+      else if (s.includes(query) || query.includes(s)) kind = 'Contains / Substring';
+      else if (s.includes(rev) || rev.includes(s)) kind = 'Reverse-comp overlap';
+      else if (query.length >= 12 && s.length >= 12) {
+        for (let i = 0; i <= query.length - 12; i++) {
+          const kmer = query.slice(i, i + 12);
+          if (s.includes(kmer)) { kind = '≥12-nt overlap'; break; }
+          if (s.includes(rc(kmer))) { kind = '≥12-nt RC overlap'; break; }
+        }
+      }
+      if (kind) hits.push({ f, kind, seq: s });
+    });
+    return hits;
+  }
+
+  function runSeqSearch() {
+    const q = cleanSeq(sqIn.value);
+    if (!q) { sqStats.textContent = 'Enter ≥6 nt/aa to search sequences across all cryo-boxes.'; sqOut.replaceChildren(); return; }
+    const tm = calcTm(q);
+    sqStats.textContent = `Query: ${q.length} nt/aa · GC ${gcPct(q)}%${tm !== null ? ` · Tm ≈ ${tm.toFixed(1)} °C` : ''}`;
+    const hits = findSeqMatches(q);
+    if (!hits.length) {
+      sqOut.replaceChildren(el('div', { textContent: 'No matching sequences found in current profile cryo-boxes.', style: 'color:var(--steel);font-size:12px' }));
+      return;
+    }
+    sqOut.replaceChildren(...hits.map(({ f, kind, seq }) =>
+      btn(`${f.item.name} [${kind}] → ${f.unit.name} / ${f.box.name} / ${label(f.pos)} (${seq.length} nt)`, () => { dlg.close(); goTo(f); }, 'link')
+    ));
+  }
+  sqIn.oninput = runSeqSearch;
+
+  function runPrimerPair() {
+    const fSeq = cleanSeq(ppF.value), rSeq = cleanSeq(ppR.value), tpl = cleanSeq(ppT.value);
+    if (!fSeq && !rSeq) { ppOut.textContent = 'Enter Forward and Reverse primers to check Tm compatibility, existing stock matches, and optional amplicon size.'; return; }
+    const fTm = calcTm(fSeq), rTm = calcTm(rSeq);
+    const fHits = findSeqMatches(fSeq), rHits = findSeqMatches(rSeq);
+    const lines = [];
+    if (fSeq) lines.push(`Forward (${fSeq.length} nt): GC ${gcPct(fSeq)}%${fTm !== null ? ` · Tm ${fTm.toFixed(1)} °C` : ''} · Stock: ${fHits.length ? fHits.map(h => `${h.f.item.name} (${h.f.box.name} ${label(h.f.pos)})`).join(', ') : 'Not found in stock'}`);
+    if (rSeq) lines.push(`Reverse (${rSeq.length} nt): GC ${gcPct(rSeq)}%${rTm !== null ? ` · Tm ${rTm.toFixed(1)} °C` : ''} · Stock: ${rHits.length ? rHits.map(h => `${h.f.item.name} (${h.f.box.name} ${label(h.f.pos)})`).join(', ') : 'Not found in stock'}`);
+    if (fTm !== null && rTm !== null) {
+      const diff = Math.abs(fTm - rTm);
+      const ta = (Math.min(fTm, rTm) - 3).toFixed(1);
+      lines.push(`ΔTm = ${diff.toFixed(1)} °C (${diff <= 5 ? 'Compatible ✓' : '⚠ >5 °C mismatch'}) · Suggested Ta ≈ ${ta} °C`);
+    }
+    if (tpl && fSeq.length >= 10 && rSeq.length >= 10) {
+      const fIdx = tpl.indexOf(fSeq), rRc = rc(rSeq), rIdx = tpl.indexOf(rRc);
+      if (fIdx !== -1 && rIdx !== -1 && rIdx > fIdx) {
+        lines.push(`Template binding: Amplicon = ${(rIdx + rRc.length) - fIdx} bp (pos ${fIdx + 1}..${rIdx + rRc.length})`);
+      } else {
+        lines.push('Template binding: Exact forward + reverse-complement pair not found in template.');
+      }
+    }
+    ppOut.replaceChildren(...lines.map(t => el('div', { textContent: t, style: t.includes('Compatible') || t.includes('Amplicon') ? 'color:var(--gfp)' : t.includes('⚠') ? 'color:var(--warn)' : '' })));
+  }
+  ppF.oninput = ppR.oninput = ppT.oninput = runPrimerPair;
+})();
 
 function switchProfile(id) { openProfile(id); $('search').value = ''; save(); render(); }
 function renderProfiles() {
@@ -1731,76 +2143,157 @@ try {
   }
 
   const HAZ_COL = { Flammable: 0xff4d6d, Corrosive: 0xff9f1c, Toxic: 0xb184ff, Oxidiser: 0xf2e34c, Irritant: 0x46a8ff };
-  function drawCabinets3D(kind, cabNames, items, searchQ) {
-    mode = 'stock';
+  function buildCabinetGroup(parent, kind, name, cabItems, searchQ) {
     const isChem = kind === 'chemicals';
-    const cw = 1.25, ch = 1.9, cd = 0.72, gap = 0.45;
-    const totalW = cabNames.length * cw + Math.max(0, cabNames.length - 1) * gap;
-    height = ch; spanX = totalW;
-    addPedestal(-ch / 2 - 0.05, totalW);
-
+    const cw = 1.25, ch = 1.9, cd = 0.72;
     const trimHex = isChem ? 0xffc46b : 0x4cc9ff;
     const trimCss = isChem ? '#ffc46b' : '#4cc9ff';
     const metal = { color: isChem ? 0x1e222e : 0x162234, metalness: 0.55, roughness: 0.38 };
 
+    const grp = new THREE.Group();
+    parent.add(grp);
+    makeLabel(grp, `${name} (${cabItems.length})`, cw * 0.96, 0, ch / 2 + 0.28, 0, '#050c17', '#e6f0ff', trimCss);
+
+    makeMesh(grp, new THREE.BoxGeometry(cw, ch, 0.05), 0, 0, -cd / 2, metal);
+    makeMesh(grp, new THREE.BoxGeometry(0.05, ch, cd), -cw / 2, 0, 0, metal);
+    makeMesh(grp, new THREE.BoxGeometry(0.05, ch, cd), cw / 2, 0, 0, metal);
+    makeMesh(grp, new THREE.BoxGeometry(cw + 0.04, 0.08, cd + 0.04), 0, ch / 2 + 0.02, 0, { color: trimHex, metalness: 0.4 });
+    makeMesh(grp, new THREE.BoxGeometry(cw, 0.05, cd), 0, -ch / 2, 0, metal);
+
+    const shelves = 3, sGap = ch / shelves;
+    for (let s = 0; s < shelves; s++) {
+      const y = ch / 2 - (s + 1) * sGap + 0.04;
+      makeMesh(grp, new THREE.BoxGeometry(cw - 0.06, 0.022, cd - 0.06), 0, y, 0, { color: 0x263448, metalness: 0.5 });
+      makeMesh(grp, new THREE.BoxGeometry(cw - 0.06, 0.02, 0.02), 0, y, cd / 2 - 0.02, { color: trimHex, emissive: trimHex, emissiveIntensity: 0.45 });
+    }
+
+    let cabHasHit = false;
+    cabItems.slice(0, 15).forEach((it, k) => {
+      const shelfIdx = Math.floor(k / 5), col = k % 5;
+      const y = ch / 2 - (shelfIdx + 1) * sGap + 0.05;
+      const x = -cw / 2 + 0.16 + col * ((cw - 0.32) / 4);
+      const z = (k % 2 === 0 ? 0.12 : -0.10);
+      const hitItem = searchQ && Object.values(it).join(' ').toLowerCase().includes(searchQ);
+      if (hitItem) cabHasHit = true;
+
+      if (isChem) {
+        const capCol = hitItem ? 0xff2bd6 : (HAZ_COL[it.hazard] || 0x4cc9ff);
+        const bottle = makeMesh(grp, new THREE.CylinderGeometry(0.065, 0.072, 0.24, 14), x, y + 0.12, z, {
+          color: hitItem ? 0xff2bd6 : 0x8b4513, transparent: true, opacity: 0.85, roughness: 0.2,
+          emissive: hitItem ? 0x990066 : 0x1a0a00, emissiveIntensity: 0.65
+        });
+        const cap = makeMesh(grp, new THREE.CylinderGeometry(0.032, 0.032, 0.055, 12), x, y + 0.265, z, {
+          color: capCol, emissive: capCol, emissiveIntensity: 0.65
+        });
+        bottle.userData = cap.userData = { kind: 'stock', stockKind: kind, item: it, label: `${it.name}${it.conc ? ' (' + it.conc + ')' : ''} · ${[it.qty, it.unit].filter(Boolean).join(' ') || 'in stock'}` };
+        targets.push(bottle, cap);
+      } else {
+        const crateCol = hitItem ? 0xff2bd6 : 0x3b68a8;
+        const crate = makeMesh(grp, new THREE.BoxGeometry(0.16, 0.16, 0.22), x, y + 0.08, z, {
+          color: crateCol, metalness: 0.3, roughness: 0.4,
+          emissive: hitItem ? 0x8a0055 : 0x0a1c36, emissiveIntensity: 0.65
+        });
+        crate.userData = { kind: 'stock', stockKind: kind, item: it, label: `${it.name} · ${[it.qty, it.unit].filter(Boolean).join(' ') || it.category || 'Equipment'}` };
+        targets.push(crate);
+      }
+    });
+
+    if (cabHasHit) addBeacon(grp, 0, ch / 2 + 0.56, 0);
+    const dGrp = new THREE.Group(); dGrp.position.set(-cw / 2, 0, cd / 2 + 0.03);
+    dGrp.rotation.y = open ? -1.55 : 0; grp.add(dGrp); doors.push(dGrp);
+    makeMesh(dGrp, new THREE.BoxGeometry(cw, ch, 0.03), cw / 2, 0, 0, { color: trimHex, transparent: true, opacity: 0.15, roughness: 0.1 });
+    makeMesh(dGrp, new THREE.BoxGeometry(0.045, ch, 0.04), 0.02, 0, 0, metal);
+    makeMesh(dGrp, new THREE.BoxGeometry(0.045, ch, 0.04), cw - 0.02, 0, 0, metal);
+    return grp;
+  }
+
+  function drawCabinets3D(kind, cabNames, items, searchQ) {
+    mode = 'stock';
+    const cw = 1.25, ch = 1.9, gap = 0.45;
+    const totalW = cabNames.length * cw + Math.max(0, cabNames.length - 1) * gap;
+    height = ch; spanX = totalW;
+    addPedestal(-ch / 2 - 0.05, totalW);
     cabNames.forEach((name, idx) => {
       const cx = -totalW / 2 + idx * (cw + gap) + cw / 2;
-      const grp = new THREE.Group(); grp.position.set(cx, 0, 0); root.add(grp);
-      const cabItems = items.filter(i => (i.location || 'General Cabinet') === name);
-      makeLabel(grp, `${name} (${cabItems.length})`, cw * 0.96, 0, ch / 2 + 0.28, 0, '#050c17', '#e6f0ff', trimCss);
-
-      makeMesh(grp, new THREE.BoxGeometry(cw, ch, 0.05), 0, 0, -cd / 2, metal);
-      makeMesh(grp, new THREE.BoxGeometry(0.05, ch, cd), -cw / 2, 0, 0, metal);
-      makeMesh(grp, new THREE.BoxGeometry(0.05, ch, cd), cw / 2, 0, 0, metal);
-      makeMesh(grp, new THREE.BoxGeometry(cw + 0.04, 0.08, cd + 0.04), 0, ch / 2 + 0.02, 0, { color: trimHex, metalness: 0.4 });
-      makeMesh(grp, new THREE.BoxGeometry(cw, 0.05, cd), 0, -ch / 2, 0, metal);
-
-      const shelves = 3, sGap = ch / shelves;
-      for (let s = 0; s < shelves; s++) {
-        const y = ch / 2 - (s + 1) * sGap + 0.04;
-        makeMesh(grp, new THREE.BoxGeometry(cw - 0.06, 0.022, cd - 0.06), 0, y, 0, { color: 0x263448, metalness: 0.5 });
-        makeMesh(grp, new THREE.BoxGeometry(cw - 0.06, 0.02, 0.02), 0, y, cd / 2 - 0.02, { color: trimHex, emissive: trimHex, emissiveIntensity: 0.45 });
-      }
-
-      let cabHasHit = false;
-      cabItems.slice(0, 15).forEach((it, k) => {
-        const shelfIdx = Math.floor(k / 5), col = k % 5;
-        const y = ch / 2 - (shelfIdx + 1) * sGap + 0.05;
-        const x = -cw / 2 + 0.16 + col * ((cw - 0.32) / 4);
-        const z = (k % 2 === 0 ? 0.12 : -0.10);
-        const hitItem = searchQ && Object.values(it).join(' ').toLowerCase().includes(searchQ);
-        if (hitItem) cabHasHit = true;
-
-        if (isChem) {
-          const capCol = hitItem ? 0xff2bd6 : (HAZ_COL[it.hazard] || 0x4cc9ff);
-          const bottle = makeMesh(grp, new THREE.CylinderGeometry(0.065, 0.072, 0.24, 14), x, y + 0.12, z, {
-            color: hitItem ? 0xff2bd6 : 0x8b4513, transparent: true, opacity: 0.85, roughness: 0.2,
-            emissive: hitItem ? 0x990066 : 0x1a0a00, emissiveIntensity: 0.65
-          });
-          const cap = makeMesh(grp, new THREE.CylinderGeometry(0.032, 0.032, 0.055, 12), x, y + 0.265, z, {
-            color: capCol, emissive: capCol, emissiveIntensity: 0.65
-          });
-          bottle.userData = cap.userData = { kind: 'stock', stockKind: kind, item: it, label: `${it.name}${it.conc ? ' (' + it.conc + ')' : ''} · ${[it.qty, it.unit].filter(Boolean).join(' ') || 'in stock'}` };
-          targets.push(bottle, cap);
-        } else {
-          const crateCol = hitItem ? 0xff2bd6 : 0x3b68a8;
-          const crate = makeMesh(grp, new THREE.BoxGeometry(0.16, 0.16, 0.22), x, y + 0.08, z, {
-            color: crateCol, metalness: 0.3, roughness: 0.4,
-            emissive: hitItem ? 0x8a0055 : 0x0a1c36, emissiveIntensity: 0.65
-          });
-          crate.userData = { kind: 'stock', stockKind: kind, item: it, label: `${it.name} · ${[it.qty, it.unit].filter(Boolean).join(' ') || it.category || 'Equipment'}` };
-          targets.push(crate);
-        }
-      });
-
-      if (cabHasHit) addBeacon(grp, 0, ch / 2 + 0.56, 0);
-      const dGrp = new THREE.Group(); dGrp.position.set(-cw / 2, 0, cd / 2 + 0.03);
-      dGrp.rotation.y = open ? -1.55 : 0; grp.add(dGrp); doors.push(dGrp);
-      makeMesh(dGrp, new THREE.BoxGeometry(cw, ch, 0.03), cw / 2, 0, 0, { color: trimHex, transparent: true, opacity: 0.15, roughness: 0.1 });
-      makeMesh(dGrp, new THREE.BoxGeometry(0.045, ch, 0.04), 0.02, 0, 0, metal);
-      makeMesh(dGrp, new THREE.BoxGeometry(0.045, ch, 0.04), cw - 0.02, 0, 0, metal);
+      const grp = buildCabinetGroup(root, kind, name, items.filter(i => (i.location || 'General Cabinet') === name), searchQ);
+      grp.position.set(cx, 0, 0);
     });
     if (searchQ) open = true;
+  }
+
+  function buildLandmarkGroup(parent, lm) {
+    const grp = new THREE.Group();
+    parent.add(grp);
+    const k = lm.lmKind, maxH = 1.98;
+    const dark = { color: 0x162234, metalness: 0.45, roughness: 0.45 };
+    const mint = 0x39ff88;
+    if (k === 'fume' || k === 'bsc') {
+      const h = 1.85, w = lm.w, d = lm.d;
+      makeMesh(grp, new THREE.BoxGeometry(w, 0.72, d), 0, -maxH / 2 + 0.36, 0, dark);
+      makeMesh(grp, new THREE.BoxGeometry(w, 1.05, 0.06), 0, -maxH / 2 + 1.24, -d / 2 + 0.03, dark);
+      makeMesh(grp, new THREE.BoxGeometry(0.06, 1.05, d), -w / 2 + 0.03, -maxH / 2 + 1.24, 0, dark);
+      makeMesh(grp, new THREE.BoxGeometry(0.06, 1.05, d), w / 2 - 0.03, -maxH / 2 + 1.24, 0, dark);
+      makeMesh(grp, new THREE.BoxGeometry(w, 0.14, d), 0, -maxH / 2 + 1.8, 0, { color: 0x1e324d, metalness: 0.5 });
+      makeMesh(grp, new THREE.BoxGeometry(w - 0.14, 0.55, 0.02), 0, -maxH / 2 + 1.32, d / 2 - 0.05, { color: 0x8fd3ff, transparent: true, opacity: 0.25 });
+      makeMesh(grp, new THREE.BoxGeometry(w - 0.16, 0.025, 0.04), 0, -maxH / 2 + 1.72, d / 2 - 0.06, { color: k === 'bsc' ? 0x4cc9ff : mint, emissive: k === 'bsc' ? 0x4cc9ff : mint, emissiveIntensity: 0.75 });
+      makeLabel(grp, lm.label, w * 0.9, 0, -maxH / 2 + 2.08, 0, '#04120d', '#e6f0ff', '#39ff88');
+    } else if (k === 'door') {
+      const w = lm.w;
+      makeMesh(grp, new THREE.BoxGeometry(0.08, 1.92, 0.14), -w / 2 + 0.04, 0, 0, { color: mint, emissive: mint, emissiveIntensity: 0.45 });
+      makeMesh(grp, new THREE.BoxGeometry(0.08, 1.92, 0.14), w / 2 - 0.04, 0, 0, { color: mint, emissive: mint, emissiveIntensity: 0.45 });
+      makeMesh(grp, new THREE.BoxGeometry(w, 0.09, 0.14), 0, 0.96, 0, { color: mint, emissive: mint, emissiveIntensity: 0.45 });
+      makeLabel(grp, lm.label, w * 0.95, 0, 1.22, 0, '#04120d', '#39ff88', '#39ff88');
+    } else {
+      /* Bench, PCR Bench, or Sink */
+      const w = lm.w, d = lm.d;
+      makeMesh(grp, new THREE.BoxGeometry(w, 0.06, d), 0, -maxH / 2 + 0.78, 0, { color: 0x24344c, metalness: 0.55 });
+      makeMesh(grp, new THREE.BoxGeometry(w, 0.02, 0.02), 0, -maxH / 2 + 0.78, d / 2, { color: mint, emissive: mint, emissiveIntensity: 0.5 });
+      [[-w / 2 + 0.06, -d / 2 + 0.06], [w / 2 - 0.06, -d / 2 + 0.06], [-w / 2 + 0.06, d / 2 - 0.06], [w / 2 - 0.06, d / 2 - 0.06]]
+        .forEach(([lx, lz]) => makeMesh(grp, new THREE.BoxGeometry(0.06, 0.76, 0.06), lx, -maxH / 2 + 0.38, lz, dark));
+      if (k === 'pcr') {
+        makeMesh(grp, new THREE.BoxGeometry(0.32, 0.18, 0.28), -w * 0.22, -maxH / 2 + 0.9, 0, { color: 0x4cc9ff, emissive: 0x103050, emissiveIntensity: 0.6 });
+        makeMesh(grp, new THREE.BoxGeometry(0.22, 0.24, 0.16), w * 0.22, -maxH / 2 + 0.93, 0, { color: 0x7f8cff });
+      } else if (k === 'sink') {
+        makeMesh(grp, new THREE.BoxGeometry(w * 0.65, 0.08, d * 0.6), 0, -maxH / 2 + 0.80, 0, { color: 0x0a1424 });
+        makeMesh(grp, new THREE.CylinderGeometry(0.02, 0.02, 0.22, 10), 0, -maxH / 2 + 0.92, -d * 0.26, { color: 0x9fb4d0, metalness: 0.8 });
+      }
+      makeLabel(grp, lm.label, Math.max(0.85, w * 0.8), 0, -maxH / 2 + 1.25, 0, '#04120d', '#e6f0ff', '#39ff88');
+    }
+    return grp;
+  }
+
+  function drawFullMap(cfg) {
+    mode = 'map';
+    const { nodes, activeUnitId, selected, hitPos, searchQ } = cfg;
+    if (!nodes.length) return;
+    const maxH = 1.98;
+    const xs = nodes.map(n => Math.abs(n.x) + n.w);
+    const zs = nodes.map(n => Math.abs(n.z) + n.d);
+    height = maxH;
+    spanX = Math.max(4, Math.max(...xs) * 2.1, Math.max(...zs) * 2.2);
+    addPedestal(-maxH / 2 - 0.05, spanX);
+
+    nodes.forEach(n => {
+      let g;
+      if (n.type === 'unit') {
+        const isAct = n.unit.id === activeUnitId;
+        g = buildUnitGroup(root, n.unit, n.model, selected, hitPos, searchQ, isAct, true);
+        g.position.set(n.x, -(maxH - n.model.h) / 2, n.z);
+        if (isAct) {
+          const pad = new THREE.Mesh(new THREE.RingGeometry(n.w * 0.55, n.w * 0.62, 32),
+            new THREE.MeshBasicMaterial({ color: 0x4cc9ff, side: THREE.DoubleSide, transparent: true, opacity: 0.55 }));
+          pad.rotation.x = -Math.PI / 2; pad.position.set(n.x, -maxH / 2 - 0.04, n.z); root.add(pad);
+        }
+      } else if (n.type === 'landmark') {
+        g = buildLandmarkGroup(root, n);
+        g.position.set(n.x, 0, n.z);
+      } else {
+        g = buildCabinetGroup(root, n.type, n.cab.name, n.cab.items, searchQ);
+        g.position.set(n.x, -(maxH - 1.9) / 2, n.z);
+      }
+      g.rotation.y = -(n.rot || 0);
+    });
+    if (hitPos !== null || searchQ) open = true;
   }
 
   function drawBox3D(found) {
@@ -1868,6 +2361,14 @@ try {
       drawUnit3D(cfg.unit, cfg.model, cfg.selected, cfg.hitPos, cfg.searchQ);
       if (prevMode !== 'unit') { yaw = 0.22; pitch = 0.16; zoom = 1; }
     }
+    renderFrame();
+  };
+
+  window.drawFullMap3D = cfg => {
+    const prevMode = mode;
+    clearScene();
+    drawFullMap(cfg);
+    if (prevMode !== 'map') { yaw = 0.25; pitch = 0.46; zoom = 0.95; }
     renderFrame();
   };
 
