@@ -122,9 +122,24 @@
   .gene .codons { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
   .gene .codon { text-align: center; } .gene .codon span { display: block; }
   .gene button { font: inherit; color: var(--ice); background: #0d1a30; border: 1px solid var(--line); cursor: pointer; width: 20px; padding: 2px 0; }
-  .gene button.mut { color: #04070d; background: #ffc46b; } .gene #greset, .gene button.act { width: auto; padding: 2px 10px; } .gene #greset { float: right; }
-  .gene form { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; } .gene input { flex: 1; min-width: 200px; font: inherit; text-transform: uppercase; color: var(--ice); background: #060d18; border: 1px solid var(--line); padding: 2px 8px; }
-  .gene input::placeholder { text-transform: none; } .gene button:disabled { opacity: .4; }
+  .gene button.mut { color: #04070d; background: #ffc46b; } .gene #greset { width: auto; padding: 2px 10px; float: right; }
+
+  /* ---------- intro v2: hint + breach mode ---------- */
+  #intro { user-select: none; -webkit-user-select: none; touch-action: none; }
+  #log { min-height: 118px; overflow: hidden; }
+  #log .bad { color: #ff6b6b; } #log .bad .ok { color: #ff4d4d; }
+  #hint { position: absolute; z-index: 2; left: 0; right: 0; bottom: 26px; text-align: center; font: 11px ui-monospace, Consolas, monospace; letter-spacing: .3em; text-transform: uppercase; color: var(--steel); opacity: 0; transition: opacity 1s; pointer-events: none; }
+  #hint.on { opacity: 1; animation: pulse 2.4s ease-in-out infinite; }
+  #intro.breach #hint { opacity: 0; animation: none; }
+  #intro.breach .ring-prog { stroke: #ff4d4d; filter: drop-shadow(0 0 8px #ff4d4d); }
+  #intro.breach .bar i { background: #ff4d4d; box-shadow: 0 0 10px #ff4d4d; }
+  #intro.breach #ititle, #intro.breach #ititle.ok { color: #ff4d4d; text-shadow: 0 0 18px rgba(255,77,77,.8); }
+  #intro.breach .pctrow, #intro.breach #strand { color: #ff8a8a; }
+  #intro.breach .l { border-right-color: #ff4d4d; } #intro.breach .r { border-left-color: #ff4d4d; }
+  #intro.breach #badge { border-color: #ff4d4d; background: #2a0a0a; box-shadow: 0 0 34px rgba(255,77,77,.5); }
+  #intro.breach #badge strong { color: #ff4d4d; }
+  #intro.breach .stage { animation: shake .12s linear infinite; }
+  @keyframes shake { 25% { transform: translate(2px,-1px); } 75% { transform: translate(-2px,1px); } }
 </style>
 </head>
 <body class="pre">
@@ -149,6 +164,7 @@
     <div class="bar"><i id="pbar"></i></div>
   </div>
   <button id="skip" type="button">Skip &#9656;</button>
+  <div id="hint">Hold left click to expedite access</div>
 </div>
 
 <button id="snd" type="button" aria-pressed="false" aria-label="Toggle sound" title="Sound off">&#128263;</button>
@@ -204,7 +220,6 @@
   </div>
   <section class="gene" aria-label="Gene mutation editor">
     <button id="greset" type="button">Reset</button>MUTATE THE GENE // click a base
-    <form id="gform"><input id="ginput" maxlength="60" placeholder="Type your own DNA (6–45 bases)" aria-label="Your DNA sequence" spellcheck="false" autocomplete="off"><button class="act">Express</button><button class="act" type="button" id="gcrispr">CRISPR cut</button></form>
     <div class="codons" id="codons"></div>
     <div id="gresult" aria-live="polite"></div>
   </section>
@@ -218,18 +233,9 @@ const GENE = (function () {
   const WILD = 'ATGGCTAAAGGTGAACTGTTCACCTGGTAA';
   const CODE = 'FFLLSSSSYY**CC*WLLLLPPPPHHQQRRRRIIIMTTTTNNKKSSRRVVVVAAAADDEEGGGG';
   const NAME = { A:'Ala', C:'Cys', D:'Asp', E:'Glu', F:'Phe', G:'Gly', H:'His', I:'Ile', K:'Lys', L:'Leu', M:'Met', N:'Asn', P:'Pro', Q:'Gln', R:'Arg', S:'Ser', T:'Thr', V:'Val', W:'Trp', Y:'Tyr', '*':'Stop' };
-  const aa = (seq, i) => NAME[CODE[[0, 1, 2].reduce((n, j) => n * 4 + 'TCAG'.indexOf(seq[i + j]), 0)]];  /* codon at base i */
-  const read = seq => { const at = seq.indexOf('ATG'), out = [];
-    for (let i = at; at >= 0 && i + 3 <= seq.length; i += 3) { const a = aa(seq, i); if (a === 'Stop') return { at, out, stopped: true }; out.push(a); }
-    return { at, out, stopped: false }; };
-  /* SpCas9: NGG PAM on either strand with room for a 20-nt protospacer; cuts 3 bp from the PAM */
-  const target = seq => {
-    for (let p = 20; p + 3 <= seq.length; p++) if (seq.substr(p + 1, 2) === 'GG') return { pam: p, cut: p - 3, guide: seq.slice(p - 20, p) };
-    for (let q = 0; q + 23 <= seq.length; q++) if (seq.substr(q, 2) === 'CC') return { pam: q, cut: q + 6,
-      guide: Array.from(seq.slice(q + 3, q + 23)).reverse().map(b => ({ A: 'T', T: 'A', G: 'C', C: 'G' })[b]).join('') };
-    return null;
-  };
-  return { WILD, ref: WILD, seq: WILD, aa, read, target, protein: s => read(s).out };
+  const aa = (seq, i) => NAME[CODE[[0, 1, 2].reduce((n, j) => n * 4 + 'TCAG'.indexOf(seq[i * 3 + j]), 0)]];
+  const protein = seq => { const out = []; if (aa(seq, 0) !== 'Met') return out; for (let i = 0; i < 10 && aa(seq, i) !== 'Stop'; i++) out.push(aa(seq, i)); return out; };
+  return { WILD, seq: WILD, aa, protein };
 })();
 
 /* ===== Sound (off until tapped) ===== */
@@ -323,7 +329,7 @@ const SFX = (function () {
   }
 
   /* DNA -> unwinding -> transcription -> translation, looping */
-  let N = 30;
+  const N = 30;
   const PAIR = { A: 'T', T: 'A', G: 'C', C: 'G' };
   const COL = { A: '#5ee6a8', T: '#ff8f8f', U: '#ffc46b', G: '#b69cff', C: '#4cc9ff' };
   const clamp = v => Math.max(0, Math.min(1, v)), mix = (a, b, v) => a + (b - a) * v;
@@ -453,8 +459,7 @@ const SFX = (function () {
   window.restartGene = () => { clock = 9; protein = null; };
 
   function helix(t, clock) {
-    const CODING = GENE.seq, R0 = GENE.read(CODING), AA = R0.out, L = AA.length, A0 = Math.max(0, R0.at);
-    N = CODING.length;
+    const CODING = GENE.seq, AA = GENE.protein(CODING), L = AA.length;
     const { wide, cx, R } = geo(), labels = hover || pinned;
     const T = clock % 34, top = 96, gap = (H - 60 - top) / (N - 1), Y = i => top + i * gap;
     const dim = wide || labels ? 1 : .3;
@@ -510,11 +515,11 @@ const SFX = (function () {
     if (T >= 18) {
       const p = clamp((T - 19) / 10) * L, done = Math.min(L, Math.floor(p) + (T >= 19 ? 1 : 0));
       const pos = Math.floor(p) + clamp((p % 1) * 3 - 2);     /* pause, then step */
-      const y = Y(Math.min(N - 2, A0 + pos * 3 + 1)), arrive = clamp(T - 18), released = clamp((T - 29.2) / 1);
-      const ra = arrive * (1 - released) * old, o = bend(Math.min(N - 2, A0 + pos * 3 + 1)), rx = cx + o + (1 - arrive) * 80 + released * 60;
+      const y = Y(Math.min(N - 2, pos * 3 + 1)), arrive = clamp(T - 18), released = clamp((T - 29.2) / 1);
+      const ra = arrive * (1 - released) * old, o = bend(Math.min(N - 2, pos * 3 + 1)), rx = cx + o + (1 - arrive) * 80 + released * 60;
       blob(rx + 14, y, 36, gap * 2.1, 'rgba(76,201,255,.2)', ra);   /* large subunit */
       blob(rx - 6, y, 22, gap * 1.6, 'rgba(127,140,255,.25)', ra);  /* small subunit */
-      text(!L ? 'No start codon' : pos >= L ? (R0.stopped ? 'STOP' : 'No stop codon') : 'Ribosome', rx + 62, y, ra);
+      text(!L ? 'No start codon' : pos >= L ? (L < 10 ? 'STOP' : 'No stop codon') : 'Ribosome', rx + 62, y, ra);
       /* newest amino acid sits at the ribosome; older ones trail away */
       const step = Math.max(24, gap * 1.15);
       let px = cx + o - 36, py = y;
@@ -528,18 +533,10 @@ const SFX = (function () {
       }
       if (L && T >= 29.2 && T < 30 && !protein) protein = { n: Math.max(12, Math.min(90, L * 10)), x: cx + o - 60, y: Math.max(130, y - 90), age: 0, a: Math.PI * (.5 + Math.random()) };
     }
-    const c = window.CRISPR;
-    if (c) {
-      const age = (performance.now() - c.start) / 1000, at = mix(0, c.t.pam, clamp(age / 2)), o = bend(Math.round(at));
-      blob(cx + o, Y(at), R + 14, Math.max(30, gap * 3), 'rgba(255,196,107,.22)', 1); text('Cas9 + gRNA', cx + o - R - 52, Y(at), 1, '#ffc46b');
-      if (age > 2) { for (let i = c.t.pam; i < c.t.pam + 3; i++) dot(cx + bend(i), Y(i), 6, '#ffc46b', 1); text('PAM', cx + bend(c.t.pam) + R + 28, Y(c.t.pam + 1), 1, '#ffc46b'); }
-      if (age > 3.5) { const y = Y(c.t.cut - .5), x = cx + bend(c.t.cut); line(x - R - 12, y, x + R + 12, y, '#ff6b6b', 1, 4); text('CUT', x + R + 28, y, 1, '#ff6b6b'); }
-    }
     ctx.globalAlpha = 1;
   }
 
   function frame(ms) {
-    if (window.CRISPR) { clock = 0; protein = null; }
     ctx.clearRect(0, 0, W, H);
     const dt = Math.max(0, Math.min(50, ms - last)) / 1000 * (hover ? 2.5 : 1); last = ms;
     phase += dt * .65; if (!document.body.classList.contains('pre')) clock += dt * .6;
@@ -576,10 +573,10 @@ try {
 (function () {
   const intro = document.getElementById('intro'), body = document.body;
   const finishPage = () => body.classList.remove('pre');
-  let seen = false; try { seen = sessionStorage.getItem('introSeen'); } catch (e) {}
-  if (/[?&]intro/.test(location.search)) seen = false;
+  let seen = false; try { seen = localStorage.getItem('introSeen.v2'); } catch (e) {}
+  if (/[?&]intro/.test(location.search)) seen = false;          // add ?intro to the URL to replay
   if (seen || matchMedia('(prefers-reduced-motion: reduce)').matches) { intro.remove(); finishPage(); return; }
-  try { sessionStorage.setItem('introSeen', '1'); } catch (e) {}
+  try { localStorage.setItem('introSeen.v2', '1'); } catch (e) {}
 
   let h = '';
   for (let k = 0; k < 12; k++) { const y = 14 + k * 18;
@@ -588,54 +585,115 @@ try {
 
   const title = document.getElementById('ititle'), strand = document.getElementById('strand'), log = document.getElementById('log');
   const ring = document.getElementById('ringp'), bar = document.getElementById('pbar'), pct = document.getElementById('pct');
+  const hint = document.getElementById('hint'), badge = document.getElementById('badge');
   const timers = []; const later = (fn, ms) => timers.push(setTimeout(fn, ms));
-  const GL = 'ATGC<>/#%01';
+  const GL = 'ATGC<>/#%01', clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+
+  const DURATION = 18, HOLD_SPEED = 6;           // seconds at normal speed / override multiplier
+  const STEPS = [
+    [.04, 'Initializing genomic core'], [.16, 'Calibrating sequencer array'], [.28, 'Culturing cell lines'],
+    [.40, 'Sterilizing pipettes'], [.52, 'Feeding the zebrafish'], [.64, 'Counting reagents (twice)'],
+    [.76, 'Waking the centrifuge'], [.86, 'Verifying researcher credentials']
+  ];
+  const BREACH = [
+    ['Unauthorized override key inserted', 'FAIL'], ['Security failure. Security failure.', 'FAIL'],
+    ['Alerting the lab cat', 'SENT'], ['Bypassing firewall with a pipette', 'LOL'],
+    ['Who gave you a key?!', 'WHO'], ['Deleting evidence (Ctrl+Z)', 'FAIL'],
+    ['Fume hood is judging you', 'YES'], ['Intruder detected: probably Dr. Aziz', 'BREACH'],
+    ['Autoclaving the firewall', 'OOPS'], ['Pretending this is fine', 'FINE']
+  ];
 
   const strandIv = setInterval(() => { let s = ''; for (let i = 0; i < 28; i++) s += 'ATGC'[Math.random() * 4 | 0]; strand.textContent = s; }, 70);
 
+  let scrIv;
   function scramble(text, dur) {
-    const t0 = performance.now();
-    const iv = setInterval(() => {
+    clearInterval(scrIv); const t0 = performance.now();
+    scrIv = setInterval(() => {
       const p = Math.min(1, (performance.now() - t0) / dur), n = Math.floor(p * text.length);
       title.textContent = text.slice(0, n) + Array.from(text.slice(n), c => c === ' ' ? ' ' : GL[Math.random() * GL.length | 0]).join('');
-      if (p >= 1) clearInterval(iv);
+      if (p >= 1) clearInterval(scrIv);
     }, 40);
-    timers.push(iv);
+  }
+  function addLine(msg, res, bad) {
+    const d = document.createElement('div'); if (bad) d.className = 'bad'; d.textContent = '> ' + msg;
+    const r = document.createElement('span'); r.className = 'ok'; r.textContent = res; d.appendChild(r); log.appendChild(d);
+    while (log.children.length > 5) log.removeChild(log.firstChild);
+    SFX.blip();
   }
   const progress = v => { ring.style.strokeDashoffset = 553 * (1 - v / 100); bar.style.width = v + '%'; pct.textContent = v + '%'; };
 
-  const ecg = document.getElementById('ecg'), ex = ecg.getContext('2d'), t0 = performance.now();
+  /* heartbeat trace: draws with progress, flatlines at the end; red in breach mode */
+  const ecg = document.getElementById('ecg'), ex = ecg.getContext('2d');
   ecg.width = innerWidth; ecg.height = 90;
-  const bump = (u, c, w, h) => h * Math.exp(-(((u - c) / w) ** 2));
+  const bump = (u, c, w, hh) => hh * Math.exp(-(((u - c) / w) ** 2));
   const wave = x => { const u = (x % 220) / 220; return bump(u, .2, .04, 7) - bump(u, .37, .012, 8) + bump(u, .4, .014, 38) - bump(u, .43, .012, 14) + bump(u, .65, .06, 11); };
-  (function trace(now) {
-    if (!ecg.isConnected) return;
-    const s = (now - t0) / 1000, flat = Math.max(0, Math.min(1, (s - 3.2) / .3)), head = Math.min(1, s / 3.2) * ecg.width;
-    ex.clearRect(0, 0, ecg.width, 90); ex.strokeStyle = '#4cc9ff'; ex.lineWidth = 2; ex.shadowColor = '#4cc9ff'; ex.shadowBlur = 8 + 18 * flat;
-    ex.beginPath(); for (let x = 0; x <= head; x += 2) ex.lineTo(x, 52 - wave(x) * (1 - flat)); ex.stroke();
-    requestAnimationFrame(trace);
-  })(t0);
 
-  const steps = [['Initializing genomic core', 'OK'], ['Calibrating sequencer array', 'OK'], ['Culturing cell lines', 'OK'], ['Verifying researcher credentials', 'GRANTED']];
-  scramble('AzizLab', 1200);
-  steps.forEach(([msg, res], i) => later(() => {
-    const d = document.createElement('div'); d.textContent = '> ' + msg;
-    const r = document.createElement('span'); r.className = 'ok'; r.textContent = res; d.appendChild(r); log.appendChild(d);
-    progress((i + 1) * 25); SFX.blip();
-  }, 600 + i * 700));
-  later(() => { title.classList.add('ok'); scramble('ACCESS GRANTED', 500); SFX.chime(); }, 3500);
-  later(() => { document.getElementById('badge').classList.add('on'); SFX.blip(); }, 4300);
+  let p = 0, held = false, granted = false, loopOn = true, ended = false, stepIdx = 0, bi = 0, nextMsg = 0, last = performance.now();
+  const col = () => intro.classList.contains('breach') ? '#ff4d4d' : '#4cc9ff';
+
+  function setBreach(on) {
+    intro.classList.toggle('breach', on);
+    title.classList.remove('ok');
+    if (on) { nextMsg = 0; scramble('SECURITY BREACH', 500); }
+    else { scramble('AzizLab', 400); addLine('Override aborted. We saw nothing.', 'OK'); }
+  }
+
+  function grant() {
+    granted = true;
+    const forced = intro.classList.contains('breach');
+    if (forced) {
+      scramble('ACCESS FORCED', 500);
+      addLine('Override successful. Nobody saw anything.', 'SHH', true);
+      badge.innerHTML = '<strong>Intruder</strong>AzizLab<br>Clearance: Stolen';
+    } else {
+      title.classList.add('ok'); scramble('ACCESS GRANTED', 500); SFX.chime();
+      addLine('Verifying researcher credentials', 'GRANTED');
+    }
+    later(() => { badge.classList.add('on'); SFX.blip(); }, 500);
+  }
+
+  function loop(now) {
+    if (!loopOn || !intro.isConnected) return;
+    const dt = Math.min(.1, (now - last) / 1000); last = now;
+    p = Math.min(1, p + dt * (held && !granted ? HOLD_SPEED : 1) / DURATION);
+
+    if (held && !granted) { nextMsg -= dt; if (nextMsg <= 0) { const m = BREACH[bi++ % BREACH.length]; addLine(m[0], m[1], true); nextMsg = .45; } }
+    while (stepIdx < STEPS.length - 1 && p >= STEPS[stepIdx][0]) {   // last step is announced by grant()
+      const breach = intro.classList.contains('breach');
+      addLine(STEPS[stepIdx][1], breach ? 'BYPASSED' : 'OK', breach); stepIdx++;
+    }
+    progress(Math.round(p * 100));
+
+    const s = clamp(p / .5), flat = clamp((p - .88) / .04);
+    ex.clearRect(0, 0, ecg.width, 90); ex.strokeStyle = col(); ex.lineWidth = 2; ex.shadowColor = col(); ex.shadowBlur = 8 + 18 * flat;
+    ex.beginPath(); for (let x = 0; x <= s * ecg.width; x += 2) ex.lineTo(x, 52 - wave(x) * (1 - flat)); ex.stroke();
+
+    if (p >= .9 && !granted) grant();
+    if (p >= 1 && !ended) { ended = true; later(reveal, 1500); }
+    requestAnimationFrame(loop);
+  }
 
   let done = false;
   function reveal(skipped) {
-    if (done) return; done = true;
-    timers.forEach(t => { clearTimeout(t); clearInterval(t); }); clearInterval(strandIv);
+    if (done) return; done = true; loopOn = false;
+    timers.forEach(clearTimeout); clearInterval(strandIv); clearInterval(scrIv);
     intro.classList.add('open');
     if (skipped === true) finishPage(); else { window.divideCells(); setTimeout(finishPage, 2200); }
     setTimeout(() => intro.remove(), 1200);
   }
-  later(reveal, 6000);
+
+  /* hold left click (or press and hold on touch) to override */
+  intro.addEventListener('pointerdown', e => {
+    if (e.button !== 0 || e.target.closest('#skip') || granted || done) return;
+    held = true; setBreach(true);
+  });
+  const release = () => { if (!held) return; held = false; if (!granted && !done) setBreach(false); };
+  addEventListener('pointerup', release); addEventListener('pointercancel', release); addEventListener('blur', release);
+
+  scramble('AzizLab', 1200);
+  later(() => hint.classList.add('on'), 1800);
   document.getElementById('skip').addEventListener('click', () => reveal(true));
+  requestAnimationFrame(loop);
 })();
 
 /* ===== Vitals, microscope, tab title ===== */
@@ -664,67 +722,30 @@ try {
   document.addEventListener('visibilitychange', () => { document.title = document.hidden ? 'Signal lost… return to AzizLab' : title; });
 })();
 
-/* ===== Gene editor: mutate, type your own, CRISPR ===== */
+/* ===== Mutation editor ===== */
 (function () {
-  const $ = id => document.getElementById(id), box = $('codons'), out = $('gresult');
-  let repair = '';
+  const box = document.getElementById('codons'), out = document.getElementById('gresult');
   function render() {
-    const s = GENE.seq, w = GENE.ref, f = Math.max(0, w.indexOf('ATG')), same = s.length === w.length;
-    const base = k => `<button type="button" data-k="${k}" class="${same && s[k] !== w[k] ? 'mut' : ''}" aria-label="Base ${k + 1}, ${s[k]}">${s[k]}</button>`;
-    const group = (a, b, label) => `<div class="codon">${Array.from({ length: b - a }, (_, j) => base(a + j)).join('')}<span>${label}</span></div>`;
-    let h = f ? group(0, f, 'UTR') : '';
-    for (let i = f; i < s.length; i += 3) h += i + 3 <= s.length ? group(i, i + 3, GENE.aa(s, i)) : group(i, s.length, '…');
-    box.innerHTML = h;
-
-    const r = GENE.read(s), ref = GENE.read(w), notes = repair ? [repair] : [];
-    if (same && s !== w) {
-      if (ref.at >= 0 && s.substr(f, 3) !== 'ATG') notes.push('Start codon lost');
-      else for (let i = f; i + 3 <= s.length; i += 3) {
-        if (s.substr(i, 3) === w.substr(i, 3)) continue;
-        const a = GENE.aa(w, i), b = GENE.aa(s, i), n = (i - f) / 3 + 1;
-        if (n > r.out.length + 1) continue;
-        notes.push(a === b ? `Silent (${a}${n})` : b === 'Stop' ? `Nonsense: premature stop at codon ${n}` : a === 'Stop' ? 'Stop codon lost' : `Missense: ${a}${n}${b}`);
-      }
+    const s = GENE.seq, w = GENE.WILD, p = GENE.protein(s);
+    box.innerHTML = Array.from({ length: 10 }, (_, i) => `<div class="codon">` + [0, 1, 2].map(j => { const k = i * 3 + j;
+      return `<button type="button" data-k="${k}" class="${s[k] === w[k] ? '' : 'mut'}" aria-label="Base ${k + 1}, ${s[k]}">${s[k]}</button>`; }).join('') + `<span>${GENE.aa(s, i)}</span></div>`).join('');
+    const notes = [];
+    for (let i = 0; i < 10; i++) {
+      if (s.substr(i * 3, 3) === w.substr(i * 3, 3)) continue;
+      const a = GENE.aa(w, i), b = GENE.aa(s, i);
+      if (p.length && i > p.length) continue;   /* downstream of a premature stop */
+      notes.push(i === 0 ? 'Start codon lost' : a === b ? `Silent (${a}${i + 1})` : b === 'Stop' ? `Nonsense: premature stop at codon ${i + 1}` : a === 'Stop' ? 'Stop codon lost' : `Missense: ${a}${i + 1}${b}`);
     }
-    out.textContent = (notes.join(' · ') || (s !== w ? 'Edited' : w === GENE.WILD ? 'Wild type' : 'Your sequence')) + ' → ' +
-      (r.out.length ? `${r.out.length} amino acids: ${r.out.join('–')}${r.stopped ? '' : ' (no stop codon)'}` : 'no protein made (needs an ATG start)');
+    out.textContent = (notes.join(' · ') || (s === w ? 'Wild type' : 'No effect on the protein')) + ' → ' + (p.length ? `${p.length} amino acids: ${p.join('–')}` : 'no protein made');
   }
   function change(seq) { GENE.seq = seq; render(); if (window.restartGene) window.restartGene(); SFX.blip(); }
-  const busy = on => box.closest('.gene').querySelectorAll('button').forEach(b => b.disabled = on);
-
   box.addEventListener('click', e => {
     const k = e.target.dataset.k; if (k === undefined) return;
-    repair = '';
-    change(GENE.seq.slice(0, k) + 'ATGC'[('ATGC'.indexOf(GENE.seq[k]) + 1) % 4] + GENE.seq.slice(+k + 1));
+    const next = 'ATGC'[('ATGC'.indexOf(GENE.seq[k]) + 1) % 4];
+    change(GENE.seq.slice(0, k) + next + GENE.seq.slice(+k + 1));
     box.querySelector(`[data-k="${k}"]`).focus();
   });
-  $('greset').addEventListener('click', () => { repair = ''; GENE.ref = GENE.WILD; $('ginput').value = ''; change(GENE.WILD); });
-  $('gform').addEventListener('submit', e => {
-    e.preventDefault(); if (window.CRISPR) return;
-    const v = $('ginput').value.toUpperCase().replace(/\s/g, '').replace(/U/g, 'T');
-    if (!/^[ACGT]{6,45}$/.test(v)) { out.textContent = 'Please enter 6–45 bases using only A, C, G, T (or U).'; return; }
-    repair = ''; GENE.ref = v; change(v);
-  });
-
-  $('gcrispr').addEventListener('click', () => {
-    const s = GENE.seq, t = GENE.target(s);
-    if (!t) { out.textContent = 'No target: Cas9 needs an NGG PAM (either strand) next to a 20-base protospacer.'; return; }
-    /* NHEJ: usually a small deletion, sometimes a 1–2 bp insertion */
-    const ins = Math.random() < .35 && s.length <= 43, n = ins ? 1 + (Math.random() * 2 | 0) : 1 + (Math.random() * 7 | 0);
-    const from = ins ? t.cut : Math.max(0, t.cut - (Math.random() * (n + 1) | 0));
-    const next = ins ? s.slice(0, from) + Array.from({ length: n }, () => 'ACGT'[Math.random() * 4 | 0]).join('') + s.slice(from) : s.slice(0, from) + s.slice(from + n);
-    const finish = () => {
-      window.CRISPR = null; busy(false);
-      repair = `NHEJ repair: ${n} bp ${ins ? 'inserted' : 'deleted'}, ${n % 3 ? 'frameshift' : 'in-frame'}`; change(next);
-    };
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return finish();
-    busy(true); SFX.blip();
-    out.textContent = `Guide ${t.guide} · Cas9 scanning for the PAM…`;
-    window.CRISPR = { t, start: performance.now() };
-    setTimeout(() => { out.textContent = `PAM found at base ${t.pam + 1} · guide pairs with its target`; SFX.blip(); }, 2000);
-    setTimeout(() => { out.textContent = 'Double-strand break, 3 bp from the PAM'; SFX.blip(); }, 3500);
-    setTimeout(finish, 5500);
-  });
+  document.getElementById('greset').addEventListener('click', () => change(GENE.WILD));
   render();
 })();
 </script>
