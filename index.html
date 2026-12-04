@@ -45,6 +45,7 @@
   <button id="deleteProfile">Delete profile</button>
   <input id="search" type="search" placeholder="Search name, lot, owner...">
   <button id="exportJson">Backup</button>
+  <button id="exportXlsx">Excel (all boxes)</button>
   <button id="exportCsv">CSV</button>
   <button id="importBtn">Restore</button>
   <input id="importFile" type="file" accept=".json" hidden>
@@ -275,6 +276,7 @@ function renderBox(section, box) {
   }
   return el('div', {},
     el('div', { className: 'row' }, el('h3', { textContent: box.name }),
+      btn('Download Excel', () => exportExcel(box)),
       btn('Rename box', () => rename(box)),
       btn('Delete box', () => removeFrom(section.boxes, box), 'danger')),
     el('div', { className: 'scroll' }, grid));
@@ -328,6 +330,53 @@ $('exportCsv').onclick = () => {
     ...allItems().map(f => [f.unit.name, f.section.name, f.box.name, label(f.pos), ...keys.map(k => f.item[k])])];
   download('inventory.csv', '\ufeff' + rows.map(r => r.map(quote).join(',')).join('\n'), 'text/csv');
 };
+// Excel export: the library is loaded only when first needed
+function loadExcel() {
+  if (window.XLSX) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    const tag = el('script', { src: 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js', onload: resolve,
+      onerror: () => { tag.remove(); reject(new Error('offline')); } });
+    document.head.append(tag);
+  });
+}
+const FIELDS = [['name','Name'],['type','Type'],['lot','Lot number'],['conc','Concentration'],['qty','Quantity'],
+  ['min','Low-stock level'],['owner','Owner'],['expiry','Expiry date'],['notes','Notes']];
+const sortPos = (a, b) => { const x = a.split('-').map(Number), y = b.split('-').map(Number); return x[0] - y[0] || x[1] - y[1]; };
+
+// With a box given, export only that box; otherwise every box in the open profile
+async function exportExcel(only) {
+  try { await loadExcel(); } catch (e) { alert('Excel download needs an internet connection. CSV works offline.'); return; }
+  const boxes = [];
+  data.units.forEach(unit => unit.sections.forEach(section => section.boxes.forEach(box => {
+    if (!only || box === only) boxes.push({ unit, section, box });
+  })));
+  if (!boxes.length) { alert('There are no boxes to export yet.'); return; }
+  const book = XLSX.utils.book_new();
+  const addSheet = (name, rows, widths) => {
+    const sheet = XLSX.utils.aoa_to_sheet(rows);
+    sheet['!cols'] = widths.map(wch => ({ wch }));
+    XLSX.utils.book_append_sheet(book, sheet, name);
+  };
+  const itemRows = box => Object.keys(box.items).sort(sortPos)
+    .map(pos => [label(pos), ...FIELDS.map(([k]) => box.items[pos][k] ?? '')]);
+  const titles = ['Position', ...FIELDS.map(f => f[1])];
+  if (!only) addSheet('All items', [['Fridge / freezer', 'Shelf', 'Box', ...titles],
+    ...boxes.flatMap(b => itemRows(b.box).map(r => [b.unit.name, b.section.name, b.box.name, ...r]))],
+    [20, 12, 18, 9, 24, 10, 14, 14, 9, 15, 12, 12, 30]);
+  boxes.forEach(({ unit, section, box }, i) => {
+    // Excel sheet names: 31 characters at most, some symbols banned; the number keeps them unique
+    const sheetName = `${i + 1} ${box.name}`.replace(/[\\/?*:\[\]']/g, ' ').slice(0, 31).trim();
+    const numbers = Array.from({ length: box.size }, (_, c) => c + 1);
+    const map = numbers.map((_, r) => [String.fromCharCode(65 + r), ...numbers.map((_, c) => box.items[`${r}-${c}`]?.name ?? '')]);
+    addSheet(sheetName, [['Profile', data.name], ['Fridge / freezer', unit.name], ['Shelf', section.name], ['Box', box.name], [],
+      ['Box map'], ['', ...numbers], ...map, [], ['Contents'], titles, ...itemRows(box)],
+      [16, ...Array(12).fill(18)]);
+  });
+  const safe = (only ? only.name : data.name).replace(/[^\p{L}\p{N} _.-]/gu, ' ').trim() || 'inventory';
+  XLSX.writeFile(book, `${safe} inventory.xlsx`);
+}
+$('exportXlsx').onclick = () => exportExcel();
+
 $('importBtn').onclick = () => $('importFile').click();
 $('importFile').onchange = async e => {
   const file = e.target.files[0]; if (!file) return;
