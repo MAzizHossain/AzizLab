@@ -88,7 +88,8 @@
     <button class="tab active" data-tab="expr" role="tab" aria-selected="true">1. DNA Expression &amp; Base Editing</button>
     <button class="tab" data-tab="crispr" role="tab" aria-selected="false">2. CRISPR-Cas9 Locus Editor</button>
     <button class="tab" data-tab="petri" role="tab" aria-selected="false">3. Petri Dish &amp; Antibiotic Assay</button>
-    <button class="tab" data-tab="tank" role="tab" aria-selected="false">4. Phage Lysis &amp; Zebrafish Tank</button>
+    <button class="tab" data-tab="fish" role="tab" aria-selected="false">4. Zebrafish Behavior Tank</button>
+    <button class="tab" data-tab="phage" role="tab" aria-selected="false">5. Phage Lysis Micro-Arena</button>
   </div>
 
   <!-- TAB 1: Expression & Base Editing -->
@@ -169,19 +170,31 @@
     </div>
   </section>
 
-  <!-- TAB 4: Phage Lysis & Zebrafish Tank -->
-  <section class="panel" id="tab-tank">
+  <!-- TAB 4: Zebrafish Behavior Tank -->
+  <section class="panel" id="tab-fish">
     <div class="row">
-      <button id="tk-fish" class="btn" type="button">+ Zebrafish</button>
-      <button id="tk-bac" class="btn" type="button">+ Bacterium</button>
-      <button id="tk-phage" class="btn" type="button">+ Bacteriophage</button>
-      <button id="tk-attack" class="btn active" type="button">Trigger Phage Attack</button>
-      <button id="tk-feed" class="btn" type="button">Drop Food</button>
-      <button id="tk-reset" class="btn" type="button">Reset Tank</button>
+      <button id="zf-add-gfp" class="btn" type="button">+ Zebrafish (GFP+)</button>
+      <button id="zf-add-mch" class="btn" type="button">+ Zebrafish (mCherry+)</button>
+      <button id="zf-feed" class="btn active" type="button">Dispense Food Pellets</button>
+      <button id="zf-reset" class="btn" type="button">Reset Tank</button>
     </div>
-    <canvas id="tank-cv" class="sim" width="1040" height="420"></canvas>
-    <div class="readout" id="tank-out">
-      Click anywhere in the tank to drop zebrafish nutrient pellets. Click directly on a purple/red bacteriophage to initiate attachment, DNA injection, and bacterial lysis.
+    <canvas id="fish-cv" class="sim" width="1040" height="400"></canvas>
+    <div class="readout" id="fish-out">
+      Click anywhere in the aquaculture tank to drop nutrient pellets—zebrafish detect and swim toward food. Toggle <b>Fluorescence</b> in the top bar to excite GFP &amp; mCherry reporter lines.
+    </div>
+  </section>
+
+  <!-- TAB 5: Phage Lysis Micro-Arena -->
+  <section class="panel" id="tab-phage">
+    <div class="row">
+      <button id="ph-bac" class="btn" type="button">+ Bacterium</button>
+      <button id="ph-phage" class="btn" type="button">+ Bacteriophage</button>
+      <button id="ph-attack" class="btn active" type="button">Trigger Phage Attack</button>
+      <button id="ph-reset" class="btn" type="button">Reset Micro-Arena</button>
+    </div>
+    <canvas id="phage-cv" class="sim" width="1040" height="400"></canvas>
+    <div class="readout" id="phage-out">
+      Click directly on any bacteriophage (or press <b>Trigger Phage Attack</b>) to watch receptor docking, viral DNA injection, and bacterial host lysis.
     </div>
   </section>
 </main>
@@ -503,23 +516,102 @@ document.querySelectorAll('.tab').forEach(t => {
   frame();
 })();
 
-/* ===== 4. Phage Lysis & Zebrafish Tank ===== */
+/* ===== 4. Zebrafish Behavior Tank ===== */
 (function () {
-  const cv = document.getElementById('tank-cv'), ctx = cv.getContext('2d');
-  const entities = [], food = [], bursts = [];
+  const cv = document.getElementById('fish-cv'), ctx = cv.getContext('2d');
+  const out = document.getElementById('fish-out');
   const W = cv.width, H = cv.height;
+  const fish = [], food = [], ripples = [];
+  let eaten = 0;
 
-  function add(kind, x = 80 + Math.random() * (W - 160), y = 70 + Math.random() * (H - 140)) {
-    entities.push({ kind, x, y, a: Math.random() * 6.28, v: kind === 'fish' ? 75 : 30, fp: kind === 'bacterium' ? 'gfp' : kind === 'phage' ? 'mch' : (Math.random() < .5 ? 'gfp' : 'mch'), age: 0 });
+  function addFish(fp = Math.random() < .5 ? 'gfp' : 'mch') {
+    fish.push({ x: 80 + Math.random() * (W - 160), y: 70 + Math.random() * (H - 140), a: Math.random() * 6.28, v: 78 + Math.random() * 25, fp, t: Math.random() * 6 });
   }
-  function seed() { entities.length = 0; food.length = 0; bursts.length = 0; add('fish'); add('fish'); add('bacterium'); add('bacterium'); add('phage'); add('phage'); }
+  function seed() { fish.length = 0; food.length = 0; ripples.length = 0; eaten = 0; addFish('gfp'); addFish('mch'); addFish('gfp'); updateOut(); }
+  function updateOut() { out.innerHTML = `<b>Zebrafish:</b> ${fish.length} | <b>Pellets active:</b> ${food.length} | <b>Pellets eaten:</b> ${eaten} — Click anywhere in the tank to feed.`; }
   seed();
 
-  document.getElementById('tk-fish').addEventListener('click', () => add('fish'));
-  document.getElementById('tk-bac').addEventListener('click', () => add('bacterium'));
-  document.getElementById('tk-phage').addEventListener('click', () => add('phage'));
-  document.getElementById('tk-feed').addEventListener('click', () => food.push({ x: 120 + Math.random() * (W - 240), y: 80 + Math.random() * (H - 160) }));
-  document.getElementById('tk-reset').addEventListener('click', seed);
+  document.getElementById('zf-add-gfp').addEventListener('click', () => { addFish('gfp'); updateOut(); });
+  document.getElementById('zf-add-mch').addEventListener('click', () => { addFish('mch'); updateOut(); });
+  document.getElementById('zf-feed').addEventListener('click', () => {
+    const x = 140 + Math.random() * (W - 280), y = 80 + Math.random() * (H - 160);
+    for (let i = 0; i < 4; i++) food.push({ x: x + (Math.random() - .5) * 30, y: y + (Math.random() - .5) * 20, vy: 10 });
+    ripples.push({ x, y, r: 4, a: 1 }); updateOut();
+  });
+  document.getElementById('zf-reset').addEventListener('click', seed);
+
+  cv.addEventListener('click', e => {
+    const r = cv.getBoundingClientRect(), x = (e.clientX - r.left) * (W / r.width), y = (e.clientY - r.top) * (H / r.height);
+    for (let i = 0; i < 4; i++) food.push({ x: x + (Math.random() - .5) * 24, y: y + (Math.random() - .5) * 18, vy: 10 });
+    ripples.push({ x, y, r: 4, a: 1 }); updateOut();
+  });
+
+  function frame() {
+    const dt = 0.016;
+    ctx.fillStyle = fluoro ? '#010402' : '#030812'; ctx.fillRect(0, 0, W, H);
+    for (let i = ripples.length - 1; i >= 0; i--) {
+      const rp = ripples[i]; rp.r += 35 * dt; rp.a -= dt * .9;
+      if (rp.a <= 0) { ripples.splice(i, 1); continue; }
+      ctx.strokeStyle = `rgba(76,201,255,${rp.a * .5})`; ctx.beginPath(); ctx.arc(rp.x, rp.y, rp.r, 0, 6.283); ctx.stroke();
+    }
+    for (let i = food.length - 1; i >= 0; i--) {
+      const f = food[i]; f.y += f.vy * dt;
+      if (f.y > H - 12) { food.splice(i, 1); updateOut(); continue; }
+      ctx.fillStyle = fluoro ? '#39ff88' : '#ffc46b';
+      ctx.beginPath(); ctx.arc(f.x, f.y, 4, 0, 6.283); ctx.fill();
+    }
+    for (const o of fish) {
+      o.t += dt;
+      if (food.length) {
+        let best = food[0], bd = Math.hypot(best.x - o.x, best.y - o.y);
+        for (const f of food) { const d = Math.hypot(f.x - o.x, f.y - o.y); if (d < bd) { bd = d; best = f; } }
+        let diff = Math.atan2(best.y - o.y, best.x - o.x) - o.a;
+        while (diff > Math.PI) diff -= 6.283; while (diff < -Math.PI) diff += 6.283;
+        o.a += diff * Math.min(1, dt * 5);
+        o.x += Math.cos(o.a) * o.v * 1.65 * dt; o.y += Math.sin(o.a) * o.v * 1.65 * dt;
+        if (bd < 20) { food.splice(food.indexOf(best), 1); eaten++; updateOut(); }
+      } else {
+        o.a += (Math.random() - .5) * .06;
+        o.x += Math.cos(o.a) * o.v * dt; o.y += Math.sin(o.a) * o.v * dt;
+        if (o.x < 36 || o.x > W - 36) o.a = Math.PI - o.a;
+        if (o.y < 30 || o.y > H - 30) o.a = -o.a;
+      }
+      ctx.save(); ctx.translate(o.x, o.y); ctx.rotate(o.a);
+      const wag = Math.sin(o.t * 10) * 5;
+      if (fluoro) { ctx.shadowColor = o.fp === 'gfp' ? '#39ff88' : '#ff4d6d'; ctx.shadowBlur = 16; }
+      ctx.fillStyle = fluoro ? (o.fp === 'gfp' ? '#39ff88' : '#ff4d6d') : '#9fd8ff';
+      ctx.beginPath(); ctx.ellipse(0, 0, 24, 9, 0, 0, 6.283); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(-22, 0); ctx.lineTo(-36, -9 + wag); ctx.lineTo(-36, 9 + wag); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#04070d'; ctx.beginPath(); ctx.arc(15, -2.5, 2, 0, 6.283); ctx.fill();
+      ctx.restore();
+    }
+    requestAnimationFrame(frame);
+  }
+  frame();
+})();
+
+/* ===== 5. Phage Lysis Micro-Arena ===== */
+(function () {
+  const cv = document.getElementById('phage-cv'), ctx = cv.getContext('2d');
+  const out = document.getElementById('phage-out');
+  const W = cv.width, H = cv.height;
+  const entities = [], bursts = [];
+  let lysed = 0;
+
+  function add(kind, x = 80 + Math.random() * (W - 160), y = 70 + Math.random() * (H - 140)) {
+    entities.push({ kind, x, y, a: Math.random() * 6.28, v: kind === 'bacterium' ? 28 : 34, age: 0 });
+  }
+  function updateOut() {
+    const bCount = entities.filter(e => e.kind === 'bacterium').length;
+    const pCount = entities.filter(e => e.kind === 'phage').length;
+    out.innerHTML = `<b>Host bacteria:</b> ${bCount} | <b>Bacteriophages:</b> ${pCount} | <b>Cells lysed:</b> ${lysed} — Click any phage to trigger infection.`;
+  }
+  function seed() { entities.length = 0; bursts.length = 0; lysed = 0; add('bacterium'); add('bacterium'); add('bacterium'); add('phage'); add('phage'); updateOut(); }
+  seed();
+
+  document.getElementById('ph-bac').addEventListener('click', () => { add('bacterium'); updateOut(); });
+  document.getElementById('ph-phage').addEventListener('click', () => { add('phage'); updateOut(); });
+  document.getElementById('ph-reset').addEventListener('click', seed);
 
   function startAttack(ph) {
     if (!ph) ph = entities.find(e => e.kind === 'phage' && !e.atk);
@@ -527,24 +619,19 @@ document.querySelectorAll('.tab').forEach(t => {
     let bac = entities.find(e => e.kind === 'bacterium' && !e.lysing);
     if (!bac) { add('bacterium'); bac = entities[entities.length - 1]; }
     ph.atk = { tgt: bac, stage: 'seek', t: 0 };
+    updateOut();
   }
-  document.getElementById('tk-attack').addEventListener('click', () => startAttack(null));
+  document.getElementById('ph-attack').addEventListener('click', () => startAttack(null));
 
   cv.addEventListener('click', e => {
     const r = cv.getBoundingClientRect(), x = (e.clientX - r.left) * (W / r.width), y = (e.clientY - r.top) * (H / r.height);
-    const ph = entities.find(o => o.kind === 'phage' && !o.atk && Math.hypot(o.x - x, o.y - y) < 28);
-    if (ph) { startAttack(ph); return; }
-    for (let i = 0; i < 3; i++) food.push({ x: x + (Math.random() - .5) * 20, y: y + (Math.random() - .5) * 20 });
+    const ph = entities.find(o => o.kind === 'phage' && !o.atk && Math.hypot(o.x - x, o.y - y) < 32);
+    if (ph) startAttack(ph);
   });
 
   function frame() {
     const dt = 0.016;
     ctx.fillStyle = fluoro ? '#010402' : '#030812'; ctx.fillRect(0, 0, W, H);
-
-    for (const f of food) {
-      ctx.fillStyle = fluoro ? '#39ff88' : '#ffc46b';
-      ctx.beginPath(); ctx.arc(f.x, f.y, 4, 0, 6.283); ctx.fill();
-    }
 
     for (let i = entities.length - 1; i >= 0; i--) {
       const o = entities[i]; o.age += dt;
@@ -552,51 +639,40 @@ document.querySelectorAll('.tab').forEach(t => {
         const atk = o.atk, tgt = atk.tgt; atk.t += dt;
         if (!entities.includes(tgt)) { o.atk = null; continue; }
         if (atk.stage === 'seek') {
-          const dx = tgt.x - o.x, dy = tgt.y - 20 - o.y, d = Math.hypot(dx, dy);
+          const dx = tgt.x - o.x, dy = tgt.y - 22 - o.y, d = Math.hypot(dx, dy);
           if (d < 6) { atk.stage = 'inject'; atk.t = 0; tgt.lysing = true; }
-          else { o.x += (dx / d) * 180 * dt; o.y += (dy / d) * 180 * dt; }
+          else { o.x += (dx / d) * 190 * dt; o.y += (dy / d) * 190 * dt; }
         } else if (atk.stage === 'inject') {
-          o.x = tgt.x; o.y = tgt.y - 20;
+          o.x = tgt.x; o.y = tgt.y - 22;
           ctx.strokeStyle = fluoro ? '#ff4d6d' : '#ffc46b'; ctx.lineWidth = 2;
-          ctx.beginPath(); ctx.moveTo(o.x, o.y + 14); ctx.lineTo(tgt.x, tgt.y); ctx.stroke();
-          if (atk.t > 1.3) {
-            for (let k = 0; k < 18; k++) bursts.push({ x: tgt.x, y: tgt.y, vx: (Math.random() - .5) * 140, vy: (Math.random() - .5) * 140, l: 1, c: fluoro ? '#39ff88' : '#5ee6a8' });
+          ctx.beginPath(); ctx.moveTo(o.x, o.y + 16); ctx.lineTo(tgt.x, tgt.y); ctx.stroke();
+          if (atk.t > 1.35) {
+            for (let k = 0; k < 20; k++) bursts.push({ x: tgt.x, y: tgt.y, vx: (Math.random() - .5) * 160, vy: (Math.random() - .5) * 160, l: 1, c: fluoro ? '#39ff88' : '#5ee6a8' });
             entities.splice(entities.indexOf(tgt), 1);
             entities.splice(entities.indexOf(o), 1);
-            add('phage', tgt.x - 10, tgt.y); add('phage', tgt.x + 10, tgt.y);
+            add('phage', tgt.x - 14, tgt.y); add('phage', tgt.x + 14, tgt.y);
+            lysed++; updateOut();
             continue;
           }
         }
       } else {
-        if (o.kind === 'fish' && food.length) {
-          let best = food[0], bd = Math.hypot(best.x - o.x, best.y - o.y);
-          for (const f of food) { const d = Math.hypot(f.x - o.x, f.y - o.y); if (d < bd) { bd = d; best = f; } }
-          o.a = Math.atan2(best.y - o.y, best.x - o.x);
-          o.x += Math.cos(o.a) * o.v * 1.6 * dt; o.y += Math.sin(o.a) * o.v * 1.6 * dt;
-          if (bd < 18) food.splice(food.indexOf(best), 1);
-        } else {
-          o.a += (Math.random() - .5) * .08;
-          o.x += Math.cos(o.a) * o.v * dt; o.y += Math.sin(o.a) * o.v * dt;
-          if (o.x < 30 || o.x > W - 30) o.a = Math.PI - o.a;
-          if (o.y < 30 || o.y > H - 30) o.a = -o.a;
-        }
+        o.a += (Math.random() - .5) * .08;
+        o.x += Math.cos(o.a) * o.v * dt; o.y += Math.sin(o.a) * o.v * dt;
+        if (o.x < 30 || o.x > W - 30) o.a = Math.PI - o.a;
+        if (o.y < 30 || o.y > H - 30) o.a = -o.a;
       }
 
       ctx.save(); ctx.translate(o.x, o.y);
-      if (fluoro) { ctx.shadowColor = o.fp === 'gfp' ? '#39ff88' : '#ff4d6d'; ctx.shadowBlur = 14; }
-      if (o.kind === 'fish') {
+      if (fluoro) { ctx.shadowColor = o.kind === 'bacterium' ? '#39ff88' : '#ff4d6d'; ctx.shadowBlur = 14; }
+      if (o.kind === 'bacterium') {
         ctx.rotate(o.a);
-        ctx.fillStyle = fluoro ? (o.fp === 'gfp' ? '#39ff88' : '#ff4d6d') : '#9fd8ff';
-        ctx.beginPath(); ctx.ellipse(0, 0, 22, 8, 0, 0, 6.283); ctx.fill();
-        ctx.beginPath(); ctx.moveTo(-20, 0); ctx.lineTo(-32, -8); ctx.lineTo(-32, 8); ctx.closePath(); ctx.fill();
-      } else if (o.kind === 'bacterium') {
-        ctx.rotate(o.a);
+        if (o.lysing) { const s = 1 + Math.sin(o.age * 24) * .08 + .2; ctx.scale(s, s); }
         ctx.strokeStyle = fluoro ? '#39ff88' : '#5ee6a8'; ctx.fillStyle = fluoro ? 'rgba(57,255,136,.3)' : 'rgba(94,230,168,.25)';
-        ctx.lineWidth = 2; ctx.beginPath(); ctx.roundRect(-16, -8, 32, 16, 8); ctx.fill(); ctx.stroke();
+        ctx.lineWidth = 2; ctx.beginPath(); ctx.roundRect(-18, -9, 36, 18, 9); ctx.fill(); ctx.stroke();
       } else {
         ctx.strokeStyle = fluoro ? '#ff4d6d' : '#c9a8ff'; ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.moveTo(0, -18); ctx.lineTo(9, -11); ctx.lineTo(9, -3); ctx.lineTo(0, 3); ctx.lineTo(-9, -3); ctx.lineTo(-9, -11); ctx.closePath(); ctx.stroke();
-        ctx.beginPath(); ctx.moveTo(0, 3); ctx.lineTo(0, 16); ctx.moveTo(0, 16); ctx.lineTo(-8, 22); ctx.moveTo(0, 16); ctx.lineTo(8, 22); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(0, -18); ctx.lineTo(10, -11); ctx.lineTo(10, -3); ctx.lineTo(0, 3); ctx.lineTo(-10, -3); ctx.lineTo(-10, -11); ctx.closePath(); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(0, 3); ctx.lineTo(0, 16); ctx.moveTo(0, 16); ctx.lineTo(-8, 23); ctx.moveTo(0, 16); ctx.lineTo(8, 23); ctx.stroke();
       }
       ctx.restore();
     }
