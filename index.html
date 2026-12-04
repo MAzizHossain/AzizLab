@@ -7,10 +7,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 2l12 7v14l-12 7-12-7V9z' fill='%2304070d' stroke='%234cc9ff' stroke-width='2.5'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="css/index.css">
 <link rel="stylesheet" href="css/index-boot-enhancements.css">
-<link rel="stylesheet" href="css/visual-lab.css">
-<link rel="stylesheet" href="css/biocore.css">
 <link rel="stylesheet" href="css/calm.css">
-<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif&display=swap" rel="stylesheet">
 </head>
 <body class="pre">
 
@@ -72,6 +69,7 @@
       <div class="code">ID // PRF-01</div>
       <svg class="ico" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="22" r="11"/><path d="M10 56q0-18 22-18t22 18"/></svg>
       <h2>Personal Profile</h2>
+      <div class="sub">About me, research and background</div>
       <span class="go">Access profile</span>
     </a>
 
@@ -88,7 +86,7 @@
       <div class="code">ID // SIM-03</div>
       <svg class="ico" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="22"/><path d="M22 22c6 6 14-6 20 0M22 42c6-6 14 6 20 0M28 16v32M36 16v32"/></svg>
       <h2>In Silico Bio-Sim</h2>
-      <div class="sub">CRISPR-Cas9, base editing, petri dish &amp; live tank assays</div>
+      <div class="sub">CRISPR-Cas9, base editing, petri dish, live tank &amp; specimen viewer</div>
       <span class="go">Launch simulation bay</span>
     </a>
 
@@ -127,71 +125,8 @@
   </aside>
   </div>
 
-<section class="bc" aria-label="Live biological overview (simulated)">
-  <h2 class="bc-head">Reading <em>living systems</em> in real time</h2>
-  <figure class="bc-twin">
-    <canvas id="bc-cell" role="img" aria-label="Rotating holographic model of a eukaryotic cell with labelled nucleus, mitochondrion and membrane"></canvas>
-    <figcaption>Illustrative model · simulated telemetry</figcaption>
-  </figure>
-  <div class="bc-side">
-    <div class="bc-m" data-v="96.4" data-min="92" data-max="99" data-step=".25" data-dec="1"><i class="bc-ring"></i><span>Cell viability</span><div><b>96.4</b><em>%</em></div><svg viewBox="0 0 100 26" preserveAspectRatio="none"><polyline/></svg></div>
-    <div class="bc-m" data-v="37.0" data-min="36.4" data-max="37.6" data-step=".05" data-dec="1"><i class="bc-ring"></i><span>Incubator</span><div><b>37.0</b><em>°C</em></div><svg viewBox="0 0 100 26" preserveAspectRatio="none"><polyline/></svg></div>
-    <div class="bc-m" data-v="1.8" data-min="0.6" data-max="3" data-step=".12" data-dec="2"><i class="bc-ring"></i><span>GFP signal</span><div><b>1.80</b><em>a.u.</em></div><svg viewBox="0 0 100 26" preserveAspectRatio="none"><polyline/></svg></div>
-  </div>
-  <ol class="bc-flow" aria-label="Experiment pipeline">
-    <li class="done">gRNA design</li><li class="done">Cloning</li><li class="done">Transformation</li><li class="run">Imaging</li><li>Analysis</li>
-  </ol>
-</section>
-
-  <section class="gene" aria-label="Gene sequence and mutation editor">
-    <div class="gene-top">
-      <span>LIVE EXPRESSION // type DNA or click a base to mutate</span>
-      <div>
-        <button class="gact" id="gwild" type="button">Wild</button>
-        <button class="gact" id="ggfp" type="button">GFP</button>
-        <button class="gact" id="greset" type="button">Reset</button>
-      </div>
-    </div>
-    <div class="gene-seqbar">
-      <input id="ginput" type="text" maxlength="45" placeholder="Enter DNA sequence (A, T, G, C), e.g. ATGGCTAAAGGT..." aria-label="Custom DNA sequence">
-      <button class="gact" id="gapply" type="button">Transcribe</button>
-    </div>
-    <div class="codons" id="codons"></div>
-    <div id="gresult" aria-live="polite"></div>
-  </section>
 
 
-  <section class="visual-lab" aria-labelledby="visual-lab-title">
-    <div class="vl-heading">
-      <div><span class="vl-kicker">BIOVISUALIZATION // MODULE 05</span><h2 id="visual-lab-title">Specimen <b>Chamber</b></h2><p>Explore animated biological specimens in a simulated imaging environment.</p></div>
-      <div class="vl-live"><i></i> IMAGING SYSTEM READY</div>
-    </div>
-    <div class="vl-console">
-      <div class="vl-screen-wrap">
-        <canvas id="specimen-canvas" aria-label="Animated illustrative biological specimen viewer"></canvas>
-        <div class="vl-screen-grid" aria-hidden="true"></div>
-        <div class="vl-screen-label vl-label-top">AZL // LIVE SPECIMEN FEED</div>
-        <div class="vl-screen-label vl-label-bottom"><span id="specimen-coordinate">X: 042.8 · Y: 019.3</span><span id="specimen-zoom">400×</span></div>
-        <div class="vl-scanline" aria-hidden="true"></div>
-      </div>
-      <div class="vl-controls">
-        <div class="vl-control-group"><span class="vl-label">SELECT SPECIMEN</span>
-          <button class="vl-choice active" type="button" data-specimen="bacteria"><span class="vl-choice-icon">◉</span><span><b>Bacterial cell</b><small>Prokaryotic model</small></span></button>
-          <button class="vl-choice" type="button" data-specimen="phage"><span class="vl-choice-icon">✣</span><span><b>Bacteriophage</b><small>Virus particle model</small></span></button>
-          <button class="vl-choice" type="button" data-specimen="cell"><span class="vl-choice-icon">◎</span><span><b>Eukaryotic cell</b><small>Cellular architecture</small></span></button>
-        </div>
-        <div class="vl-divider"></div>
-        <div class="vl-control-group"><span class="vl-label">IMAGING MODE</span>
-          <div class="vl-mode-row"><button class="vl-mode active" type="button" data-mode="phase">Phase contrast</button><button class="vl-mode" type="button" data-mode="fluoro">Fluorescence</button></div>
-        </div>
-        <div class="vl-control-group"><span class="vl-label">MAGNIFICATION</span>
-          <div class="vl-mag-row"><button class="vl-mag" type="button" data-mag="100">100×</button><button class="vl-mag active" type="button" data-mag="400">400×</button><button class="vl-mag" type="button" data-mag="1000">1000×</button></div>
-        </div>
-        <div class="vl-readout"><span>SPECIMEN STATUS</span><b id="specimen-status">ACTIVE · MOTILE</b></div>
-        <p class="vl-note">Illustrative animation — not a biological measurement or microscopy image.</p>
-      </div>
-    </div>
-  </section>
 
 </main>
 
@@ -267,8 +202,5 @@
 </div>
 
 <script src="js/index.js"></script>
-<script src="js/visual-lab.js"></script>
-<script src="js/biocore.js"></script>
-<script src="js/calm.js"></script>
 </body>
 </html>
