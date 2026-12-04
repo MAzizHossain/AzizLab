@@ -752,6 +752,8 @@ const LAB = { fluoro: false };
     }
   }
   alertCount.textContent = alerts.length;
+  const attn = document.getElementById('inv-attn');
+  if (attn) { attn.hidden = !alerts.length; attn.textContent = alerts.length + (alerts.length === 1 ? ' item needs attention' : ' items need attention'); }
   if (!records.length) {
     alertList.innerHTML = `<div class="alert-row ok"><span>No inventory saved yet</span><span class="alert-tag">Sync</span></div>`;
   } else if (!alerts.length) {
