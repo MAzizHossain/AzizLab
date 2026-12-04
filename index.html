@@ -15,6 +15,8 @@
   .a, .b { transform-box: fill-box; transform-origin: center; animation: swing 3s ease-in-out infinite; animation-delay: var(--d); }
   .a { fill: #4cc9ff; } .b { fill: #b184ff; animation-delay: calc(var(--d) - 1.5s); }
   .card { display: block; width: min(340px, 100%); padding: 24px; border: 1px solid #2b303b; border-radius: 16px; background: rgba(17,19,24,.94); color: inherit; text-decoration: none; transition: transform .25s, box-shadow .25s, border-color .25s; }
+  .cards { display: flex; flex-wrap: wrap; justify-content: center; gap: 18px; width: 100%; }
+  .cards .card { width: min(340px, 100%); }
   .card:hover, .card:focus-visible { transform: translateY(-6px); border-color: #4cc9ff; box-shadow: 0 0 28px rgba(76,201,255,.35); }
   .card h2 { margin: 8px 0 4px; color: #4cc9ff; }
   .icons { display: flex; justify-content: center; gap: 36px; margin: 32px 0 0; }
@@ -69,16 +71,27 @@
 <h1>Aziz<span>Lab</span></h1>
 <p>Laboratory workspace</p>
 
+<div class="cards">
 <a class="card" href="inventory.html">
   <svg width="72" height="72" viewBox="0 0 64 64" aria-hidden="true">
     <rect class="line" x="16" y="6" width="32" height="52" rx="4"/>
     <path class="line" d="M18 23h28M18 40h28"/>
     <g class="door"><rect x="18" y="8" width="28" height="48" fill="#4cc9ff" fill-opacity=".35"/><path class="line" d="M41 26v12"/></g>
   </svg>
-  <h2> Inventory Catalogue →</h2>
+  <h2> Inventory →</h2>
   <div>Reagents, equipment and chemicals</div>
   <div id="stats" style="margin-top:10px;color:#9aa4b8"></div>
 </a>
+
+<a class="card" href="https://mazizhossain.github.io/" rel="noopener">
+  <svg width="72" height="72" viewBox="0 0 64 64" aria-hidden="true">
+    <circle class="line" cx="32" cy="22" r="11"/>
+    <path class="line" d="M10 56q0-18 22-18t22 18"/>
+  </svg>
+  <h2>Personal Profile →</h2>
+  <div></div>
+</a>
+</div>
 
 <div class="icons" aria-hidden="true">
   <svg width="64" height="64" viewBox="0 0 64 64">
