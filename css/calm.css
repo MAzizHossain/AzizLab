@@ -1,0 +1,9 @@
+/* calm.css: load LAST. Keeps the home page to heading + cards + microscope.
+   To undo everything, delete the <link> to this file. */
+.bc, .gene, .visual-lab, .hud, .hint-bar, .ticker, .scan { display: none !important; }
+#bg { opacity: .55; }
+.grid { opacity: .2; }
+main { padding-top: 4vh; }
+h1 { font-size: clamp(40px, 7vw, 72px); }
+.rule { margin: 18px 0 24px; }
+.layout aside { margin-top: -60px; }
