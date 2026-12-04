@@ -47,6 +47,16 @@ try {
 } catch (e) {}
 let viewer = !!SNAP || params.has('view') || !isOwner;
 document.body.classList.toggle('viewer', viewer);
+if (viewer) {
+  const isEditable = target => !!target?.closest?.('input, textarea, select, [contenteditable="true"]');
+  document.addEventListener('copy', e => { if (!isEditable(e.target)) e.preventDefault(); });
+  document.addEventListener('cut', e => { if (!isEditable(e.target)) e.preventDefault(); });
+  document.addEventListener('contextmenu', e => { if (!isEditable(e.target)) e.preventDefault(); });
+  document.addEventListener('keydown', e => {
+    if (isEditable(e.target)) return;
+    if ((e.ctrlKey || e.metaKey) && ['a', 'c', 's', 'p', 'u'].includes(e.key.toLowerCase())) e.preventDefault();
+  });
+}
 $('ownerBtn').hidden = !viewer || !!SNAP;
 if (SNAP) $('home').hidden = true;
 let lastShared = '';
@@ -542,8 +552,9 @@ function download(name, text, type) {
   el('a', { href: url, download: name }).click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
-$('exportJson').onclick = () => { store.lastBackup = Date.now(); save(); renderAlerts(); download('inventory-backup.json', JSON.stringify(store, null, 2), 'application/json'); };
+$('exportJson').onclick = () => { if (viewer) return; store.lastBackup = Date.now(); save(); renderAlerts(); download('inventory-backup.json', JSON.stringify(store, null, 2), 'application/json'); };
 $('exportCsv').onclick = () => {
+  if (viewer) return;
   const keys = ['name','type','lot','conc','aliquot','qty','min','owner','expiry','seqKind','seq','target','notes'];
   const quote = v => { let s = String(v ?? ''); if (/^[=+\-@]/.test(s)) s = "'" + s; return `"${s.replace(/"/g, '""')}"`; };
   const rows = [['storage','section','temperature','box','position', ...keys],
@@ -563,6 +574,7 @@ const FIELDS = [['name','Name'],['type','Type'],['lot','Lot number'],['conc','Co
 const sortPos = (a, b) => { const x = a.split('-').map(Number), y = b.split('-').map(Number); return x[0] - y[0] || x[1] - y[1]; };
 
 async function exportExcel(only) {
+  if (viewer) return;
   try { await loadExcel(); } catch (e) { alert('Excel download needs an internet connection. CSV works offline.'); return; }
   const boxes = [];
   data.units.forEach(unit => unit.sections.forEach(section => section.boxes.forEach(box => {
@@ -1198,6 +1210,7 @@ function renderTabs() {
 }
 document.body.append(el('div', { id: 'printArea' }));
 $('printBox').onclick = () => {
+  if (viewer) return;
   let found = null;
   data.units.forEach(unit => unit.sections.forEach(section => section.boxes.forEach(box => { if (box.id === boxId) found = { unit, section, box }; })));
   if (!found) { alert('Open a box first (reagents tab, then click a box).'); return; }
