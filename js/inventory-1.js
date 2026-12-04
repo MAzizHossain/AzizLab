@@ -1305,8 +1305,8 @@ $('bulkFile').onchange = async () => {
   } else { objs.forEach(o => { (data[tab] ||= []).push({ id: uid(), ...o }); done++; }); }
   save(); render();
   alert(`Imported ${done} row(s).` + (skipped ? ` Skipped ${skipped}: the box name was not found or the box is full.` : ''));
+};
 let _t3; $('search').oninput = () => { if (tab !== 'reagents') renderStock(); renderSearch(); clearTimeout(_t3); _t3 = setTimeout(update3D, 180); };
-$('search').oninput = () => { if (tab !== 'reagents') renderStock(); renderSearch(); update3D(); };
 $('search').onkeydown = e => { if (e.key === 'Enter') $('gresults').querySelector('button')?.click(); };
 
 function render() { renderSummary(); renderTabs(); renderProfiles(); if (tab === 'reagents') { renderSidebar(); renderContent(); } else renderStock(); update3D(); renderSearch(); renderAlerts(); renderNote(); }
