@@ -118,6 +118,11 @@
   #intro.open #badge, #intro.open #ecg { opacity: 0; }
   #snd { position: fixed; z-index: 120; left: 16px; bottom: 44px; width: 38px; height: 38px; border: 1px solid var(--line); background: rgba(4,7,13,.85); color: var(--steel); cursor: pointer; font-size: 17px; }
   #snd[aria-pressed="true"] { color: var(--cyan); border-color: var(--cyan); }
+  .gene { margin-top: 22px; max-width: 760px; padding: 14px 16px; border: 1px solid var(--line); background: rgba(8,14,26,.85); font: 12px/1.8 ui-monospace, Consolas, monospace; color: var(--steel); }
+  .gene .codons { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+  .gene .codon { text-align: center; } .gene .codon span { display: block; }
+  .gene button { font: inherit; color: var(--ice); background: #0d1a30; border: 1px solid var(--line); cursor: pointer; width: 20px; padding: 2px 0; }
+  .gene button.mut { color: #04070d; background: #ffc46b; } .gene #greset { width: auto; padding: 2px 10px; float: right; }
 </style>
 </head>
 <body class="pre">
@@ -195,11 +200,26 @@
     </div>
   </aside>
   </div>
+  <section class="gene" aria-label="Gene mutation editor">
+    <button id="greset" type="button">Reset</button>MUTATE THE GENE // click a base
+    <div class="codons" id="codons"></div>
+    <div id="gresult" aria-live="polite"></div>
+  </section>
 </main>
 
 <div class="ticker" aria-hidden="true"><span id="seq"></span></div>
 
 <script>
+/* ===== Gene model ===== */
+const GENE = (function () {
+  const WILD = 'ATGGCTAAAGGTGAACTGTTCACCTGGTAA';
+  const CODE = 'FFLLSSSSYY**CC*WLLLLPPPPHHQQRRRRIIIMTTTTNNKKSSRRVVVVAAAADDEEGGGG';
+  const NAME = { A:'Ala', C:'Cys', D:'Asp', E:'Glu', F:'Phe', G:'Gly', H:'His', I:'Ile', K:'Lys', L:'Leu', M:'Met', N:'Asn', P:'Pro', Q:'Gln', R:'Arg', S:'Ser', T:'Thr', V:'Val', W:'Trp', Y:'Tyr', '*':'Stop' };
+  const aa = (seq, i) => NAME[CODE[[0, 1, 2].reduce((n, j) => n * 4 + 'TCAG'.indexOf(seq[i * 3 + j]), 0)]];
+  const protein = seq => { const out = []; if (aa(seq, 0) !== 'Met') return out; for (let i = 0; i < 10 && aa(seq, i) !== 'Stop'; i++) out.push(aa(seq, i)); return out; };
+  return { WILD, seq: WILD, aa, protein };
+})();
+
 /* ===== Sound (off until tapped) ===== */
 const SFX = (function () {
   let ac, out, on = false;
@@ -245,7 +265,7 @@ const SFX = (function () {
   let born = null, clock = 0, phase = 0, last = 0, hover = false, pinned = false;
   window.divideCells = () => { born = performance.now(); };
   const geo = () => { const wide = W >= 1380; return { wide, cx: wide ? W - 128 : W * 0.5, R: wide ? 66 : 54 }; };
-  const onHelix = e => { const g = geo(); return Math.abs(e.clientX - g.cx) < g.R + 44 && e.clientY > 60 && !e.target.closest('a,button,aside,header,#intro'); };
+  const onHelix = e => { const g = geo(); return Math.abs(e.clientX - g.cx) < g.R + 44 && e.clientY > 60 && !e.target.closest('a,button,aside,header,.gene,#intro'); };
   addEventListener('pointermove', e => {
     hover = e.pointerType === 'mouse' && onHelix(e);
     document.body.style.cursor = hover ? 'pointer' : '';
@@ -291,8 +311,8 @@ const SFX = (function () {
   }
 
   /* DNA -> unwinding -> transcription -> translation, looping */
-  const CODING = 'ATGGCTAAAGGTGAACTGTTCACCTGGTAA', N = CODING.length;
-  const PAIR = { A: 'T', T: 'A', G: 'C', C: 'G' }, AA = ['Met', 'Ala', 'Lys', 'Gly', 'Glu', 'Leu', 'Phe', 'Thr', 'Trp'];
+  const N = 30;
+  const PAIR = { A: 'T', T: 'A', G: 'C', C: 'G' };
   const COL = { A: '#5ee6a8', T: '#ff8f8f', U: '#ffc46b', G: '#b69cff', C: '#4cc9ff' };
   const clamp = v => Math.max(0, Math.min(1, v)), mix = (a, b, v) => a + (b - a) * v;
 
@@ -313,36 +333,49 @@ const SFX = (function () {
   });
   let protein = null, nextLife = 3; const life = [];
 
+  /* float, bouncing off the screen edges, cards and side panels */
+  function move(p, dt) {
+    let vx = Math.cos(p.a), vy = Math.sin(p.a);
+    p.x += vx * 34 * dt; p.y += vy * 34 * dt;
+    if (W >= 1000) for (const el of document.querySelectorAll('.card, .scope, .hud, .gene')) {
+      const b = el.getBoundingClientRect(), l = b.left - 62, r = b.right + 62, t = b.top - 78, u = b.bottom + 78;
+      if (p.x <= l || p.x >= r || p.y <= t || p.y >= u) continue;
+      const d = [p.x - l, r - p.x, p.y - t, u - p.y], side = d.indexOf(Math.min(...d));
+      if (side === 0) { p.x = l; vx = -Math.abs(vx); } else if (side === 1) { p.x = r; vx = Math.abs(vx); }
+      else if (side === 2) { p.y = t; vy = -Math.abs(vy); } else { p.y = u; vy = Math.abs(vy); }
+    }
+    if (p.x < 65) { p.x = 65; vx = Math.abs(vx); } if (p.x > W - 65) { p.x = W - 65; vx = -Math.abs(vx); }
+    if (p.y < 130) { p.y = 130; vy = Math.abs(vy); } if (p.y > H - 115) { p.y = H - 115; vy = -Math.abs(vy); }
+    p.a = Math.atan2(vy, vx);
+  }
+
   function drawProtein(dt) {
     const p = protein; if (!p) return;
-    p.age += dt; p.a += (Math.random() - .5) * dt * 1.8;
+    p.age += dt; p.a += (Math.random() - .5) * dt * .8;
     const fold = clamp(p.age / 2.5), eaten = clamp((p.age - 15) / 4);
-    if (!eaten) {                              /* free float, turning back at the edges */
-      p.x += Math.cos(p.a) * 34 * dt; p.y += Math.sin(p.a) * 34 * dt;
-      if (p.x < 80 || p.x > W - 80 || p.y < 120 || p.y > H - 110) p.a = Math.atan2(H / 2 - p.y, W / 2 - p.x);
-    }
+    if (!eaten) move(p, dt);
     const ry = p.age * .8, rx = p.age * .35;
-    const pts = FOLD.map((q, i) => {
+    const pts = FOLD.slice(0, p.n).map((q, i) => {
       const x = mix(Math.sin(i * .2) * 8, q[0], fold), y = mix((i - 45) * 1.9, q[1], fold), z = q[2] * fold;
       const X = x * Math.cos(ry) + z * Math.sin(ry), Z = z * Math.cos(ry) - x * Math.sin(ry);
       const Yy = y * Math.cos(rx) - Z * Math.sin(rx), Zz = y * Math.sin(rx) + Z * Math.cos(rx);
       const k = 1.3 * 320 / (320 - Zz);
       return { x: p.x + X * k, y: p.y + Yy * k, z: Zz, k, i };
     });
-    const first = Math.floor(eaten * 90);
+    const first = Math.floor(eaten * p.n);
     ctx.lineCap = 'round';
     pts.slice(first + 1).map(b => [pts[b.i - 1], b]).sort((m, n) => m[1].z - n[1].z).forEach(([a, b]) => {
       const hue = 165 + b.i * 1.3, light = 52 + Math.max(-22, Math.min(24, b.z * .6));
       line(a.x, a.y, b.x, b.y, `hsl(${hue},85%,${light}%)`, .92, 7 * b.k);
     });
     ctx.lineCap = 'butt';
-    if (p.age > 2.5 && p.age < 15) text('Folded protein', p.x, p.y + 100, .8);
+    if (p.age > 2.5 && p.age < 15) text('Protein', p.x, p.y + 100, .8);
     if (p.age > 13.5) {                         /* ubiquitin tag, then the proteasome */
       const here = clamp((p.age - 13.5) / 1.5), fade = 1 - clamp((p.age - 19) / 1.5);
-      const t0 = pts[Math.min(89, first)], px = mix(p.x - 170, t0.x - 18, here), py = mix(p.y + 70, t0.y, here);
+      const t0 = pts[Math.min(p.n - 1, first)], px = mix(t0.x - 60, t0.x - 18, here), py = mix(t0.y + 30, t0.y, here);
       if (p.age < 17) for (let u = 0; u < 4; u++) dot(t0.x + 8 + u * 8, t0.y - 10 - u * 5, 5, '#ffc46b', 1 - eaten);
       for (let r = 0; r < 4; r++) blob(px, py - 21 + r * 14, r === 0 || r === 3 ? 20 : 24, 7, r === 0 || r === 3 ? '#7f8cff' : '#4a56b8', .85 * fade * here);
-      text('Proteasome · degrading', px, py + 44, fade * here);
+      text('Proteasome', px, py + 44, fade * here);
       for (let n = 0; n < Math.floor(eaten * 24); n++) {   /* released fragments */
         const since = p.age - 15 - n / 6, a = n * 2.4, d = since * 22;
         dot(px - 20 + Math.cos(a) * d, py + Math.sin(a) * d, 3, '#4cc9ff', 1 - since / 3);
@@ -405,7 +438,10 @@ const SFX = (function () {
     dot(0, 0, 15, '#ff8f8f', .3); dot(-4, -3, 4, '#ffc0c0', .6); dot(5, 4, 3, '#ffc0c0', .6);
   }
 
+  window.restartGene = () => { clock = 9; protein = null; };
+
   function helix(t, clock) {
+    const CODING = GENE.seq, AA = GENE.protein(CODING), L = AA.length;
     const { wide, cx, R } = geo(), labels = hover || pinned;
     const T = clock % 34, top = 96, gap = (H - 60 - top) / (N - 1), Y = i => top + i * gap;
     const dim = wide || labels ? 1 : .3;
@@ -459,13 +495,13 @@ const SFX = (function () {
 
     /* ribosome reads one codon per step and the protein grows */
     if (T >= 18) {
-      const p = clamp((T - 19) / 10) * 9, done = Math.min(9, Math.floor(p) + (T >= 19 ? 1 : 0));
+      const p = clamp((T - 19) / 10) * L, done = Math.min(L, Math.floor(p) + (T >= 19 ? 1 : 0));
       const pos = Math.floor(p) + clamp((p % 1) * 3 - 2);     /* pause, then step */
-      const y = Y(pos * 3 + 1), arrive = clamp(T - 18), released = clamp((T - 29.2) / 1);
-      const ra = arrive * (1 - released) * old, o = bend(pos * 3 + 1), rx = cx + o + (1 - arrive) * 80 + released * 60;
+      const y = Y(Math.min(N - 2, pos * 3 + 1)), arrive = clamp(T - 18), released = clamp((T - 29.2) / 1);
+      const ra = arrive * (1 - released) * old, o = bend(Math.min(N - 2, pos * 3 + 1)), rx = cx + o + (1 - arrive) * 80 + released * 60;
       blob(rx + 14, y, 36, gap * 2.1, 'rgba(76,201,255,.2)', ra);   /* large subunit */
       blob(rx - 6, y, 22, gap * 1.6, 'rgba(127,140,255,.25)', ra);  /* small subunit */
-      text(pos >= 9 ? 'STOP' : 'Ribosome', rx + 62, y, ra);
+      text(!L ? 'No start codon' : pos >= L ? (L < 10 ? 'STOP' : 'No stop codon') : 'Ribosome', rx + 62, y, ra);
       /* newest amino acid sits at the ribosome; older ones trail away */
       const step = Math.max(24, gap * 1.15);
       let px = cx + o - 36, py = y;
@@ -477,7 +513,7 @@ const SFX = (function () {
         dot(bx, by, 12, j ? '#2f6bff' : '#1f9d78', old * (1 - gone)); text(AA[j], bx, by, old * (1 - gone), '#fff', 10);
         px = bx; py = by;
       }
-      if (T >= 29.2 && T < 30 && !protein) protein = { x: cx + o - 60, y: Math.max(130, y - 90), age: 0, a: Math.random() * 6.283 };
+      if (L && T >= 29.2 && T < 30 && !protein) protein = { n: Math.max(12, Math.min(90, L * 10)), x: cx + o - 60, y: Math.max(130, y - 90), age: 0, a: Math.PI * (.5 + Math.random()) };
     }
     ctx.globalAlpha = 1;
   }
@@ -485,10 +521,10 @@ const SFX = (function () {
   function frame(ms) {
     ctx.clearRect(0, 0, W, H);
     const dt = Math.max(0, Math.min(50, ms - last)) / 1000 * (hover ? 2.5 : 1); last = ms;
-    phase += dt * 1.1; if (!document.body.classList.contains('pre')) clock += dt;
+    phase += dt * .65; if (!document.body.classList.contains('pre')) clock += dt * .6;
     if (born !== null) { if (!division(ms)) born = null; } else network();
     helix(phase, clock);
-    if (!document.body.classList.contains('pre')) { organisms(dt); ctx = front2d; ctx.clearRect(0, 0, W, H); drawProtein(dt); ctx = back2d; }
+    if (!document.body.classList.contains('pre')) { organisms(dt * .75); front2d.clearRect(0, 0, W, H); ctx = W >= 1000 ? front2d : back2d; drawProtein(dt * .6); ctx = back2d; }
     if (!reduce) requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
@@ -605,6 +641,33 @@ try {
 
   const title = document.title;
   document.addEventListener('visibilitychange', () => { document.title = document.hidden ? 'Signal lost… return to AzizLab' : title; });
+})();
+
+/* ===== Mutation editor ===== */
+(function () {
+  const box = document.getElementById('codons'), out = document.getElementById('gresult');
+  function render() {
+    const s = GENE.seq, w = GENE.WILD, p = GENE.protein(s);
+    box.innerHTML = Array.from({ length: 10 }, (_, i) => `<div class="codon">` + [0, 1, 2].map(j => { const k = i * 3 + j;
+      return `<button type="button" data-k="${k}" class="${s[k] === w[k] ? '' : 'mut'}" aria-label="Base ${k + 1}, ${s[k]}">${s[k]}</button>`; }).join('') + `<span>${GENE.aa(s, i)}</span></div>`).join('');
+    const notes = [];
+    for (let i = 0; i < 10; i++) {
+      if (s.substr(i * 3, 3) === w.substr(i * 3, 3)) continue;
+      const a = GENE.aa(w, i), b = GENE.aa(s, i);
+      if (p.length && i > p.length) continue;   /* downstream of a premature stop */
+      notes.push(i === 0 ? 'Start codon lost' : a === b ? `Silent (${a}${i + 1})` : b === 'Stop' ? `Nonsense: premature stop at codon ${i + 1}` : a === 'Stop' ? 'Stop codon lost' : `Missense: ${a}${i + 1}${b}`);
+    }
+    out.textContent = (notes.join(' · ') || (s === w ? 'Wild type' : 'No effect on the protein')) + ' → ' + (p.length ? `${p.length} amino acids: ${p.join('–')}` : 'no protein made');
+  }
+  function change(seq) { GENE.seq = seq; render(); if (window.restartGene) window.restartGene(); SFX.blip(); }
+  box.addEventListener('click', e => {
+    const k = e.target.dataset.k; if (k === undefined) return;
+    const next = 'ATGC'[('ATGC'.indexOf(GENE.seq[k]) + 1) % 4];
+    change(GENE.seq.slice(0, k) + next + GENE.seq.slice(+k + 1));
+    box.querySelector(`[data-k="${k}"]`).focus();
+  });
+  document.getElementById('greset').addEventListener('click', () => change(GENE.WILD));
+  render();
 })();
 </script>
 </body>
