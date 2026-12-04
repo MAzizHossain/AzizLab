@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lab Inventory</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, sans-serif; background: #f4f6f8; color: #1d2733; }
+  header { background: #14535f; color: #fff; padding: 12px 16px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  header h1 { font-size: 20px; margin: 0 auto 0 0; }
+  button, input, select, textarea { font: inherit; padding: 7px 10px; border: 1px solid #b8c4cf; border-radius: 6px; background: #fff; color: #1d2733; }
+  button { cursor: pointer; }
+  button.primary { background: #14535f; color: #fff; }
+  button.danger { color: #b00020; }
+  main { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 16px; padding: 16px; }
+  @media (max-width: 700px) { main { grid-template-columns: minmax(0, 1fr); } }
+  main > section { min-width: 0; }
+  .panel { background: #fff; border-radius: 10px; padding: 12px; margin-bottom: 12px; min-width: 0; }
+  .unit { display: block; width: 100%; text-align: left; margin-bottom: 6px; }
+  .active { background: #d7eef1; font-weight: 600; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; }
+  .row h2, .row h3 { margin: 0 auto 0 0; }
+  .scroll { overflow-x: auto; }
+  .grid { display: grid; gap: 4px; }
+  .cell { min-height: 56px; padding: 3px; font-size: 11px; overflow: hidden; overflow-wrap: anywhere; }
+  .empty { color: #8896a4; border-style: dashed; }
+  .Enzyme { background: #ffe3b3; } .Primer { background: #cfe8ff; } .Antibody { background: #e8d5ff; }
+  .Plasmid { background: #d4f2cf; } .Buffer { background: #fff4a8; } .Cells { background: #ffd1dc; } .Other { background: #e3e7eb; }
+  .warn { border: 3px solid #d9480f; }
+  .hit { outline: 4px solid #d6006c; }
+  .link { display: block; width: 100%; text-align: left; margin-bottom: 4px; }
+  dialog { border: 0; border-radius: 10px; width: min(420px, 94vw); }
+  dialog label { display: block; font-size: 13px; margin-bottom: 8px; }
+  dialog input, dialog select, dialog textarea { width: 100%; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Lab Inventory</h1>
+  <input id="search" type="search" placeholder="Search name, lot, owner...">
+  <button id="exportJson">Backup</button>
+  <button id="exportCsv">CSV</button>
+  <button id="importBtn">Restore</button>
+  <input id="importFile" type="file" accept=".json" hidden>
+</header>
+<main>
+  <aside class="panel" id="sidebar"></aside>
+  <section>
+    <div class="panel" id="results" hidden></div>
+    <div id="content"></div>
+    <div class="panel" id="alerts"></div>
+  </section>
+</main>
+
+<dialog id="dlg">
+  <form id="form" method="dialog">
+    <h3 id="dlgTitle"></h3>
+    <label>Name <input name="name" required></label>
+    <label>Type <select name="type">
+      <option>Enzyme</option><option>Primer</option><option>Antibody</option><option>Plasmid</option>
+      <option>Buffer</option><option>Cells</option><option>Other</option>
+    </select></label>
+    <label>Lot number <input name="lot"></label>
+    <label>Concentration <input name="conc"></label>
+    <label>Quantity (number of tubes or aliquots) <input name="qty" type="number" min="0" step="any"></label>
+    <label>Low-stock alert at or below <input name="min" type="number" min="0" step="any"></label>
+    <label>Owner <input name="owner"></label>
+    <label>Expiry date <input name="expiry" type="date"></label>
+    <label>Notes <textarea name="notes" rows="2"></textarea></label>
+    <div class="row">
+      <button class="primary" value="save">Save</button>
+      <button type="button" id="cancel">Cancel</button>
+      <button type="button" id="remove" class="danger">Delete item</button>
+    </div>
+  </form>
+</dialog>
+
+<script>
+const KEY = 'labInventory.v1';
+const $ = id => document.getElementById(id);
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+
+// Made-up sample data
+function sample() {
+  const box = (name, size, items = {}) => ({ id: uid(), name, size, items });
+  return { units: [
+    { id: uid(), name: '-20 °C Freezer', sections: [
+      { id: uid(), name: 'Shelf 1', boxes: [ box('Enzymes', 9, {
+        '0-0': { name: 'Sample polymerase', type: 'Enzyme', qty: '5', min: '2' },
+        '0-1': { name: 'Sample primer F', type: 'Primer', qty: '1', min: '1' } }) ] } ] },
+    { id: uid(), name: '4 °C Fridge', sections: [
+      { id: uid(), name: 'Door', boxes: [ box('Buffers', 5) ] } ] },
+    { id: uid(), name: '-80 °C Freezer', sections: [
+      { id: uid(), name: 'Rack A', boxes: [ box('Cell stocks', 10) ] } ] }
+  ] };
+}
+
+function valid(d) {
+  return d && Array.isArray(d.units) && d.units.every(u => Array.isArray(u.sections) &&
+    u.sections.every(s => Array.isArray(s.boxes) &&
+      s.boxes.every(b => b.size >= 1 && b.size <= 12 && b.items && typeof b.items === 'object')));
+}
+
+let data;
+try { data = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
+if (!valid(data)) data = sample();
+let unitId = data.units[0]?.id, boxId = null, hit = null, editing = null;
+
+function save() {
+  try { localStorage.setItem(KEY, JSON.stringify(data)); }
+  catch (e) { alert('Could not save in this browser. Use Backup to keep a copy.'); }
+}
+
+// Build elements with textContent, so typed text is never run as HTML
+function el(tag, props = {}, ...kids) {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...kids);
+  return node;
+}
+const btn = (text, onclick, className = '') => el('button', { type: 'button', textContent: text, onclick, className });
+
+function allItems() {
+  const out = [];
+  data.units.forEach(unit => unit.sections.forEach(section => section.boxes.forEach(box =>
+    Object.entries(box.items).forEach(([pos, item]) => out.push({ unit, section, box, pos, item })))));
+  return out;
+}
+const label = pos => { const [r, c] = pos.split('-').map(Number); return String.fromCharCode(65 + r) + (c + 1); };
+
+function status(item) {
+  const flags = [];
+  if (item.expiry) {
+    const days = (new Date(item.expiry + 'T23:59:59') - Date.now()) / 86400000;
+    if (days < 0) flags.push('expired');
+    else if (days <= 30) flags.push('expires soon');
+  }
+  if (item.min && item.qty && Number(item.qty) <= Number(item.min)) flags.push('low stock');
+  return flags.join(', ');
+}
+
+function ask(message, current = '') {
+  const v = prompt(message, current);
+  return v && v.trim() ? v.trim() : null;
+}
+function rename(obj) { const n = ask('New name', obj.name); if (n) { obj.name = n; save(); render(); } }
+function removeFrom(list, obj) {
+  if (!confirm(`Delete "${obj.name}" and everything inside it?`)) return;
+  list.splice(list.indexOf(obj), 1); boxId = null; save(); render();
+}
+
+function goTo(found) {
+  unitId = found.unit.id; boxId = found.box.id; hit = found.pos; render();
+  $('content').scrollIntoView({ behavior: 'smooth' });
+}
+const resultButton = (f, extra) => btn(
+  `${f.item.name} → ${f.unit.name} / ${f.section.name} / ${f.box.name} / ${label(f.pos)}${extra}`,
+  () => goTo(f), 'link');
+
+function renderSidebar() {
+  $('sidebar').replaceChildren(
+    ...data.units.map(u => btn(u.name, () => { unitId = u.id; boxId = null; hit = null; render(); },
+      'unit' + (u.id === unitId ? ' active' : ''))),
+    btn('+ Add fridge / freezer', () => {
+      const name = ask('Name of the fridge or freezer'); if (!name) return;
+      const u = { id: uid(), name, sections: [] };
+      data.units.push(u); unitId = u.id; boxId = null; save(); render();
+    }, 'unit'));
+}
+
+function renderContent() {
+  const unit = data.units.find(u => u.id === unitId) || data.units[0];
+  const root = $('content');
+  root.replaceChildren();
+  if (!unit) return;
+  unitId = unit.id;
+  root.append(el('div', { className: 'panel row' }, el('h2', { textContent: unit.name }),
+    btn('+ Section', () => {
+      const name = ask('Section name (shelf, rack, drawer)'); if (!name) return;
+      unit.sections.push({ id: uid(), name, boxes: [] }); save(); render();
+    }),
+    btn('Rename', () => rename(unit)),
+    btn('Delete', () => removeFrom(data.units, unit), 'danger')));
+
+  unit.sections.forEach(section => {
+    const panel = el('div', { className: 'panel' },
+      el('div', { className: 'row' }, el('h3', { textContent: section.name }),
+        btn('+ Box', () => {
+          const name = ask('Box name'); if (!name) return;
+          const size = Number(ask('Grid size from 1 to 12 (9 means 9 × 9)', '9'));
+          if (!Number.isInteger(size) || size < 1 || size > 12) return;
+          const b = { id: uid(), name, size, items: {} };
+          section.boxes.push(b); boxId = b.id; save(); render();
+        }),
+        btn('Rename', () => rename(section)),
+        btn('Delete', () => removeFrom(unit.sections, section), 'danger')),
+      el('div', { className: 'row' }, ...section.boxes.map(b =>
+        btn(`📦 ${b.name} (${Object.keys(b.items).length}/${b.size * b.size})`,
+          () => { boxId = b.id; hit = null; render(); }, b.id === boxId ? 'active' : ''))));
+    const box = section.boxes.find(b => b.id === boxId);
+    if (box) panel.append(renderBox(section, box));
+    root.append(panel);
+  });
+}
+
+function renderBox(section, box) {
+  const grid = el('div', { className: 'grid' });
+  grid.style.gridTemplateColumns = `repeat(${box.size}, minmax(58px, 1fr))`;
+  for (let r = 0; r < box.size; r++) for (let c = 0; c < box.size; c++) {
+    const pos = `${r}-${c}`, item = box.items[pos];
+    const cell = btn(item ? `${label(pos)} ${item.name}` : label(pos), () => openItem(box, pos), 'cell');
+    if (item) {
+      cell.classList.add(['Enzyme','Primer','Antibody','Plasmid','Buffer','Cells'].includes(item.type) ? item.type : 'Other');
+      if (status(item)) cell.classList.add('warn');
+      cell.title = [item.name, item.type, status(item)].filter(Boolean).join(' | ');
+      cell.draggable = true;
+      cell.ondragstart = e => e.dataTransfer.setData('text/plain', pos);
+    } else cell.classList.add('empty');
+    if (pos === hit) cell.classList.add('hit');
+    // Drag to move; dropping on a filled position swaps the two
+    cell.ondragover = e => e.preventDefault();
+    cell.ondrop = e => {
+      e.preventDefault();
+      const from = e.dataTransfer.getData('text/plain');
+      if (!box.items[from] || from === pos) return;
+      const moving = box.items[from];
+      if (box.items[pos]) box.items[from] = box.items[pos]; else delete box.items[from];
+      box.items[pos] = moving; save(); render();
+    };
+    grid.append(cell);
+  }
+  return el('div', {},
+    el('div', { className: 'row' }, el('h3', { textContent: box.name }),
+      btn('Rename box', () => rename(box)),
+      btn('Delete box', () => removeFrom(section.boxes, box), 'danger')),
+    el('div', { className: 'scroll' }, grid));
+}
+
+function openItem(box, pos) {
+  editing = { box, pos };
+  const item = box.items[pos], f = $('form');
+  f.reset();
+  if (item) for (const [k, v] of Object.entries(item)) if (f.elements[k]) f.elements[k].value = v;
+  $('dlgTitle').textContent = `${box.name}: position ${label(pos)}`;
+  $('remove').hidden = !item;
+  $('dlg').showModal();
+}
+$('form').onsubmit = () => {
+  const item = Object.fromEntries(new FormData($('form')));
+  editing.box.items[editing.pos] = item; save(); render();
+};
+$('cancel').onclick = () => $('dlg').close();
+$('remove').onclick = () => {
+  if (!confirm('Delete this item?')) return;
+  delete editing.box.items[editing.pos]; $('dlg').close(); save(); render();
+};
+
+function renderSearch() {
+  const q = $('search').value.trim().toLowerCase();
+  $('results').hidden = !q;
+  if (!q) return;
+  const found = allItems().filter(f => Object.values(f.item).join(' ').toLowerCase().includes(q));
+  $('results').replaceChildren(el('h3', { textContent: `${found.length} result(s)` }),
+    ...found.map(f => resultButton(f, '')));
+}
+$('search').oninput = renderSearch;
+
+function renderAlerts() {
+  const flagged = allItems().filter(f => status(f.item));
+  $('alerts').replaceChildren(el('h3', { textContent: `Needs attention (${flagged.length})` }),
+    ...flagged.map(f => resultButton(f, ` (${status(f.item)})`)));
+}
+
+function download(name, text, type) {
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  el('a', { href: url, download: name }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+$('exportJson').onclick = () => download('inventory-backup.json', JSON.stringify(data, null, 2), 'application/json');
+$('exportCsv').onclick = () => {
+  const keys = ['name','type','lot','conc','qty','min','owner','expiry','notes'];
+  const quote = v => { let s = String(v ?? ''); if (/^[=+\-@]/.test(s)) s = "'" + s; return `"${s.replace(/"/g, '""')}"`; };
+  const rows = [['storage','section','box','position', ...keys],
+    ...allItems().map(f => [f.unit.name, f.section.name, f.box.name, label(f.pos), ...keys.map(k => f.item[k])])];
+  download('inventory.csv', '\ufeff' + rows.map(r => r.map(quote).join(',')).join('\n'), 'text/csv');
+};
+$('importBtn').onclick = () => $('importFile').click();
+$('importFile').onchange = async e => {
+  const file = e.target.files[0]; if (!file) return;
+  try {
+    const incoming = JSON.parse(await file.text());
+    if (!valid(incoming)) throw new Error('bad file');
+    if (confirm('Replace the current inventory with this backup?')) {
+      data = incoming; unitId = data.units[0]?.id; boxId = null; save(); render();
+    }
+  } catch (err) { alert('That is not a valid inventory backup.'); }
+  e.target.value = '';
+};
+
+function render() { renderSidebar(); renderContent(); renderSearch(); renderAlerts(); }
+render();
+</script>
+</body>
+</html>
