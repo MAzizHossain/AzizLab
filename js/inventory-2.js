@@ -421,16 +421,40 @@ try {
     return grp;
   }
 
+  const ROOM_W = 12, ROOM_D = 7.6;
+  function buildRoomShell(name, nodes, fy) {
+    const wallM = { color: 0x2a3d58, metalness: 0.3, roughness: 0.6 };
+    const trim = { color: 0x4cc9ff, emissive: 0x4cc9ff, emissiveIntensity: 0.5 };
+    const H = 0.55, T = 0.12, hw = ROOM_W / 2, hd = ROOM_D / 2, doors = nodes.filter(n => n.lmKind === 'door');
+    const nop = m => { m.userData.nopick = true; return m; };
+    nop(makeMesh(root, new THREE.BoxGeometry(ROOM_W, 0.06, ROOM_D), 0, fy - 0.04, 0, { color: 0x0d1626, metalness: 0.2, roughness: 0.8 }));
+    const wall = (len, x, z, alongX) => {
+      const gaps = doors.filter(d => alongX ? Math.abs(d.z - z) < 0.6 : Math.abs(d.x - x) < 0.6)
+        .map(d => { const c = alongX ? d.x : d.z; return [c - d.w / 2, c + d.w / 2]; }).sort((a, b) => a[0] - b[0]);
+      const hi = len / 2; let cur = -len / 2;
+      const seg = (a, b) => {
+        if (b - a < 0.05) return;
+        const m = (a + b) / 2, l = b - a, px = alongX ? m : x, pz = alongX ? z : m;
+        nop(makeMesh(root, new THREE.BoxGeometry(alongX ? l : T, H, alongX ? T : l), px, fy + H / 2, pz, wallM));
+        nop(makeMesh(root, new THREE.BoxGeometry(alongX ? l : T + 0.02, 0.025, alongX ? T + 0.02 : l), px, fy + H + 0.012, pz, trim));
+      };
+      gaps.forEach(([a, b]) => { seg(cur, Math.min(a, hi)); cur = Math.max(cur, Math.min(b, hi)); });
+      seg(cur, hi);
+    };
+    wall(ROOM_W, 0, -hd, true); wall(ROOM_W, 0, hd, true); wall(ROOM_D, -hw, 0, false); wall(ROOM_D, hw, 0, false);
+    if (name) nop(makeLabel(root, name, 2.4, -hw + 1.4, fy + 0.95, -hd));
+  }
+
   function drawFullMap(cfg) {
     mode = 'map';
     const { nodes, activeUnitId, selected, hitPos, searchQ } = cfg;
-    if (!nodes.length) return;
     const maxH = 1.98;
-    const xs = nodes.map(n => Math.abs(n.x) + n.w);
-    const zs = nodes.map(n => Math.abs(n.z) + n.d);
+    const xs = [0, ...nodes.map(n => Math.abs(n.x) + n.w)];
+    const zs = [0, ...nodes.map(n => Math.abs(n.z) + n.d)];
     height = maxH;
-    spanX = Math.max(4, Math.max(...xs) * 2.1, Math.max(...zs) * 2.2);
+    spanX = Math.max(ROOM_W + 0.8, Math.max(...xs) * 2.1, Math.max(...zs) * 2.2);
     addPedestal(-maxH / 2 - 0.05, spanX);
+    buildRoomShell(cfg.roomName || '', nodes, -maxH / 2 - 0.05);
 
     nodes.forEach(n => {
       let g;
@@ -543,12 +567,14 @@ try {
   const ptrs = new Map();
   const ray = new THREE.Raycaster(), ptr = new THREE.Vector2();
   function hitTest(e) {
+    if (dirtyFlag) { dirtyFlag = false; doRender(); }
     const r = view.getBoundingClientRect();
     ptr.set((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1);
     ray.setFromCamera(ptr, camera);
-    const doorParts = [...doors.flatMap(d => d.children), ...lids.flatMap(l => l.children)];
-    const pool = (!open && doorParts.length) ? [...targets, ...doorParts] : targets;
-    return ray.intersectObjects(pool)[0]?.object || null;
+    /* every solid mesh can block a click; glass/transparent ones only count if clickable */
+    const pool = [];
+    root.traverse(o => { if (o.isMesh && !o.userData.nopick && (o.userData.label || !o.material.transparent)) pool.push(o); });
+    return ray.intersectObjects(pool, false)[0]?.object || null;
   }
 
   view.oncontextmenu = e => e.preventDefault();
