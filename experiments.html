@@ -173,14 +173,23 @@
   <!-- TAB 4: Zebrafish Behavior Tank -->
   <section class="panel" id="tab-fish">
     <div class="row">
-      <button id="zf-add-gfp" class="btn" type="button">+ Zebrafish (GFP+)</button>
-      <button id="zf-add-mch" class="btn" type="button">+ Zebrafish (mCherry+)</button>
+      <select id="zf-line" class="field" aria-label="Zebrafish reporter line">
+        <option value="wt">Line: Wild-Type (AB / Tü)</option>
+        <option value="fli1:GFP">Line: Tg(fli1:GFP) — Vascular / Fins</option>
+        <option value="cmlc2:mCh">Line: Tg(cmlc2:mCherry) — Heart</option>
+        <option value="ectopic:GFP">Line: Ectopic GFP Mosaic</option>
+        <option value="ectopic:mCh">Line: Ectopic mCherry Mosaic</option>
+        <option value="neural:CFP">Line: Tg(huC:CFP) — Neural</option>
+        <option value="somite:YFP">Line: Tg(mylz2:YFP) — Somite</option>
+      </select>
+      <button id="zf-add" class="btn" type="button">+ Spawn Zebrafish</button>
+      <button id="zf-labels" class="btn active" type="button" aria-pressed="true">Labels: On</button>
       <button id="zf-feed" class="btn active" type="button">Dispense Food Pellets</button>
       <button id="zf-reset" class="btn" type="button">Reset Tank</button>
     </div>
     <canvas id="fish-cv" class="sim" width="1040" height="400"></canvas>
     <div class="readout" id="fish-out">
-      Click anywhere in the aquaculture tank to drop nutrient pellets—zebrafish detect and swim toward food. Toggle <b>Fluorescence</b> in the top bar to excite GFP &amp; mCherry reporter lines.
+      Click anywhere in the aquaculture tank to drop nutrient pellets—zebrafish detect and swim toward food. Toggle <b>Fluorescence</b> in the top bar to compare Wild-Type vs. transgenic &amp; ectopic reporters.
     </div>
   </section>
 
@@ -519,20 +528,34 @@ document.querySelectorAll('.tab').forEach(t => {
 /* ===== 4. Zebrafish Behavior Tank ===== */
 (function () {
   const cv = document.getElementById('fish-cv'), ctx = cv.getContext('2d');
-  const out = document.getElementById('fish-out');
+  const out = document.getElementById('fish-out'), lineSel = document.getElementById('zf-line'), lblBtn = document.getElementById('zf-labels');
   const W = cv.width, H = cv.height;
   const fish = [], food = [], ripples = [];
-  let eaten = 0;
+  let eaten = 0, showLabels = true;
 
-  function addFish(fp = Math.random() < .5 ? 'gfp' : 'mch') {
-    fish.push({ x: 80 + Math.random() * (W - 160), y: 70 + Math.random() * (H - 140), a: Math.random() * 6.28, v: 78 + Math.random() * 25, fp, t: Math.random() * 6 });
+  function addFish(tag = lineSel.value) {
+    const patches = Array.from({ length: 4 }, () => ({ x: -12 + Math.random() * 26, y: -4 + Math.random() * 8, r: 2 + Math.random() * 2.8 }));
+    fish.push({ x: 80 + Math.random() * (W - 160), y: 70 + Math.random() * (H - 140), a: Math.random() * 6.28, v: 78 + Math.random() * 25, tag, patches, t: Math.random() * 6 });
   }
-  function seed() { fish.length = 0; food.length = 0; ripples.length = 0; eaten = 0; addFish('gfp'); addFish('mch'); addFish('gfp'); updateOut(); }
-  function updateOut() { out.innerHTML = `<b>Zebrafish:</b> ${fish.length} | <b>Pellets active:</b> ${food.length} | <b>Pellets eaten:</b> ${eaten} — Click anywhere in the tank to feed.`; }
+  function seed() {
+    fish.length = 0; food.length = 0; ripples.length = 0; eaten = 0;
+    ['wt', 'fli1:GFP', 'cmlc2:mCh', 'ectopic:GFP', 'somite:YFP'].forEach(t => addFish(t));
+    updateOut();
+  }
+  function updateOut() {
+    const counts = fish.reduce((m, f) => ((m[f.tag] = (m[f.tag] || 0) + 1), m), {});
+    const summary = Object.entries(counts).map(([k, v]) => `${k} (${v})`).join(' · ');
+    out.innerHTML = `<b>Population (${fish.length}):</b> ${summary} | <b>Pellets eaten:</b> ${eaten} — Toggle <b>Fluorescence</b> in header to excite reporters.`;
+  }
   seed();
 
-  document.getElementById('zf-add-gfp').addEventListener('click', () => { addFish('gfp'); updateOut(); });
-  document.getElementById('zf-add-mch').addEventListener('click', () => { addFish('mch'); updateOut(); });
+  document.getElementById('zf-add').addEventListener('click', () => { addFish(lineSel.value); updateOut(); });
+  lblBtn.addEventListener('click', () => {
+    showLabels = !showLabels;
+    lblBtn.classList.toggle('active', showLabels);
+    lblBtn.setAttribute('aria-pressed', showLabels);
+    lblBtn.textContent = showLabels ? 'Labels: On' : 'Labels: Off';
+  });
   document.getElementById('zf-feed').addEventListener('click', () => {
     const x = 140 + Math.random() * (W - 280), y = 80 + Math.random() * (H - 160);
     for (let i = 0; i < 4; i++) food.push({ x: x + (Math.random() - .5) * 30, y: y + (Math.random() - .5) * 20, vy: 10 });
@@ -576,14 +599,42 @@ document.querySelectorAll('.tab').forEach(t => {
         if (o.x < 36 || o.x > W - 36) o.a = Math.PI - o.a;
         if (o.y < 30 || o.y > H - 30) o.a = -o.a;
       }
+      const tag = o.tag, isWT = tag === 'wt';
+      const tagCol = tag.includes('GFP') ? '#39ff88' : tag.includes('mCh') ? '#ff4d6d' : tag.includes('CFP') ? '#4cc9ff' : '#ffd447';
       ctx.save(); ctx.translate(o.x, o.y); ctx.rotate(o.a);
       const wag = Math.sin(o.t * 10) * 5;
-      if (fluoro) { ctx.shadowColor = o.fp === 'gfp' ? '#39ff88' : '#ff4d6d'; ctx.shadowBlur = 16; }
-      ctx.fillStyle = fluoro ? (o.fp === 'gfp' ? '#39ff88' : '#ff4d6d') : '#9fd8ff';
+      if (fluoro && !isWT) { ctx.shadowColor = tagCol; ctx.shadowBlur = 16; }
+      ctx.fillStyle = fluoro ? (isWT ? '#384659' : 'rgba(65,92,118,.75)') : '#b9c9d8';
       ctx.beginPath(); ctx.ellipse(0, 0, 24, 9, 0, 0, 6.283); ctx.fill();
+      ctx.fillStyle = fluoro && tag === 'fli1:GFP' ? '#39ff88' : '#9fd8ff';
       ctx.beginPath(); ctx.moveTo(-22, 0); ctx.lineTo(-36, -9 + wag); ctx.lineTo(-36, 9 + wag); ctx.closePath(); ctx.fill();
+
+      ctx.save();
+      ctx.beginPath(); ctx.ellipse(0, 0, 24, 9, 0, 0, 6.283); ctx.clip();
+      ctx.fillStyle = fluoro ? '#162230' : '#2b4f9e';
+      ctx.fillRect(-24, -4, 48, 2); ctx.fillRect(-24, 2, 48, 2);
+      if (tag === 'fli1:GFP') {
+        ctx.fillStyle = '#39ff88'; ctx.globalAlpha = fluoro ? 1 : .28; ctx.fillRect(-20, -1, 34, 2.2);
+      } else if (tag === 'cmlc2:mCh') {
+        ctx.fillStyle = '#ff4d6d'; ctx.globalAlpha = fluoro ? 1 : .35; ctx.beginPath(); ctx.arc(10, 3.5, fluoro ? 4.2 : 2.6, 0, 6.283); ctx.fill();
+      } else if (tag === 'ectopic:GFP' || tag === 'ectopic:mCh') {
+        ctx.fillStyle = tagCol; ctx.globalAlpha = fluoro ? .95 : .3;
+        o.patches.forEach(p => { ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 6.283); ctx.fill(); });
+      } else if (tag === 'neural:CFP') {
+        ctx.fillStyle = '#4cc9ff'; ctx.globalAlpha = fluoro ? .95 : .28; ctx.fillRect(-16, -5, 30, 2.5);
+      } else if (tag === 'somite:YFP') {
+        ctx.strokeStyle = '#ffd447'; ctx.lineWidth = 2; ctx.globalAlpha = fluoro ? .95 : .28;
+        [-12, -4, 4, 12].forEach(sx => { ctx.beginPath(); ctx.moveTo(sx, -6); ctx.lineTo(sx - 3, 6); ctx.stroke(); });
+      }
+      ctx.restore();
+
       ctx.fillStyle = '#04070d'; ctx.beginPath(); ctx.arc(15, -2.5, 2, 0, 6.283); ctx.fill();
       ctx.restore();
+      if (showLabels) {
+        ctx.fillStyle = fluoro && !isWT ? tagCol : '#8fa3bf';
+        ctx.font = '10px ui-monospace, Consolas, monospace'; ctx.textAlign = 'center';
+        ctx.fillText(tag, o.x, o.y - 16);
+      }
     }
     requestAnimationFrame(frame);
   }
