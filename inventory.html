@@ -61,6 +61,10 @@
   .gRNA { background: #0f3d36; border-color: #3dffc4; }
   .empty { color: #6f7889; background: #0a0b0e; }
   .warn { border: 3px solid #ff6a1a; } .hit { outline: 4px solid #ff2bd6; } .picked { box-shadow: inset 0 0 0 4px #fff; }
+  body.stock #sidebar, body.stock .reagentonly { display: none; }
+  body.stock main { grid-template-columns: minmax(0, 1fr); }
+  #tabs { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 16px 0; }
+  #tabs button { min-width: 120px; }
   #viewNote { display: none; width: 100%; color: #4cc9ff; }
   body.viewer #viewNote { display: block; }
   body.viewer :is(.editonly, #addProfile, #renameProfile, #deleteProfile, #importBtn, #exportJson, #publish, #syncBtn, #syncStatus) { display: none; }
@@ -84,6 +88,7 @@
   <button id="importBtn">Restore</button>
   <input id="importFile" type="file" accept=".json" hidden>
 </header>
+<nav id="tabs"></nav>
 <main>
   <aside class="panel" id="sidebar"></aside>
   <section>
@@ -154,6 +159,18 @@
   </form>
 </dialog>
 
+<dialog id="stockDlg">
+  <form id="stockForm" method="dialog">
+    <h3 id="stockTitle"></h3>
+    <datalist id="stockCats"></datalist>
+    <div id="stockFields"></div>
+    <div class="row">
+      <button class="primary" value="save" id="stockSave">Save</button>
+      <button type="button" id="stockCancel">Cancel</button>
+      <button type="button" id="stockRemove" class="danger">Delete</button>
+    </div>
+  </form>
+</dialog>
 <dialog id="syncDlg">
   <form id="syncForm" method="dialog">
     <h3>Live sync to GitHub Pages</h3>
@@ -283,7 +300,7 @@ function el(tag, props = {}, ...kids) {
   node.append(...kids);
   return node;
 }
-const EDIT_BUTTONS = ['+ Add fridge / freezer', '+ Shelf', '+ Add reagent box', 'Rename', 'Delete', 'Rename box', 'Delete box', 'Select multiple', 'Set temp'];
+const EDIT_BUTTONS = ['+ Add fridge / freezer', '+ Shelf', '+ Add reagent box', 'Rename', 'Delete', 'Rename box', 'Delete box', 'Select multiple', 'Set temp', '+ Add equipment', '+ Add chemical'];
 const btn = (text, onclick, className = '') => el('button', { type: 'button', textContent: text, onclick,
   className: EDIT_BUTTONS.includes(text) ? `${className} editonly` : className });
 
@@ -529,7 +546,8 @@ $('remove').onclick = () => {
 
 function renderSearch() {
   const q = $('search').value.trim().toLowerCase();
-  $('results').hidden = !q;
+  $('results').hidden = !q || tab !== 'reagents';
+  if (tab !== 'reagents') return;
   if (!q) return;
   const found = allItems().filter(f => Object.values(f.item).join(' ').toLowerCase().includes(q));
   $('results').replaceChildren(el('h3', { textContent: `${found.length} result(s)` }),
@@ -542,8 +560,9 @@ function renderAlerts() {
   const days = store.lastBackup ? Math.floor((Date.now() - store.lastBackup) / 86400000) : null;
   const nag = !viewer && (days === null || days >= 30)
     ? [el('p', { style: 'color:#ff6a1a;margin:0 0 8px', textContent: days === null ? 'No backup yet. Click Backup (top) to save a copy.' : `Last backup was ${days} days ago. Click Backup (top) to save a new copy.` })] : [];
-  $('alerts').replaceChildren(el('h3', { textContent: `Needs attention (${flagged.length})` }), ...nag,
-    ...flagged.map(f => resultButton(f, ` (${status(f.item)})`)));
+  $('alerts').replaceChildren(el('h3', { textContent: `Needs attention (${flagged.length + stockFlagged().length})` }), ...nag,
+    ...flagged.map(f => resultButton(f, ` (${status(f.item)})`)),
+    ...stockFlagged().map(({ k, item }) => btn(`${item.name} [${k}] (${status(item)})`, () => { tab = k; render(); openStock(k, item); }, 'link')));
 }
 
 function download(name, text, type) {
@@ -601,6 +620,8 @@ async function exportExcel(only) {
       ['Box map'], ['', ...numbers], ...map, [], ['Contents'], titles, ...itemRows(box)],
       [16, ...Array(12).fill(18)]);
   });
+  if (!only) ['equipment', 'chemicals'].forEach(k => { const cfg = STOCK[k], rows = data[k] || [];
+    if (rows.length) addSheet(k === 'equipment' ? 'Equipment' : 'Chemicals', [cfg.fields.map(f => f[1]), ...rows.map(r => cfg.fields.map(f => r[f[0]] ?? ''))], cfg.fields.map(() => 18)); });
   const safe = (only ? only.name : data.name).replace(/[^\p{L}\p{N} _.-]/gu, ' ').trim() || 'inventory';
   XLSX.writeFile(book, `${safe} inventory.xlsx`);
 }
@@ -612,6 +633,7 @@ function publicCopy(profile) {
   const copy = JSON.parse(JSON.stringify(profile));
   copy.units.forEach(u => u.sections.forEach(sec => sec.boxes.forEach(b =>
     Object.values(b.items).forEach(item => { delete item.owner; delete item.notes; delete item.seq; delete item.seqKind; delete item.target; }))));
+  ['equipment', 'chemicals'].forEach(k => (copy[k] || []).forEach(i => delete i.notes));
   return copy;
 }
 const SYNC_KEY = 'azizlab.sync';
@@ -765,7 +787,85 @@ function renderNote() {
   if (!viewer || !store.updated) return;
   $('viewNote').textContent = `View only · last updated ${new Date(store.updated).toLocaleString()}` + (SNAP ? '' : ' · refreshes automatically');
 }
-function render() { renderProfiles(); update3D(); renderSidebar(); renderContent(); renderSearch(); renderAlerts(); renderNote(); }
+$('view3d').parentElement.classList.add('reagentonly'); $('results').classList.add('reagentonly');
+
+// ---- Equipment and chemicals: stored per profile as data.equipment and data.chemicals ----
+let tab = 'reagents', stockEdit = null;
+const UNITS = ['', 'g', 'kg', 'mL', 'L', 'bottles'];
+const STOCK = {
+  equipment: { title: 'Equipment & consumables', singular: 'Equipment item', add: '+ Add equipment',
+    cats: ['Pipettes', 'Pipette tips', 'Tubes & falcons', 'Microplates & dishes', 'Glassware', 'Instruments', 'Gloves & PPE', 'Other'],
+    fields: [['name', 'Name', 'text'], ['category', 'Category', 'cat'], ['qty', 'Quantity', 'number'], ['unit', 'Counted in', 'select', ['', 'pieces', 'packs', 'boxes']],
+      ['min', 'Low-stock alert at or below', 'number'], ['location', 'Location (cabinet, drawer, bench)', 'text'], ['supplier', 'Supplier', 'text'],
+      ['catalog', 'Catalog number', 'text'], ['notes', 'Notes', 'area']] },
+  chemicals: { title: 'Chemical bottles', singular: 'Chemical', add: '+ Add chemical',
+    cats: ['Salts & powders', 'Acids', 'Bases', 'Solvents', 'Media & agar', 'Detergents & solutions', 'Stains & dyes', 'Other'],
+    fields: [['name', 'Name', 'text'], ['category', 'Category', 'cat'], ['conc', 'Concentration (if a solution)', 'text'], ['qty', 'Amount left', 'number'], ['unit', 'Unit', 'select', UNITS],
+      ['min', 'Low-stock alert at or below', 'number'], ['location', 'Location (cabinet, shelf)', 'text'], ['cas', 'CAS number', 'text'], ['lot', 'Lot number', 'text'],
+      ['expiry', 'Expiry date', 'date'], ['hazard', 'Hazard', 'select', ['', 'Corrosive', 'Flammable', 'Toxic', 'Irritant', 'Oxidiser', 'Other']],
+      ['supplier', 'Supplier', 'text'], ['notes', 'Notes', 'area']] }
+};
+const stockFlagged = () => ['equipment', 'chemicals'].flatMap(k => (data[k] || []).filter(i => status(i)).map(item => ({ k, item })));
+
+function openStock(kind, item) {
+  const cfg = STOCK[kind]; stockEdit = { kind, item };
+  $('stockTitle').textContent = item ? `${cfg.singular}: ${item.name}` : `Add ${cfg.singular.toLowerCase()}`;
+  const used = [...new Set((data[kind] || []).map(i => i.category).filter(Boolean))];
+  $('stockCats').replaceChildren(...[...new Set([...cfg.cats, ...used])].map(c => el('option', { value: c })));
+  $('stockFields').replaceChildren(...cfg.fields.map(([k, text, type, opts]) => {
+    let input;
+    if (type === 'area') input = el('textarea', { name: k, rows: 2 });
+    else if (type === 'select') input = el('select', { name: k }, ...opts.map(o => el('option', { value: o, textContent: o || '—' })));
+    else {
+      input = el('input', { name: k, type: type === 'cat' ? 'text' : type, required: k === 'name' });
+      if (type === 'number') { input.min = 0; input.step = 'any'; }
+      if (type === 'cat') input.setAttribute('list', 'stockCats');
+    }
+    if (item && item[k] !== undefined) input.value = item[k];
+    input.disabled = viewer;
+    return el('label', {}, text + ' ', input);
+  }));
+  $('stockSave').hidden = viewer; $('stockRemove').hidden = viewer || !item;
+  $('stockCancel').textContent = viewer ? 'Close' : 'Cancel';
+  $('stockDlg').showModal();
+}
+$('stockForm').onsubmit = () => {
+  if (viewer) return;
+  const v = Object.fromEntries(new FormData($('stockForm'))), { kind, item } = stockEdit;
+  if (item) Object.assign(item, v); else (data[kind] ||= []).push({ id: uid(), ...v });
+  save(); render();
+};
+$('stockCancel').onclick = () => $('stockDlg').close();
+$('stockRemove').onclick = () => {
+  if (!confirm('Delete this entry?')) return;
+  const { kind, item } = stockEdit; data[kind] = data[kind].filter(i => i !== item);
+  $('stockDlg').close(); save(); render();
+};
+
+function renderStock() {
+  const cfg = STOCK[tab], list = data[tab] || [], q = $('search').value.trim().toLowerCase();
+  const shown = list.filter(i => !q || Object.values(i).join(' ').toLowerCase().includes(q))
+    .sort((a, b) => (a.category || '').localeCompare(b.category || '') || a.name.localeCompare(b.name));
+  const td = (t, extra = '') => el('td', { textContent: t, style: 'padding:6px 8px;border-top:1px solid var(--line);' + extra });
+  const row = i => el('tr', { style: 'cursor:pointer', tabIndex: 0, onclick: () => openStock(tab, i), onkeydown: e => { if (e.key === 'Enter') openStock(tab, i); } },
+    td(i.conc ? `${i.name} (${i.conc})` : i.name), td(i.category || ''), td([i.qty, i.unit].filter(Boolean).join(' ')),
+    td([i.location, i.hazard].filter(Boolean).join(' · ')), td(status(i), 'color:#ff6a1a'));
+  $('content').replaceChildren(el('div', { className: 'panel' },
+    el('div', { className: 'row' }, el('h2', { textContent: cfg.title }), btn(cfg.add, () => openStock(tab))),
+    shown.length ? el('div', { className: 'scroll' }, el('table', { style: 'width:100%;border-collapse:collapse;font-size:14px' },
+      el('thead', {}, el('tr', {}, ...['Name', 'Category', 'Amount', 'Location / hazard', 'Status'].map(h => el('th', { textContent: h, style: 'text-align:left;padding:6px 8px' })))),
+      el('tbody', {}, ...shown.map(row))))
+      : el('p', { textContent: list.length ? 'No matches.' : 'Nothing here yet.', style: 'color:#9aa4b8' })));
+}
+function renderTabs() {
+  document.body.classList.toggle('stock', tab !== 'reagents');
+  const count = { reagents: allItems().length, equipment: (data.equipment || []).length, chemicals: (data.chemicals || []).length };
+  $('tabs').replaceChildren(...[['reagents', 'Reagents'], ['equipment', 'Equipment'], ['chemicals', 'Chemicals']]
+    .map(([k, t]) => btn(`${t} (${count[k]})`, () => { tab = k; hit = null; render(); }, k === tab ? 'active' : '')));
+}
+$('search').oninput = () => tab === 'reagents' ? renderSearch() : renderStock();
+
+function render() { renderTabs(); renderProfiles(); if (tab === 'reagents') { update3D(); renderSidebar(); renderContent(); } else renderStock(); renderSearch(); renderAlerts(); renderNote(); }
 render();
 loadShared();
 </script>
