@@ -9,17 +9,32 @@
   body { margin: 0; min-height: 100vh; font-family: system-ui, sans-serif; color: #dde2ec; background: radial-gradient(circle at 50% 0, #152033, #060709 60%); display: flex; flex-direction: column; align-items: center; padding: 32px 16px; text-align: center; }
   h1 { margin: 8px 0; font: 700 clamp(38px, 11vw, 76px) ui-monospace, Consolas, monospace; letter-spacing: .1em; color: #fff; animation: glow 3s ease-in-out infinite; }
   h1 span { color: #4cc9ff; }
-  p { color: #9aa4b8; margin: 0 0 24px; }
+  .tag { color: #b6c0d4; margin: 0 0 32px; }
   .helix { width: 90px; height: 180px; overflow: visible; }
   .rung { stroke: #3a4354; stroke-width: 2; transform-origin: 60px 0; animation: rung 1.5s ease-in-out infinite alternate; animation-delay: var(--d); }
   .a, .b { transform-box: fill-box; transform-origin: center; animation: swing 3s ease-in-out infinite; animation-delay: var(--d); }
   .a { fill: #4cc9ff; } .b { fill: #b184ff; animation-delay: calc(var(--d) - 1.5s); }
-  .card { display: block; width: min(340px, 100%); padding: 24px; border: 1px solid #2b303b; border-radius: 16px; background: rgba(17,19,24,.94); color: inherit; text-decoration: none; transition: transform .25s, box-shadow .25s, border-color .25s; }
-  .cards { display: flex; flex-wrap: wrap; justify-content: center; gap: 18px; width: 100%; }
-  .cards .card { width: min(340px, 100%); }
-  .card:hover, .card:focus-visible { transform: translateY(-6px); border-color: #4cc9ff; box-shadow: 0 0 28px rgba(76,201,255,.35); }
-  .card h2 { margin: 8px 0 4px; color: #4cc9ff; }
-  .icons { display: flex; justify-content: center; gap: 36px; margin: 32px 0 0; }
+
+  /* ---------- cards: profile left, inventory right ---------- */
+  .cards { display: flex; flex-wrap: wrap; justify-content: center; gap: 24px; width: 100%; max-width: 780px; }
+  .card { --c: #4cc9ff; position: relative; flex: 1 1 320px; max-width: 370px; padding: 32px 24px 26px; border-radius: 22px; color: inherit; text-decoration: none; overflow: hidden;
+    background: linear-gradient(160deg, rgba(28,36,52,.72), rgba(10,12,18,.82)); border: 1px solid rgba(255,255,255,.1);
+    backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); box-shadow: 0 10px 40px rgba(0,0,0,.45);
+    transition: transform .3s, box-shadow .3s, border-color .3s; }
+  .card.profile { --c: #b184ff; }
+  .card::before { content: ""; position: absolute; inset: 0; background: radial-gradient(circle at 50% -10%, color-mix(in srgb, var(--c) 28%, transparent), transparent 62%); opacity: .7; transition: opacity .3s; pointer-events: none; }
+  .card > * { position: relative; }
+  .card:hover, .card:focus-visible { transform: translateY(-8px); border-color: var(--c); box-shadow: 0 18px 50px rgba(0,0,0,.5), 0 0 34px color-mix(in srgb, var(--c) 40%, transparent); outline: none; }
+  .card:hover::before { opacity: 1; }
+  .badge { width: 96px; height: 96px; margin: 0 auto 14px; display: grid; place-items: center; border-radius: 50%; background: color-mix(in srgb, var(--c) 14%, #0b0d12); border: 1px solid color-mix(in srgb, var(--c) 55%, transparent); box-shadow: 0 0 26px color-mix(in srgb, var(--c) 30%, transparent) inset; }
+  .card h2 { margin: 6px 0 6px; font-size: 24px; color: #fff; }
+  .card .sub { color: #aab4c8; font-size: 15px; line-height: 1.4; }
+  .go { display: inline-block; margin-top: 18px; padding: 8px 18px; border-radius: 999px; font-size: 14px; color: var(--c); border: 1px solid color-mix(in srgb, var(--c) 60%, transparent); transition: background .25s, color .25s; }
+  .card:hover .go { background: var(--c); color: #060709; }
+  #stats { margin-top: 14px; padding-top: 12px; border-top: 1px solid rgba(255,255,255,.1); color: #9aa4b8; font-size: 13px; line-height: 1.7; }
+  #stats:empty { display: none; }
+
+  .icons { display: flex; justify-content: center; gap: 36px; margin: 36px 0 0; }
   svg { fill: none; }
   .line { stroke: #e8ecf4; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
   .door { transform-origin: 18px 0; animation: door 4s ease-in-out infinite; }
@@ -33,7 +48,15 @@
   @keyframes rise { from { transform: translateY(0); opacity: 1; } to { transform: translateY(-22px); opacity: 0; } }
   @keyframes spin { to { transform: rotate(360deg); } }
   @keyframes beat { 50% { transform: scale(1.12); } }
-  /* floating organisms, behind the content and ignored by taps */
+
+  /* ---------- background layer 1: rotating biology photos ---------- */
+  .slides { position: fixed; inset: 0; z-index: -3; background: #060709; overflow: hidden; pointer-events: none; }
+  .slide { position: absolute; inset: 0; background-size: cover; background-position: center; opacity: 0; transition: opacity 2.5s ease-in-out; }
+  .slide.on { opacity: 1; animation: kb 16s ease-out forwards; }
+  @keyframes kb { from { transform: scale(1); } to { transform: scale(1.12) translate(-1.5%, -1%); } }
+  .slides::after { content: ""; position: absolute; inset: 0; background: radial-gradient(circle at 50% 30%, rgba(6,7,9,.35), rgba(6,7,9,.85)); } /* keeps text readable */
+
+  /* ---------- background layer 2: floating organisms ---------- */
   .life { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
   .life > div { position: absolute; opacity: .75; }
   .life svg { display: block; width: 100%; }
@@ -48,49 +71,46 @@
   @keyframes wag { from { transform: rotate(-12deg); } to { transform: rotate(12deg); } }
   @keyframes whip { to { stroke-dashoffset: -12; } }
   @keyframes drift { from { transform: translate(0, 0) rotate(-12deg); } to { transform: translate(24px, 36px) rotate(14deg); } }
-  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } .a { transform: translateX(-40px); } .b { transform: translateX(40px); } }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } .a { transform: translateX(-40px); } .b { transform: translateX(40px); } .slide.on { opacity: 1; } }
 </style>
 </head>
 <body>
-<div class="life" aria-hidden="true"><div class="fish" style="top:78%"><svg viewBox="0 0 160 70"><g class="tail"><path d="M115 35 152 12Q142 35 152 58Z" fill="#8fb6e8" fill-opacity=".7"/></g>
-<path d="M8 35Q40 8 80 17Q108 24 122 35Q108 46 80 52Q40 60 8 35Z" fill="#d9dfea"/>
-<path d="M36 26Q75 19 116 33M34 35H121M36 44Q75 51 112 39" stroke="#2f4f9e" stroke-width="4" fill="none"/>
-<path d="M62 17 82 5 92 21ZM66 52 86 66 94 48Z" fill="#8fb6e8" fill-opacity=".6"/>
-<circle cx="24" cy="32" r="5" fill="#060709"/><circle cx="22.5" cy="30.5" r="1.5" fill="#fff"/></svg></div><div class="fish" style="top:30%;animation-duration:31s;animation-delay:-12s"><svg viewBox="0 0 160 70"><g class="tail"><path d="M115 35 152 12Q142 35 152 58Z" fill="#8fb6e8" fill-opacity=".7"/></g>
-<path d="M8 35Q40 8 80 17Q108 24 122 35Q108 46 80 52Q40 60 8 35Z" fill="#d9dfea"/>
-<path d="M36 26Q75 19 116 33M34 35H121M36 44Q75 51 112 39" stroke="#2f4f9e" stroke-width="4" fill="none"/>
-<path d="M62 17 82 5 92 21ZM66 52 86 66 94 48Z" fill="#8fb6e8" fill-opacity=".6"/>
-<circle cx="24" cy="32" r="5" fill="#060709"/><circle cx="22.5" cy="30.5" r="1.5" fill="#fff"/></svg></div><div class="bac" style="top:14%;left:6%"><svg viewBox="0 0 130 50"><path class="flag" d="M68 25q8-14 16 0t16 0t16 0t12 0" stroke="#b184ff" stroke-width="2.5" fill="none"/>
-<rect x="8" y="12" width="62" height="26" rx="13" fill="#b184ff" fill-opacity=".3" stroke="#b184ff" stroke-width="2.5"/>
-<path d="M18 12l-3-7M32 12V4M48 12l2-8M18 38l-3 7M34 38v8M50 38l2 8" stroke="#b184ff" stroke-width="1.5"/>
-<path d="M22 25q6-9 12 0t12 0t12 0" stroke="#e8ecf4" stroke-width="2" fill="none"/></svg></div><div class="bac" style="top:66%;right:7%;animation-delay:-4s"><svg viewBox="0 0 130 50"><path class="flag" d="M68 25q8-14 16 0t16 0t16 0t12 0" stroke="#b184ff" stroke-width="2.5" fill="none"/>
-<rect x="8" y="12" width="62" height="26" rx="13" fill="#b184ff" fill-opacity=".3" stroke="#b184ff" stroke-width="2.5"/>
-<path d="M18 12l-3-7M32 12V4M48 12l2-8M18 38l-3 7M34 38v8M50 38l2 8" stroke="#b184ff" stroke-width="1.5"/>
-<path d="M22 25q6-9 12 0t12 0t12 0" stroke="#e8ecf4" stroke-width="2" fill="none"/></svg></div><div class="virus" style="top:10%;right:9%"><svg viewBox="0 0 80 80"><path d="M40 40L74.0 40.0" stroke="#ff6fa5" stroke-width="2.5"/><circle cx="74.0" cy="40.0" r="4" fill="#ff6fa5"/><path d="M40 40L69.4 57.0" stroke="#ff6fa5" stroke-width="2.5"/><circle cx="69.4" cy="57.0" r="4" fill="#ff6fa5"/><path d="M40 40L57.0 69.4" stroke="#ff6fa5" stroke-width="2.5"/><circle cx="57.0" cy="69.4" r="4" fill="#ff6fa5"/><path d="M40 40L40.0 74.0" stroke="#ff6fa5" stroke-width="2.5"/><circle cx="40.0" cy="74.0" r="4" fill="#ff6fa5"/><path d="M40 40L23.0 69.4" stroke="#ff6fa5" stroke-width="2.5"/><circle cx="23.0" cy="69.4" r="4" fill="#ff6fa5"/><path d="M40 40L10.6 57.0" stroke="#ff6fa5" stroke-width="2.5"/><circle cx="10.6" cy="57.0" r="4" fill="#ff6fa5"/><path d="M40 40L6.0 40.0" stroke="#ff6fa5" stroke-width="2.5"/><circle cx="6.0" cy="40.0" r="4" fill="#ff6fa5"/><path d="M40 40L10.6 23.0" stroke="#ff6fa5" stroke-width="2.5"/><circle cx="10.6" cy="23.0" r="4" fill="#ff6fa5"/><path d="M40 40L23.0 10.6" stroke="#ff6fa5" stroke-width="2.5"/><circle cx="23.0" cy="10.6" r="4" fill="#ff6fa5"/><path d="M40 40L40.0 6.0" stroke="#ff6fa5" stroke-width="2.5"/><circle cx="40.0" cy="6.0" r="4" fill="#ff6fa5"/><path d="M40 40L57.0 10.6" stroke="#ff6fa5" stroke-width="2.5"/><circle cx="57.0" cy="10.6" r="4" fill="#ff6fa5"/><path d="M40 40L69.4 23.0" stroke="#ff6fa5" stroke-width="2.5"/><circle cx="69.4" cy="23.0" r="4" fill="#ff6fa5"/><circle cx="40" cy="40" r="21" fill="#4a1530" stroke="#ff6fa5" stroke-width="2.5"/><path d="M30 42q5-12 10 0t10 0" stroke="#e8ecf4" stroke-width="2" fill="none"/></svg></div><div class="virus" style="top:58%;left:5%;animation-delay:-6s"><svg viewBox="0 0 80 80"><path d="M40 40L74.0 40.0" stroke="#ff6fa5" stroke-width="2.5"/><circle cx="74.0" cy="40.0" r="4" fill="#ff6fa5"/><path d="M40 40L69.4 57.0" stroke="#ff6fa5" stroke-width="2.5"/><circle cx="69.4" cy="57.0" r="4" fill="#ff6fa5"/><path d="M40 40L57.0 69.4" stroke="#ff6fa5" stroke-width="2.5"/><circle cx="57.0" cy="69.4" r="4" fill="#ff6fa5"/><path d="M40 40L40.0 74.0" stroke="#ff6fa5" stroke-width="2.5"/><circle cx="40.0" cy="74.0" r="4" fill="#ff6fa5"/><path d="M40 40L23.0 69.4" stroke="#ff6fa5" stroke-width="2.5"/><circle cx="23.0" cy="69.4" r="4" fill="#ff6fa5"/><path d="M40 40L10.6 57.0" stroke="#ff6fa5" stroke-width="2.5"/><circle cx="10.6" cy="57.0" r="4" fill="#ff6fa5"/><path d="M40 40L6.0 40.0" stroke="#ff6fa5" stroke-width="2.5"/><circle cx="6.0" cy="40.0" r="4" fill="#ff6fa5"/><path d="M40 40L10.6 23.0" stroke="#ff6fa5" stroke-width="2.5"/><circle cx="10.6" cy="23.0" r="4" fill="#ff6fa5"/><path d="M40 40L23.0 10.6" stroke="#ff6fa5" stroke-width="2.5"/><circle cx="23.0" cy="10.6" r="4" fill="#ff6fa5"/><path d="M40 40L40.0 6.0" stroke="#ff6fa5" stroke-width="2.5"/><circle cx="40.0" cy="6.0" r="4" fill="#ff6fa5"/><path d="M40 40L57.0 10.6" stroke="#ff6fa5" stroke-width="2.5"/><circle cx="57.0" cy="10.6" r="4" fill="#ff6fa5"/><path d="M40 40L69.4 23.0" stroke="#ff6fa5" stroke-width="2.5"/><circle cx="69.4" cy="23.0" r="4" fill="#ff6fa5"/><circle cx="40" cy="40" r="21" fill="#4a1530" stroke="#ff6fa5" stroke-width="2.5"/><path d="M30 42q5-12 10 0t10 0" stroke="#e8ecf4" stroke-width="2" fill="none"/></svg></div></div>
-<svg class="helix" viewBox="0 0 120 240" aria-hidden="true"><g style="--d:0.00s"><line class="rung" x1="20" x2="100" y1="14" y2="14"/><circle class="a" cx="60" cy="14" r="6"/><circle class="b" cx="60" cy="14" r="6"/></g><g style="--d:-0.27s"><line class="rung" x1="20" x2="100" y1="32" y2="32"/><circle class="a" cx="60" cy="32" r="6"/><circle class="b" cx="60" cy="32" r="6"/></g><g style="--d:-0.54s"><line class="rung" x1="20" x2="100" y1="50" y2="50"/><circle class="a" cx="60" cy="50" r="6"/><circle class="b" cx="60" cy="50" r="6"/></g><g style="--d:-0.81s"><line class="rung" x1="20" x2="100" y1="68" y2="68"/><circle class="a" cx="60" cy="68" r="6"/><circle class="b" cx="60" cy="68" r="6"/></g><g style="--d:-1.08s"><line class="rung" x1="20" x2="100" y1="86" y2="86"/><circle class="a" cx="60" cy="86" r="6"/><circle class="b" cx="60" cy="86" r="6"/></g><g style="--d:-1.35s"><line class="rung" x1="20" x2="100" y1="104" y2="104"/><circle class="a" cx="60" cy="104" r="6"/><circle class="b" cx="60" cy="104" r="6"/></g><g style="--d:-1.62s"><line class="rung" x1="20" x2="100" y1="122" y2="122"/><circle class="a" cx="60" cy="122" r="6"/><circle class="b" cx="60" cy="122" r="6"/></g><g style="--d:-1.89s"><line class="rung" x1="20" x2="100" y1="140" y2="140"/><circle class="a" cx="60" cy="140" r="6"/><circle class="b" cx="60" cy="140" r="6"/></g><g style="--d:-2.16s"><line class="rung" x1="20" x2="100" y1="158" y2="158"/><circle class="a" cx="60" cy="158" r="6"/><circle class="b" cx="60" cy="158" r="6"/></g><g style="--d:-2.43s"><line class="rung" x1="20" x2="100" y1="176" y2="176"/><circle class="a" cx="60" cy="176" r="6"/><circle class="b" cx="60" cy="176" r="6"/></g><g style="--d:-2.70s"><line class="rung" x1="20" x2="100" y1="194" y2="194"/><circle class="a" cx="60" cy="194" r="6"/><circle class="b" cx="60" cy="194" r="6"/></g><g style="--d:-2.97s"><line class="rung" x1="20" x2="100" y1="212" y2="212"/><circle class="a" cx="60" cy="212" r="6"/><circle class="b" cx="60" cy="212" r="6"/></g></svg>
+
+<div class="slides" id="slides" aria-hidden="true"></div>
+<div class="life" id="life" aria-hidden="true"></div>
+<svg class="helix" id="helix" viewBox="0 0 120 240" aria-hidden="true"></svg>
+
 <h1>Aziz<span>Lab</span></h1>
-<p>Laboratory workspace</p>
+<p class="tag">Laboratory workspace</p>
 
 <div class="cards">
-<a class="card" href="inventory.html">
-  <svg width="72" height="72" viewBox="0 0 64 64" aria-hidden="true">
-    <rect class="line" x="16" y="6" width="32" height="52" rx="4"/>
-    <path class="line" d="M18 23h28M18 40h28"/>
-    <g class="door"><rect x="18" y="8" width="28" height="48" fill="#4cc9ff" fill-opacity=".35"/><path class="line" d="M41 26v12"/></g>
-  </svg>
-  <h2> Inventory →</h2>
-  <div>Reagents, equipment and chemicals</div>
-  <div id="stats" style="margin-top:10px;color:#9aa4b8"></div>
-</a>
+  <!-- LEFT: profile -->
+  <a class="card profile" href="https://mazizhossain.github.io/" rel="noopener">
+    <div class="badge">
+      <svg width="56" height="56" viewBox="0 0 64 64" aria-hidden="true">
+        <circle class="line" cx="32" cy="22" r="11"/>
+        <path class="line" d="M10 56q0-18 22-18t22 18"/>
+      </svg>
+    </div>
+    <h2>Personal Profile</h2>
+    <div class="sub">About me, research and background</div>
+    <span class="go">Visit profile →</span>
+  </a>
 
-<a class="card" href="https://mazizhossain.github.io/" rel="noopener">
-  <svg width="72" height="72" viewBox="0 0 64 64" aria-hidden="true">
-    <circle class="line" cx="32" cy="22" r="11"/>
-    <path class="line" d="M10 56q0-18 22-18t22 18"/>
-  </svg>
-  <h2>Personal Profile →</h2>
-  <div></div>
-</a>
+  <!-- RIGHT: inventory -->
+  <a class="card" href="inventory.html">
+    <div class="badge">
+      <svg width="56" height="56" viewBox="0 0 64 64" aria-hidden="true">
+        <rect class="line" x="16" y="6" width="32" height="52" rx="4"/>
+        <path class="line" d="M18 23h28M18 40h28"/>
+        <g class="door"><rect x="18" y="8" width="28" height="48" fill="#4cc9ff" fill-opacity=".35"/><path class="line" d="M41 26v12"/></g>
+      </svg>
+    </div>
+    <h2>Inventory</h2>
+    <div class="sub">Reagents, equipment and chemicals</div>
+    <div id="stats"></div>
+    <span class="go">Open inventory →</span>
+  </a>
 </div>
 
 <div class="icons" aria-hidden="true">
@@ -108,6 +128,57 @@
 </div>
 
 <script>
+/* ===== 1. Rotating biology photos =====
+   Put your images in a "bg" folder next to index.html and list them here.
+   Missing files are skipped automatically. */
+const PHOTOS = ['bg/1.jpg','bg/2.jpg','bg/3.jpg','bg/4.jpg','bg/5.jpg','bg/6.jpg','bg/7.jpg','bg/8.jpg'];
+const SECONDS_PER_PHOTO = 9;
+
+(function slideshow() {
+  const box = document.getElementById('slides');
+  const loaded = [];
+  let pending = PHOTOS.length;
+  PHOTOS.forEach(src => {
+    const img = new Image();
+    img.onload = () => { loaded.push(src); done(); };
+    img.onerror = done;
+    img.src = src;
+  });
+  function done() { if (--pending === 0 && loaded.length) start(loaded.sort()); }
+  function start(list) {
+    const els = list.map(src => { const d = document.createElement('div'); d.className = 'slide'; d.style.backgroundImage = `url("${src}")`; box.appendChild(d); return d; });
+    let i = 0;
+    const show = () => {
+      els.forEach((e, k) => { e.classList.remove('on'); if (k === i) { void e.offsetWidth; e.classList.add('on'); } });
+      i = (i + 1) % els.length;
+    };
+    show();
+    if (els.length > 1) setInterval(show, SECONDS_PER_PHOTO * 1000);
+  }
+})();
+
+/* ===== 2. Helix + floating organisms (same as before, generated) ===== */
+(function () {
+  let h = '';
+  for (let k = 0; k < 12; k++) { const y = 14 + k * 18, d = (-k * 0.27).toFixed(2);
+    h += `<g style="--d:${d}s"><line class="rung" x1="20" x2="100" y1="${y}" y2="${y}"/><circle class="a" cx="60" cy="${y}" r="6"/><circle class="b" cx="60" cy="${y}" r="6"/></g>`; }
+  document.getElementById('helix').innerHTML = h;
+
+  const fish = `<svg viewBox="0 0 160 70"><g class="tail"><path d="M115 35 152 12Q142 35 152 58Z" fill="#8fb6e8" fill-opacity=".7"/></g><path d="M8 35Q40 8 80 17Q108 24 122 35Q108 46 80 52Q40 60 8 35Z" fill="#d9dfea"/><path d="M36 26Q75 19 116 33M34 35H121M36 44Q75 51 112 39" stroke="#2f4f9e" stroke-width="4" fill="none"/><path d="M62 17 82 5 92 21ZM66 52 86 66 94 48Z" fill="#8fb6e8" fill-opacity=".6"/><circle cx="24" cy="32" r="5" fill="#060709"/><circle cx="22.5" cy="30.5" r="1.5" fill="#fff"/></svg>`;
+  const bac = `<svg viewBox="0 0 130 50"><path class="flag" d="M68 25q8-14 16 0t16 0t16 0t12 0" stroke="#b184ff" stroke-width="2.5" fill="none"/><rect x="8" y="12" width="62" height="26" rx="13" fill="#b184ff" fill-opacity=".3" stroke="#b184ff" stroke-width="2.5"/><path d="M18 12l-3-7M32 12V4M48 12l2-8M18 38l-3 7M34 38v8M50 38l2 8" stroke="#b184ff" stroke-width="1.5"/><path d="M22 25q6-9 12 0t12 0t12 0" stroke="#e8ecf4" stroke-width="2" fill="none"/></svg>`;
+  let spikes = '';
+  for (let k = 0; k < 12; k++) { const a = k * Math.PI / 6, x = (40 + 34 * Math.cos(a)).toFixed(1), y = (40 + 34 * Math.sin(a)).toFixed(1);
+    spikes += `<path d="M40 40L${x} ${y}" stroke="#ff6fa5" stroke-width="2.5"/><circle cx="${x}" cy="${y}" r="4" fill="#ff6fa5"/>`; }
+  const virus = `<svg viewBox="0 0 80 80">${spikes}<circle cx="40" cy="40" r="21" fill="#4a1530" stroke="#ff6fa5" stroke-width="2.5"/><path d="M30 42q5-12 10 0t10 0" stroke="#e8ecf4" stroke-width="2" fill="none"/></svg>`;
+  const items = [
+    ['fish','top:78%',fish], ['fish','top:30%;animation-duration:31s;animation-delay:-12s',fish],
+    ['bac','top:14%;left:6%',bac], ['bac','top:66%;right:7%;animation-delay:-4s',bac],
+    ['virus','top:10%;right:9%',virus], ['virus','top:58%;left:5%;animation-delay:-6s',virus]
+  ];
+  document.getElementById('life').innerHTML = items.map(([c, s, svg]) => `<div class="${c}" style="${s}">${svg}</div>`).join('');
+})();
+
+/* ===== 3. Inventory stats ===== */
 try {
   const saved = JSON.parse(localStorage.getItem('labInventory.v1'));
   const units = saved.profiles ? saved.profiles.flatMap(p => p.units) : saved.units;
@@ -115,7 +186,7 @@ try {
   const filled = boxes.reduce((n, b) => n + Object.keys(b.items).length, 0);
   const ps = saved.profiles || [saved];
   const eq = ps.reduce((n, p) => n + (p.equipment || []).length, 0), ch = ps.reduce((n, p) => n + (p.chemicals || []).length, 0);
-  document.getElementById('stats').textContent = `Fridges: ${units.length} · Boxes: ${boxes.length} · Filled positions: ${filled} · Equipment: ${eq} · Chemicals: ${ch}`;
+  document.getElementById('stats').innerHTML = `Fridges: ${units.length} · Boxes: ${boxes.length}<br>Filled positions: ${filled}<br>Equipment: ${eq} · Chemicals: ${ch}`;
 } catch (e) {}
 </script>
 </body>
