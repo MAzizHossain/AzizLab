@@ -248,6 +248,8 @@ try {
     const trimHex = isChem ? 0xffc46b : 0x4cc9ff;
     const trimCss = isChem ? '#ffc46b' : '#4cc9ff';
     const metal = { color: isChem ? 0x1e222e : 0x162234, metalness: 0.55, roughness: 0.38 };
+    const meta = window.cabMeta?.(kind, name) || { layout: 'shelves', orient: 'horizontal', count: 3 };
+    const n = Math.max(1, Math.min(8, meta.count || 3)), vertical = meta.orient === 'vertical', drawers = meta.layout === 'drawers';
 
     const grp = new THREE.Group();
     parent.add(grp);
@@ -259,18 +261,36 @@ try {
     makeMesh(grp, new THREE.BoxGeometry(cw + 0.04, 0.08, cd + 0.04), 0, ch / 2 + 0.02, 0, { color: trimHex, metalness: 0.4 });
     makeMesh(grp, new THREE.BoxGeometry(cw, 0.05, cd), 0, -ch / 2, 0, metal);
 
-    const shelves = 3, sGap = ch / shelves;
-    for (let s = 0; s < shelves; s++) {
-      const y = ch / 2 - (s + 1) * sGap + 0.04;
-      makeMesh(grp, new THREE.BoxGeometry(cw - 0.06, 0.022, cd - 0.06), 0, y, 0, { color: 0x263448, metalness: 0.5 });
-      makeMesh(grp, new THREE.BoxGeometry(cw - 0.06, 0.02, 0.02), 0, y, cd / 2 - 0.02, { color: trimHex, emissive: trimHex, emissiveIntensity: 0.45 });
+    // horizontal = n stacked bands; vertical = n side-by-side columns, each with 3 levels
+    const board = { color: 0x263448, metalness: 0.5 };
+    const bandH = ch / n, colW = cw / n, LEVELS = 3, levH = ch / LEVELS;
+    const floorH = i => ch / 2 - (i + 1) * bandH + 0.04;
+    const floorV = l => ch / 2 - (l + 1) * levH + 0.04;
+    const colX = i => -cw / 2 + (i + 0.5) * colW;
+    if (!vertical) {
+      for (let s = 0; s < n; s++) {
+        const y = floorH(s);
+        makeMesh(grp, new THREE.BoxGeometry(cw - 0.06, 0.022, cd - 0.06), 0, y, 0, board);
+        makeMesh(grp, new THREE.BoxGeometry(cw - 0.06, 0.02, 0.02), 0, y, cd / 2 - 0.02, { color: trimHex, emissive: trimHex, emissiveIntensity: 0.45 });
+      }
+    } else {
+      for (let j = 1; j < n; j++) makeMesh(grp, new THREE.BoxGeometry(0.022, ch, cd - 0.06), -cw / 2 + j * colW, 0, 0, board);
+      for (let i = 0; i < n; i++) for (let l = 0; l < LEVELS; l++) makeMesh(grp, new THREE.BoxGeometry(colW - 0.03, 0.022, cd - 0.06), colX(i), floorV(l), 0, board);
     }
 
+    // put each item in the shelf/drawer it was assigned to; unassigned ones fill the first free spots
+    const slotNames = Array.from({ length: n }, (_, i) => `${drawers ? 'Drawer' : 'Shelf'} ${i + 1}`);
+    const CAP = vertical ? LEVELS : 5, buckets = slotNames.map(() => []), loose = [];
+    cabItems.forEach(it => {
+      const si = slotNames.findIndex(s => s.toLowerCase() === String(it.slot || '').trim().toLowerCase());
+      (si >= 0 ? buckets[si] : loose).push(it);
+    });
+    loose.forEach(it => (buckets.find(b => b.length < CAP) || buckets[n - 1]).push(it));
+
     let cabHasHit = false;
-    cabItems.slice(0, 15).forEach((it, k) => {
-      const shelfIdx = Math.floor(k / 5), col = k % 5;
-      const y = ch / 2 - (shelfIdx + 1) * sGap + 0.05;
-      const x = -cw / 2 + 0.16 + col * ((cw - 0.32) / 4);
+    buckets.forEach((list, si) => list.slice(0, CAP).forEach((it, k) => {
+      const x = vertical ? colX(si) : -cw / 2 + 0.16 + k * ((cw - 0.32) / 4);
+      const y = (vertical ? floorV(k) : floorH(si)) + 0.01;
       const z = (k % 2 === 0 ? 0.12 : -0.10);
       const hitItem = searchQ && Object.values(it).join(' ').toLowerCase().includes(searchQ);
       if (hitItem) cabHasHit = true;
@@ -284,7 +304,7 @@ try {
         const cap = makeMesh(grp, new THREE.CylinderGeometry(0.032, 0.032, 0.055, 12), x, y + 0.265, z, {
           color: capCol, emissive: capCol, emissiveIntensity: 0.65
         });
-        bottle.userData = cap.userData = { kind: 'stock', stockKind: kind, item: it, label: `${it.name}${it.conc ? ' (' + it.conc + ')' : ''} · ${[it.qty, it.unit].filter(Boolean).join(' ') || 'in stock'}` };
+        bottle.userData = cap.userData = { kind: 'stock', stockKind: kind, item: it, label: `${it.name}${it.conc ? ' (' + it.conc + ')' : ''} \u00b7 ${[it.qty, it.unit].filter(Boolean).join(' ') || 'in stock'}` };
         targets.push(bottle, cap);
       } else {
         const crateCol = hitItem ? 0xff2bd6 : 0x3b68a8;
@@ -292,17 +312,34 @@ try {
           color: crateCol, metalness: 0.3, roughness: 0.4,
           emissive: hitItem ? 0x8a0055 : 0x0a1c36, emissiveIntensity: 0.65
         });
-        crate.userData = { kind: 'stock', stockKind: kind, item: it, label: `${it.name} · ${[it.qty, it.unit].filter(Boolean).join(' ') || it.category || 'Equipment'}` };
+        crate.userData = { kind: 'stock', stockKind: kind, item: it, label: `${it.name} \u00b7 ${[it.qty, it.unit].filter(Boolean).join(' ') || it.category || 'Equipment'}` };
         targets.push(crate);
       }
-    });
+    }));
 
     if (cabHasHit) addBeacon(grp, 0, ch / 2 + 0.56, 0);
-    const dGrp = new THREE.Group(); dGrp.position.set(-cw / 2, 0, cd / 2 + 0.03);
-    dGrp.rotation.y = open ? -1.55 : 0; grp.add(dGrp); doors.push(dGrp);
-    makeMesh(dGrp, new THREE.BoxGeometry(cw, ch, 0.03), cw / 2, 0, 0, { color: trimHex, transparent: true, opacity: 0.15, roughness: 0.1 });
-    makeMesh(dGrp, new THREE.BoxGeometry(0.045, ch, 0.04), 0.02, 0, 0, metal);
-    makeMesh(dGrp, new THREE.BoxGeometry(0.045, ch, 0.04), cw - 0.02, 0, 0, metal);
+
+    if (drawers) {
+      // translucent drawer fronts with a handle, so the contents stay visible
+      const front = { color: trimHex, transparent: true, opacity: 0.16, roughness: 0.1 };
+      const handle = { color: trimHex, emissive: trimHex, emissiveIntensity: 0.6 };
+      for (let i = 0; i < n; i++) {
+        if (!vertical) {
+          const cy = ch / 2 - (i + 0.5) * bandH;
+          makeMesh(grp, new THREE.BoxGeometry(cw - 0.04, bandH - 0.05, 0.03), 0, cy, cd / 2 + 0.03, front);
+          makeMesh(grp, new THREE.BoxGeometry(0.34, 0.025, 0.04), 0, cy, cd / 2 + 0.06, handle);
+        } else {
+          makeMesh(grp, new THREE.BoxGeometry(colW - 0.04, ch - 0.05, 0.03), colX(i), 0, cd / 2 + 0.03, front);
+          makeMesh(grp, new THREE.BoxGeometry(0.025, 0.34, 0.04), colX(i), 0, cd / 2 + 0.06, handle);
+        }
+      }
+    } else {
+      const dGrp = new THREE.Group(); dGrp.position.set(-cw / 2, 0, cd / 2 + 0.03);
+      dGrp.rotation.y = open ? -1.55 : 0; grp.add(dGrp); doors.push(dGrp);
+      makeMesh(dGrp, new THREE.BoxGeometry(cw, ch, 0.03), cw / 2, 0, 0, { color: trimHex, transparent: true, opacity: 0.15, roughness: 0.1 });
+      makeMesh(dGrp, new THREE.BoxGeometry(0.045, ch, 0.04), 0.02, 0, 0, metal);
+      makeMesh(dGrp, new THREE.BoxGeometry(0.045, ch, 0.04), cw - 0.02, 0, 0, metal);
+    }
     return grp;
   }
 
@@ -314,7 +351,7 @@ try {
     addPedestal(-ch / 2 - 0.05, totalW);
     cabNames.forEach((name, idx) => {
       const cx = -totalW / 2 + idx * (cw + gap) + cw / 2;
-      const grp = buildCabinetGroup(root, kind, name, items.filter(i => (i.location || 'General Cabinet') === name), searchQ);
+      const grp = buildCabinetGroup(root, kind, name, items.filter(i => (i.location || 'Unassigned items') === name), searchQ);
       grp.position.set(cx, 0, 0);
     });
     if (searchQ) open = true;
