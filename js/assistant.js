@@ -678,18 +678,22 @@ const GL = { ok: false, hooks: [] };
     }, 15000);
   }).observe(out, { childList: true, characterData: true, subtree: true });
 
-  const HELP = [
-    'calc 2.5*(40+8)/3',
-    'dilute 10 1 50      (stock, final, final volume)',
-    'molar 58.44 1 500   (g/mol, mol/L, mL)',
-    'rcf 13000 8         (rpm, radius cm)',
-    'rpm 12000 8         (x g, radius cm)',
-    'dna ATGGCTAGC       (GC%, Tm, reverse complement)',
-    'papers zebrafish    (Europe PMC)',
-    'define apoptosis    (Wikipedia)',
-    'protein TP53        (UniProt, human)',
-    'weather Dhaka       (Open-Meteo)'
-  ].join('\n');
+  /* help text: a lines array so plugins can append; toString keeps old string uses working */
+  const HELP = {
+    lines: [
+      'calc 2.5*(40+8)/3',
+      'dilute 10 1 50      (stock, final, final volume)',
+      'molar 58.44 1 500   (g/mol, mol/L, mL)',
+      'rcf 13000 8         (rpm, radius cm)',
+      'rpm 12000 8         (x g, radius cm)',
+      'dna ATGGCTAGC       (GC%, Tm, reverse complement)',
+      'papers zebrafish    (Europe PMC)',
+      'define apoptosis    (Wikipedia)',
+      'protein TP53        (UniProt, human)',
+      'weather Dhaka       (Open-Meteo)'
+    ],
+    toString() { return this.lines.join('\n'); }
+  };
 
   function write(text) { out.appendChild(document.createTextNode(text + '\n')); }
   function link(label, url) {
@@ -1074,6 +1078,33 @@ const GL = { ok: false, hooks: [] };
   new MutationObserver(sync).observe(document.body, { attributes: true, attributeFilter: ['class'] });
   sync();
 
+  /* ===== Plugin API: everything new goes through HELIX.use() at the end of the file ===== */
+  HX.api = {
+    box, input, out, say, show, react, deal, quip, argue, wake, mode,
+    write, link, get, nums, fmt, calc, GL,
+    addQuip(text, which = 'both') {            /* which: 'amber' | 'blue' | 'both' */
+      if (which !== 'blue') QUIPS.push(text);
+      if (which !== 'amber') MIND_QUIPS.push(text);
+    },
+    addTopic(re, amber, blue = amber) {        /* chat keyword replies; newest wins */
+      TOPICS.unshift([re, amber]); MIND_TOPICS.unshift([re, blue]);
+    },
+    addNonsense(text, which = 'both') {
+      if (which !== 'blue') NONSENSE.push(text);
+      if (which !== 'amber') MIND_NONSENSE.push(text);
+    },
+    addCommand(name, helpLine, fn) {           /* lab-mode command: fn(argString) */
+      TOOLS[name] = fn; HELP.lines.push(helpLine);
+    },
+    addClick(selector, list) {                 /* react when an element is clicked */
+      document.querySelectorAll(selector).forEach(el => el.addEventListener('click', () => react(selector, list)));
+    },
+    addArgument(script) { ARGUMENTS.push(script); },   /* [[0|1, 'line'], ...] 0 = amber, 1 = blue */
+    addStyle(cssText) { const s = document.createElement('style'); s.textContent = cssText; document.head.appendChild(s); },
+    onFrame(fn) { if (GL.ok) GL.hooks.push(fn); }      /* fn(t, mode, dt, act, ph) */
+  };
+  HX.use = (name, fn) => { try { fn(HX.api, HX); } catch (e) { console.warn('HELIX plugin "' + name + '" failed:', e); } };
+
   /* start once the intro has finished */
   function start() {
     hello.textContent = greeting();
@@ -1364,3 +1395,15 @@ const GL = { ok: false, hooks: [] };
     }
   });
 })();
+
+/* ===== PLUGINS: paste new features below this line ===== */
+
+HELIX.use('example-tools', (H) => {
+  H.addCommand('ph', 'ph 7.4            (pH to [H+] mol/L)', a => {
+    const [ph] = H.nums(a, 1);
+    H.write(`[H+] = ${H.fmt(10 ** -ph)} mol/L`);
+  });
+  H.addQuip('I have seen your lab notebook. We do not speak of it.', 'amber');
+  H.addTopic(/plasmid|cloning/i, ['Insert goes in the vector. Hope goes in the incubator.']);
+  H.addClick('#fluoro-btn', ['Glow, little protein, glow.']);
+});
