@@ -77,7 +77,9 @@
   .helix.left .helix-text { left: 0; } .helix.right .helix-text { right: 0; }
   .helix form { opacity: 0; pointer-events: none; transition: opacity .3s; }
   .helix:hover form, .helix:focus-within form { opacity: 1; pointer-events: auto; }
-  @media (max-width: 640px) { .helix, .helix .helix-core, .helix canvas { width: 76px; height: 76px; flex-basis: 76px; } }`;
+    .helix, .helix .helix-core, .helix canvas { width: 190px; height: 190px; flex-basis: 190px; }
+  .helix { top: 52%; }
+  @media (max-width: 640px) { .helix, .helix .helix-core, .helix canvas { width: 125px; height: 125px; flex-basis: 125px; } }`;
   document.head.appendChild(css);
 
   const box = document.createElement('section');
