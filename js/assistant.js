@@ -1,6 +1,14 @@
 /* AzizLab assistant: time-based greeting, typed quips, animated core. Not a real AI. */
 (function () {
   const NAME = 'HELIX';
+  const HX = window.HELIX = {
+    state: 'idle', GL: null, box: null, wake: null, talking: () => false,
+    setState(s) {
+      this.state = s; if (this.box) this.box.dataset.state = s;
+      if (s === 'error') { clearTimeout(this.et); this.et = setTimeout(() => { if (this.state === 'error') this.setState('idle'); }, 1800); }
+    },
+    think(ms, fn) { this.setState('thinking'); setTimeout(() => { if (this.state === 'thinking') this.setState('idle'); fn(); }, ms); }
+  };
 
   const QUIPS = [
     'I have counted the pipette tips. I wish I had not.',
@@ -140,6 +148,7 @@
     <form><input type="text" maxlength="120" autocomplete="off" placeholder="Talk..." aria-label="Talk to ${NAME}"><button type="submit">SEND</button></form></div>`;
   document.body.appendChild(box);
 
+  HX.box = box; HX.talking = () => talking;
   const hello = box.querySelector('.helix-hello'), line = box.querySelector('.helix-line');
   const btn = box.querySelector('button'), cv = box.querySelector('canvas'), g = cv.getContext('2d');
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -200,7 +209,8 @@
     if (!q) return;
     input.value = ''; quiet = Date.now() + 30000;
     const hit = (isMind() ? MIND_TOPICS : TOPICS).find(t => t[0].test(q));
-    say(deal(hit ? hit[1] : isMind() ? MIND_NONSENSE : NONSENSE));
+    const reply = deal(hit ? hit[1] : isMind() ? MIND_NONSENSE : NONSENSE);
+    HX.think(650, () => say(reply));
   });
 
   /* two cores: amber = engineered machine, blue = living neural brain */
@@ -305,7 +315,7 @@
     g.restore();
   }
   /* ===== 3D cores (Three.js, one renderer). Falls back to the 2D art if WebGL is missing ===== */
-const GL = { ok: false };
+const GL = { ok: false, hooks: [] };
 (function () {
   const T = window.THREE; if (!T) return;
   let R; try { R = new T.WebGLRenderer({ alpha: true, antialias: true }); } catch (e) { return; }
@@ -377,7 +387,8 @@ const GL = { ok: false };
   const parts = { amber: eng, blue: brain, lab: dna }, cc = new T.Color();
   let ph = 0, last = 0, act = 0, sy = 0, sx = 0;
 
-  GL.ok = true;
+  GL.ok = true; HX.GL = GL;
+  GL.refs = { S, T, COL, pm, disc, lamp, coreM, metal, eng, brain, dna, plat, pr, rings, scan, pg, sph, rung, mol };
   GL.render = (t, mode) => {
     const dt = Math.min(.05, Math.max(0, t - last)); last = t;
     act += ((talking ? 1 : 0) - act) * .08;             /* 0 idle, 1 responding */
@@ -386,10 +397,10 @@ const GL = { ok: false };
     S.rotation.set(sx * .4, sy * .6, 0);
     for (const k in parts) {                            /* smooth identity transition */
       const g = parts[k], goal = k === mode ? 1 : 0;
-      g.userData.k = (g.userData.k || 0) + (goal - (g.userData.k || 0)) * .1;
+      g.userData.k = still ? goal : (g.userData.k || 0) + (goal - (g.userData.k || 0)) * .1;
       g.scale.setScalar(.001 + g.userData.k); g.visible = g.userData.k > .01;
     }
-    cc.copy(COL[mode]); pm.color.lerp(cc, .1); disc.material.color.lerp(cc, .1); lamp.color.lerp(cc, .1);
+    const ease = still ? 1 : .1; cc.copy(COL[mode]); pm.color.lerp(cc, ease); disc.material.color.lerp(cc, ease); lamp.color.lerp(cc, ease);
     pr.forEach((m, i) => { m.rotation.z = ph * (i % 2 ? -.4 : .3); });
     lamp.intensity = 2 + act * 2 + Math.sin(ph * 2) * .4;
 
@@ -421,25 +432,28 @@ const GL = { ok: false };
     const mp = mol.geometry.attributes.position;
     seed.forEach(([a, r, y, s], i) => mp.setXYZ(i, Math.cos(a + ph * s) * r, y + Math.sin(ph * s * 2 + a) * .15, Math.sin(a + ph * s) * r));
     mp.needsUpdate = true;
+    GL.hooks.forEach(f => f(t, mode, dt, act, ph));
     R.render(S, C);
   };
 })();
   const phone = matchMedia('(max-width: 640px)');
-  let raf = 0;
+  let raf = 0, hiddenSince = 0;
   function draw(ms) {
     const t = still ? 0 : ms / 1000, blue = box.classList.contains('blue');
     const beat = 1 + (talking ? .05 * Math.sin(t * 18) : .02 * Math.sin(t * 2));
     g.clearRect(0, 0, 440, 440);
     g.save(); g.scale(cv.width / 220, cv.height / 220); g.translate(110, 110); g.globalCompositeOperation = 'lighter';
-    const h = isLab() ? 165 : blue ? 212 : 28, glow = g.createRadialGradient(0, 0, 2, 0, 0, 75);
+    const h = HX.state === 'error' ? 2 : isLab() ? 165 : blue ? 212 : 28, glow = g.createRadialGradient(0, 0, 2, 0, 0, 75);
     glow.addColorStop(0, `hsla(${h},100%,60%,.4)`); glow.addColorStop(1, `hsla(${h},100%,50%,0)`);
     g.fillStyle = glow; g.beginPath(); g.arc(0, 0, 75, 0, 7); g.fill();
     if (GL.ok) { hud(t, h); GL.render(t, isLab() ? 'lab' : blue ? 'blue' : 'amber'); }
     else (isLab() ? bench : blue ? mind : machine)(t, beat);
     g.restore();
-    raf = !still && !(phone.matches && !box.classList.contains('show')) ? requestAnimationFrame(draw) : 0;
+    if (box.classList.contains('show')) hiddenSince = 0; else if (!hiddenSince) hiddenSince = ms;
+    raf = !still && !(hiddenSince && ms - hiddenSince > 1200) ? requestAnimationFrame(draw) : 0;
   }
   function wake() { if (!raf) raf = requestAnimationFrame(draw); }
+  HX.wake = wake;
   cv.width = cv.height = 440;   /* sharper on large and retina screens */
   wake();
   phone.addEventListener('change', wake);
@@ -691,13 +705,13 @@ const GL = { ok: false };
     cmd = cmd.toLowerCase();
     if (!Object.hasOwn(TOOLS, cmd)) {
       if (/^[\d\s.+\-*/^()e]+$/i.test(q)) { arg = q; cmd = 'calc'; }
-      else { out.textContent = 'Unknown command.\n\n' + HELP; return; }
+      else { out.textContent = 'Unknown command.\n\n' + HELP; HX.setState('error'); return; }
     }
-    if (!arg && cmd !== 'help') { out.textContent = 'Something is missing.\n\n' + HELP; return; }
-    out.textContent = ''; say('Working...');
+    if (!arg && cmd !== 'help') { out.textContent = 'Something is missing.\n\n' + HELP; HX.setState('error'); return; }
+    out.textContent = ''; say('Working...'); HX.setState('thinking');
     try { await TOOLS[cmd](arg); }
-    catch (e) { if (id === job) write(e.name === 'TypeError' || e.name === 'TimeoutError' ? 'Could not reach or read the service. Try again later.' : e.message); }
-    if (id === job) say('Done.');
+    catch (e) { HX.setState('error'); if (id === job) write(e.name === 'TypeError' || e.name === 'TimeoutError' ? 'Could not reach or read the service. Try again later.' : e.message); }
+    if (id === job) { say('Done.'); if (HX.state === 'thinking') HX.setState('idle'); }
   }
   const ASKED = /\b(who|what) (are|r) (you|u)\b|your (full )?name|stands? for|abbreviation|acronym|introduce (yourself|urself)|what( is|'s)? helix/i;
   box.addEventListener('submit', e => {
@@ -819,4 +833,210 @@ const GL = { ok: false };
   else new MutationObserver((m, o) => {
     if (!document.body.classList.contains('pre')) { o.disconnect(); start(); }
   }).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+})();
+
+/* ===== HELIX batch 2: states, beams, HUD rings, readouts, richer brain and DNA ===== */
+(function () {
+  const HX = window.HELIX, GL = HX && HX.GL;
+  if (!GL || !GL.ok || !GL.refs) return;
+  const { S, T, COL, pm, disc, lamp, coreM, metal, eng, brain, dna, plat, rings, scan, pg, sph, rung, mol } = GL.refs;
+  const box = HX.box, still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const add = T.AdditiveBlending, RED = new T.Color(0xff3b3b);
+  const cur = new T.Color(COL.amber), tc = new T.Color();
+  const lv = { think: 0, resp: 0, err: 0 };
+  const glowMats = [];                       /* my additive materials; they follow the identity colour */
+  const lineMat = op => { const m = new T.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: op, blending: add, depthWrite: false }); glowMats.push(m); return m; };
+  const flat = a => new T.BufferGeometry().setAttribute('position', new T.Float32BufferAttribute(a, 3));
+
+  /* state changes must repaint even when motion is reduced */
+  const origSet = HX.setState;
+  HX.setState = function (s) { origSet.call(this, s); if (this.wake) this.wake(); };
+  box.dataset.state = HX.state;
+
+  /* ---------- light beams (reference: amber column, blue cone, jade glow) ---------- */
+  const beams = [];
+  function beam(geo, y, parent, amp) {
+    const m = new T.ShaderMaterial({
+      transparent: true, depthWrite: false, blending: add, side: T.DoubleSide,
+      uniforms: { uColor: { value: new T.Color(0xffffff) }, uAmp: { value: 1 }, uTime: { value: 0 } },
+      vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: 'varying vec2 vUv; uniform vec3 uColor; uniform float uAmp, uTime; void main(){ float fade = pow(1.0 - vUv.y, 1.6); float band = 0.75 + 0.25 * sin(vUv.y * 40.0 - uTime * 3.0); gl_FragColor = vec4(uColor, fade * band * 0.45 * uAmp); }'
+    });
+    const mesh = new T.Mesh(geo, m); mesh.position.y = y; parent.add(mesh); beams.push([m, amp]);
+  }
+  beam(new T.CylinderGeometry(.05, .05, 3.2, 16, 1, true), -.1, eng, 1.6);
+  beam(new T.CylinderGeometry(.28, .28, 3.2, 24, 1, true), -.1, eng, .35);
+  beam(new T.ConeGeometry(.95, .9, 40, 1, true), -1.25, brain, 1);
+  beam(new T.CylinderGeometry(.55, .9, .9, 32, 1, true), -1.25, dna, 1);
+
+  /* ---------- independent 3D HUD rings, tick rings, scan ring, ripples ---------- */
+  const dash = [[2.15, .28, .12, .22, .10, .35], [2.45, -.4, -.2, .35, .14, -.25], [1.95, .95, .5, .08, .08, .5]].map(([r, tx, tz, d, gp, sp]) => {
+    const pts = [];
+    for (let i = 0; i <= 128; i++) { const a = i / 128 * Math.PI * 2; pts.push(new T.Vector3(Math.cos(a) * r, 0, Math.sin(a) * r)); }
+    const line = new T.Line(new T.BufferGeometry().setFromPoints(pts), new T.LineDashedMaterial({ color: 0xffffff, dashSize: d, gapSize: gp, transparent: true, opacity: .55, blending: add, depthWrite: false }));
+    line.computeLineDistances(); glowMats.push(line.material);
+    const g = new T.Group(); g.rotation.set(tx, 0, tz); g.add(line); S.add(g);
+    return [g, sp];
+  });
+
+  function tickRing(r, len, n, op) {
+    const v = [];
+    for (let i = 0; i < n; i++) {
+      const a = i / n * Math.PI * 2, c = Math.cos(a), s = Math.sin(a), l = i % 5 ? len : len * 1.8;
+      v.push(c * r, 0, s * r, c * (r + l), 0, s * (r + l));
+    }
+    return new T.LineSegments(flat(v), lineMat(op));
+  }
+  const platTicks = tickRing(1.75, .07, 96, .5); plat.add(platTicks);
+  const engTicks = tickRing(1.72, .08, 120, .55); engTicks.rotation.x = .6; eng.add(engTicks);
+
+  const ringMat = op => { const m = new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: op, blending: add, side: T.DoubleSide, depthWrite: false }); glowMats.push(m); return m; };
+  const sweep = new T.Mesh(new T.RingGeometry(1.15, 1.2, 64), ringMat(0)); sweep.rotation.x = -Math.PI / 2; sweep.visible = false; S.add(sweep);
+  const ripples = [0, 1, 2].map(() => { const m = new T.Mesh(new T.RingGeometry(.97, 1, 64), ringMat(0)); m.rotation.x = -Math.PI / 2; m.visible = false; plat.add(m); return m; });
+
+  /* ---------- NEURAL: fissure, cerebellum, brainstem ---------- */
+  const bm = brain.children;
+  const fis = [];
+  for (let i = 0; i <= 60; i++) { const z = -1.1 + 2.2 * i / 60; fis.push(new T.Vector3(0, .72 * Math.sqrt(Math.max(0, 1 - (z / 1.2) ** 2)) + .02, z)); }
+  const fissure = new T.Line(new T.BufferGeometry().setFromPoints(fis), new T.LineBasicMaterial({ color: 0x9fc4ff, transparent: true, opacity: .6, blending: add, depthWrite: false }));
+  brain.add(fissure);
+  const cg = new T.IcosahedronGeometry(1, 3), cp = cg.attributes.position;
+  for (let i = 0; i < cp.count; i++) {
+    const x = cp.getX(i), y = cp.getY(i), z = cp.getZ(i), l = Math.hypot(x, y, z), r = 1 + .07 * Math.sin(y / l * 16);
+    cp.setXYZ(i, x / l * r * .55, y / l * r * .32, z / l * r * .45);
+  }
+  cg.computeVertexNormals();
+  const cere = new T.Group(); cere.position.set(0, -.52, -.82);
+  cere.add(new T.Mesh(cg, bm[0].material), new T.Mesh(cg, bm[1].material));
+  const stem = new T.Mesh(new T.CylinderGeometry(.11, .08, .5, 12), bm[0].material); stem.position.set(0, -.82, -.45); stem.rotation.x = .35;
+  brain.add(cere, stem);
+
+  /* ---------- PROFESSIONAL: translucent backbone strands + molecule diagrams ---------- */
+  const NB = 90, N = 26;
+  const beads = new T.InstancedMesh(new T.SphereGeometry(.045, 8, 6), new T.MeshStandardMaterial({ color: 0x42d6a4, emissive: 0x42d6a4, emissiveIntensity: .9, transparent: true, opacity: .55 }), NB * 2);
+  dna.add(beads); sph.frustumCulled = rung.frustumCulled = beads.frustumCulled = false;
+  const M = new T.Object3D();
+  function strands(ph, desync) {            /* same helix maths as the base pairs, so beads sit on the rungs */
+    for (let i = 0; i < NB; i++) {
+      const s = i / (NB - 1) * (N - 1), a = s * .55 + .25 * Math.sin(ph * 1.5 + s * .4), r = .5 + .06 * Math.sin(ph + s * .3), y = (s / (N - 1) - .5) * 3;
+      M.position.set(Math.cos(a) * r, y, Math.sin(a) * r); M.updateMatrix(); beads.setMatrixAt(i * 2, M.matrix);
+      const b = a + Math.PI + desync;
+      M.position.set(Math.cos(b) * r, y, Math.sin(b) * r); M.updateMatrix(); beads.setMatrixAt(i * 2 + 1, M.matrix);
+    }
+    beads.instanceMatrix.needsUpdate = true;
+  }
+  const mols = [[1.25, .9, .2], [-1.3, .2, .5], [1.1, -.7, -.5]].map(([x, y, z], n) => {
+    const v = [], at = [];
+    for (let i = 0; i < 6; i++) {
+      const a = i * Math.PI / 3, b = (i + 1) * Math.PI / 3, p = [Math.cos(a) * .16, 0, Math.sin(a) * .16], q = [Math.cos(b) * .16, 0, Math.sin(b) * .16];
+      v.push(...p, ...q); at.push(...p);
+    }
+    v.push(.16, 0, 0, .32, 0, 0, .32, 0, 0, .5, .12, .08); at.push(.32, 0, 0, .5, .12, .08);
+    const pm2 = new T.PointsMaterial({ size: .07, color: 0xffffff, transparent: true, blending: add, depthWrite: false }); glowMats.push(pm2);
+    const g = new T.Group(); g.position.set(x, y, z); g.rotation.set(n, n * 2, 0);
+    g.add(new T.LineSegments(flat(v), lineMat(.7)), new T.Points(flat(at), pm2)); dna.add(g);
+    return g;
+  });
+
+  /* ---------- HTML readouts, status text, waveform shapes ---------- */
+  const READ = {
+    amber: [['CORE TEMP', 1840, 40, ' K', 0], ['ROTOR RPM', 7200, 300, '', 0], ['TORQUE', 94.2, 2, ' %', 1]],
+    blue: [['SYNAPSES', 86.2, .4, ' B', 1], ['FIRING', 12.4, 1.2, ' Hz', 1], ['ENTROPY', .62, .06, '', 2]],
+    lab: [['GC CONTENT', 52.4, .6, ' %', 1], ['SEQ RATE', 1.2, .1, ' kb/s', 2], ['FIDELITY', 99.98, .01, ' %', 2]]
+  };
+  const LBL = {
+    amber: { idle: 'ONLINE', thinking: 'COMPUTING...', responding: 'TRANSMITTING', error: 'FAULT' },
+    blue: { idle: 'DREAMING...', thinking: 'THINKING...', responding: 'SPEAKING', error: 'SYNAPTIC FAULT' },
+    lab: { idle: 'READY', thinking: 'ANALYSING...', responding: 'REPORTING', error: 'ERROR' }
+  };
+  const SHAPE = {
+    amber: i => 4 + 22 * Math.exp(-i / 9) * (.55 + .45 * Math.abs(Math.sin(i * 2.1))),
+    blue: i => 4 + 20 * Math.abs(Math.sin(i * .9)) * Math.exp(-(((i - 14) / 9) ** 2)),
+    lab: i => 4 + 22 * (i / 33) * (.6 + .4 * Math.abs(Math.sin(i * 1.7)))
+  };
+  const css = document.createElement('style');
+  css.textContent = `
+  .helix .helix-read { order: 4; width: 100%; max-width: 250px; margin: 6px 0 2px; padding: 4px 2px; font: 10px/1.7 ui-monospace, Consolas, monospace; letter-spacing: .12em;
+    color: hsl(var(--h),40%,65%); border-top: 1px solid hsla(var(--h),95%,60%,.35); border-bottom: 1px solid hsla(var(--h),95%,60%,.35); }
+  .helix-read div { display: flex; justify-content: space-between; } .helix-read b { font-weight: 400; color: hsl(var(--h),95%,75%); }
+  .helix.helix[data-state="error"] { --h: 2; }
+  .helix.helix[data-state="error"] .helix-wave i { animation-duration: .25s; }
+  .helix.helix[data-state="thinking"] .helix-wave i { animation-duration: .45s; }
+  @media (max-width: 640px) { .helix .helix-read { display: none; } }
+  @media (prefers-reduced-motion: reduce) { .helix-wave i { animation: none !important; } }`;
+  document.head.appendChild(css);
+  const read = document.createElement('div'); read.className = 'helix-read';
+  box.querySelector('.helix-status').after(read);
+  const bars = box.querySelectorAll('.helix-wave i');
+  let lastMode = '', rows = [], nextRead = 0;
+
+  /* ---------- per-frame hook, called by the one shared renderer ---------- */
+  const base = new Map();
+  const paint = (c, e) => { if (!base.has(c)) base.set(c, c.clone()); c.copy(base.get(c)).lerp(RED, e); };
+
+  GL.hooks.push((t, mode, dt, act, ph) => {
+    const k = still ? 1 : Math.min(1, dt * 6), s = HX.state, talk = HX.talking();
+    lv.think += ((s === 'thinking' ? 1 : 0) - lv.think) * k;
+    lv.err += ((s === 'error' ? 1 : 0) - lv.err) * k;
+    lv.resp += ((s !== 'thinking' && s !== 'error' && talk ? 1 : 0) - lv.resp) * k;
+    const { think, resp, err } = lv, busy = Math.max(think, resp), flash = err * (.5 + .5 * Math.sin(t * 30));
+
+    /* colour: identity colour, shifted to red on error */
+    cur.lerp(tc.copy(COL[mode]).lerp(RED, err), still ? 1 : .12);
+    glowMats.forEach(m => m.color.copy(cur));
+    beams.forEach(([m, amp]) => { m.uniforms.uColor.value.copy(cur); m.uniforms.uTime.value = t; m.uniforms.uAmp.value = amp * (.8 + .5 * busy + .3 * Math.sin(t * 14) * resp + flash * .6); });
+    pm.color.lerp(RED, err); disc.material.color.lerp(RED, err); lamp.color.lerp(RED, err);
+    [coreM.emissive, coreM.color, metal.emissive, bm[0].material.emissive, bm[1].material.color, bm[2].material.color, bm[3].material.color,
+      beads.material.color, beads.material.emissive, sph.material.color, sph.material.emissive, rung.material.color, mol.material.color].forEach(c => paint(c, err));
+    lamp.intensity += think * 1.5 + resp * .8 + flash * 3;
+
+    /* ENGINEERED: rings race when thinking, stutter on error, scanners swell while responding */
+    coreM.emissiveIntensity += think * 1.2 + flash * 2;
+    rings.forEach((m, i) => { m.rotation.x += dt * think * (1.5 + i) + Math.sin(t * 40 + i) * .04 * err; m.rotation.z -= dt * think; });
+    scan.forEach((m, i) => m.scale.setScalar(1 + resp * (.8 + .5 * Math.sin(t * 12 + i * 2))));
+    engTicks.rotation.y += dt * (.3 + think * 2);
+
+    /* NEURAL: brighter tissue, more pulses, strobing wire on error */
+    brain.rotation.y += dt * think * .9;
+    bm[0].material.opacity = .4 + .2 * busy;
+    bm[1].material.opacity = .18 + .17 * busy + (err && Math.sin(t * 35) > 0 ? .45 * err : 0);
+    bm[2].material.opacity = .35 + .3 * busy;
+    if (think > .4) pg.setDrawRange(0, 16);
+
+    /* PROFESSIONAL: faster spin, brighter strands, strands drift out of phase on error */
+    dna.rotation.y += dt * think;
+    sph.material.emissiveIntensity = .8 + busy * 1.1; beads.material.emissiveIntensity = .9 + busy * 1.2; mol.material.size = .07 + busy * .04;
+    strands(ph, err * Math.sin(t * 18) * .7);
+    mols.forEach((g, i) => { g.rotation.y += dt * (.4 + i * .1); g.rotation.x += dt * .15; });
+
+    [eng, brain, dna].forEach(g => { g.position.x = Math.sin(t * 55) * .03 * err; });
+
+    /* shared HUD */
+    dash.forEach(([g, sp]) => { g.rotation.y += dt * sp * (1 + think * 2); });
+    platTicks.rotation.y += dt * .15;
+    sweep.visible = think > .02; sweep.position.y = Math.sin(t * 2.4) * 1.4; sweep.material.opacity = think * .8;
+    ripples.forEach((m, i) => {
+      const u = (t * .9 + i / 3) % 1;
+      m.visible = resp > .02; m.scale.setScalar(1 + u * 1.8); m.material.opacity = (1 - u) * resp * .7;
+    });
+
+    /* readouts, status and waveform */
+    const state = s === 'idle' && talk ? 'responding' : s;
+    const sp = box.querySelector('.helix-status span'), txt = '● ' + LBL[mode][state];
+    if (sp && sp.textContent !== txt) sp.textContent = txt;
+    if (mode !== lastMode) {
+      lastMode = mode;
+      read.innerHTML = READ[mode].map(r => `<div><span>${r[0]}</span><b></b></div>`).join('');
+      rows = [...read.querySelectorAll('b')];
+      bars.forEach((b, i) => { b.style.height = SHAPE[mode](i).toFixed(1) + 'px'; });
+      nextRead = 0;
+    }
+    if (t >= nextRead) {
+      nextRead = t + .2;
+      READ[mode].forEach(([, v, sd, unit, dp], i) => {
+        const wob = Math.sin(t * (1.3 + i * .7) + i) * .5 + (Math.random() - .5) * .5 * (1 + busy * 2);
+        rows[i].textContent = (v + sd * wob * (1 + busy)).toFixed(dp) + unit;
+      });
+    }
+  });
 })();
