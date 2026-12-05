@@ -81,10 +81,11 @@
 
   /* ---------- intro sequence ---------- */
   body.pre { overflow: hidden; }
-  .top, main { transition: opacity .5s ease, transform .5s ease; }
-  body.pre .top { opacity: 0; }
+  .top, main { transition: opacity .75s cubic-bezier(.22, 1, .36, 1), transform .75s cubic-bezier(.22, 1, .36, 1); }
+  body.pre .top { opacity: 0; transform: translateY(-8px); }
   body.pre main { opacity: 0; transform: translateY(24px); }
-  #intro { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; font-family: ui-monospace, Consolas, monospace; }
+  #intro { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; font-family: ui-monospace, Consolas, monospace; transition: opacity .45s ease .55s; }
+  #intro.open { opacity: 0; pointer-events: none; }
   #intro .half { position: absolute; top: 0; bottom: 0; width: 50%; background: #04070d linear-gradient(rgba(120,170,230,.08) 1px, transparent 1px) 0 0/100% 48px; transition: transform 1s cubic-bezier(.8,0,.2,1); }
   #intro .l { left: 0; border-right: 1px solid transparent; }
   #intro .r { right: 0; border-left: 1px solid transparent; }
@@ -95,7 +96,7 @@
   .ringwrap { position: relative; width: 210px; height: 210px; margin: 0 auto 22px; }
   .ringwrap svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
   .ring-spin { animation: spin 14s linear infinite; transform-origin: 50% 50%; }
-  .ring-prog { transform: rotate(-90deg); transform-origin: 50% 50%; transition: stroke-dashoffset .7s ease; filter: drop-shadow(0 0 6px var(--cyan)); }
+  .ring-prog { transform: rotate(-90deg); transform-origin: 50% 50%; transition: stroke .25s ease; filter: drop-shadow(0 0 6px var(--cyan)); }
   @keyframes spin { to { transform: rotate(360deg); } }
   .ih g { opacity: 0; animation: ihin .4s forwards; animation-delay: calc(var(--i) * .13s + .2s); }
   .ih line { stroke: rgba(110,170,240,.45); stroke-width: 2; transform-origin: 60px 0; transform-box: fill-box; animation: rung 1.5s ease-in-out infinite alternate; animation-delay: calc(var(--i) * -.27s); }
@@ -111,7 +112,7 @@
   #log .ok { float: right; color: var(--cyan); }
   .pctrow { display: flex; justify-content: space-between; margin-top: 10px; font-size: 11px; letter-spacing: .2em; color: var(--steel); }
   .bar { height: 3px; margin-top: 6px; background: rgba(120,170,230,.18); }
-  .bar i { display: block; height: 100%; width: 0; background: var(--cyan); box-shadow: 0 0 10px var(--cyan); transition: width .7s ease; }
+  .bar i { display: block; height: 100%; width: 0; background: var(--cyan); box-shadow: 0 0 10px var(--cyan); }
   #skip { position: absolute; z-index: 2; right: 22px; bottom: 20px; background: none; border: 1px solid var(--line); color: var(--steel); padding: 8px 14px; font: 11px ui-monospace, Consolas, monospace; letter-spacing: .2em; text-transform: uppercase; cursor: pointer; transition: .2s; }
   #skip:hover { color: var(--cyan); border-color: var(--cyan); }
 
