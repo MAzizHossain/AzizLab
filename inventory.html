@@ -22,25 +22,36 @@
   </h1>
   <a id="home" href="index.html">&#8962; Command Deck</a>
   <select id="profile" aria-label="PI profile"></select>
-  <label id="pubWrap" title="Needs 'Share a read-only public copy' ticked in Cloud sync" style="font-size:12px;display:flex;gap:4px;align-items:center;color:var(--steel)"><input type="checkbox" id="pubProfile" style="padding:0"> Visible to viewers</label>
-  <button id="addProfile">+ PI profile</button>
-  <button id="renameProfile">Rename profile</button>
-  <button id="deleteProfile">Delete profile</button>
-  <button id="publish">Publish view</button>
-  <button id="syncBtn">Live sync</button><span id="syncStatus" style="font-size:12px;color:#9aa4b8"></span>
-  <span id="viewNote">View only: a snapshot shared by the owner.</span>
-  <input id="search" type="search" placeholder="Search name, lot, target, owner...">
+  <input id="search" type="search" placeholder="Search (/) name, lot, target, owner...">
   <button id="seqBtn" type="button">Sequence Match</button>
   <button id="mixBtn" type="button">Mastermix Calc</button>
-  <button id="cloudBtn">Cloud sync</button><span id="cloudStatus" style="font-size:11px;color:var(--steel);font-family:ui-monospace,Consolas,monospace"></span>
-  <button id="ownerBtn" hidden>🔒 Owner sign in to edit</button>
   <button id="shop">Shopping list</button>
-  <button id="printBox">Print box map</button>
-  <button id="bulkBtn">Bulk import</button><button id="bulkTpl">Template</button><input id="bulkFile" type="file" accept=".csv,.tsv,.xlsx,.xls" hidden>
-  <button id="exportJson">Backup</button>
-  <button id="exportXlsx">Excel (all boxes)</button>
-  <button id="exportCsv">CSV</button>
-  <button id="importBtn">Restore</button>
+  <button id="ownerBtn" hidden>🔒 Owner sign in to edit</button>
+  <span id="cloudStatus" style="font-size:11px;color:var(--steel);font-family:ui-monospace,Consolas,monospace"></span>
+  <span id="syncStatus" style="font-size:12px;color:#9aa4b8"></span>
+  <details class="tools-menu" id="toolsMenu">
+    <summary>Lab Tools &#9662;</summary>
+    <div class="tools-drop">
+      <div class="tools-lbl">Profiles &amp; Sync</div>
+      <label id="pubWrap" title="Needs 'Share a read-only public copy' ticked in Cloud sync" style="font-size:12px;display:flex;gap:6px;align-items:center;color:var(--steel);padding:4px 6px"><input type="checkbox" id="pubProfile" style="padding:0;width:auto"> Visible to viewers</label>
+      <button id="addProfile">+ PI profile</button>
+      <button id="renameProfile">Rename profile</button>
+      <button id="deleteProfile">Delete profile</button>
+      <button id="cloudBtn">Cloud sync</button>
+      <button id="publish">Publish view</button>
+      <button id="syncBtn">Live sync</button>
+      <div class="tools-lbl">Import / Export</div>
+      <button id="printBox">Print box map</button>
+      <button id="bulkBtn">Bulk import</button>
+      <button id="bulkTpl">CSV Template</button>
+      <button id="exportJson">Backup (JSON)</button>
+      <button id="exportXlsx">Excel (all boxes)</button>
+      <button id="exportCsv">Export CSV</button>
+      <button id="importBtn">Restore (JSON)</button>
+    </div>
+  </details>
+  <span id="viewNote">View only: a snapshot shared by the owner.</span>
+  <input id="bulkFile" type="file" accept=".csv,.tsv,.xlsx,.xls" hidden>
   <input id="importFile" type="file" accept=".json" hidden>
 </header>
 
@@ -73,6 +84,7 @@
         </div>
         <div class="view-wrap">
           <div id="view3d">Loading 3D view (needs an internet connection)...</div>
+          <div class="hud3d-nav" id="hud3dNav"></div>
           <div class="hud3d" id="hud3d"></div>
         </div>
         <small id="view3dHint" style="display:block;margin-top:6px;color:var(--steel);font:11px ui-monospace,Consolas,monospace">Drag to orbit · Switch to Lab 3D Map to see all units side-by-side · Click a 3D box, vial, or cabinet item to inspect.</small>
