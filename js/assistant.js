@@ -187,6 +187,10 @@
   .helix:hover form, .helix:focus-within form { opacity: 1; pointer-events: auto; }
     .helix, .helix .helix-core, .helix canvas { width: 190px; height: 190px; flex-basis: 190px; }
   .helix { top: 52%; }
+  @media (prefers-reduced-motion: no-preference) {
+    .helix.show .helix-core { animation: helixCoreDrift 5s ease-in-out infinite; }
+    @keyframes helixCoreDrift { 50% { translate: 0 -5px; } }
+  }
   @media (max-width: 640px) { .helix-text { background: rgba(4,7,13,.88); box-shadow: 0 0 14px 8px rgba(4,7,13,.88); } .helix, .helix .helix-core, .helix canvas { width: 125px; height: 125px; flex-basis: 125px; } }`;
   document.head.appendChild(css);
 

@@ -21,7 +21,6 @@
 <link rel="stylesheet" href="css/calm.css">
 </head>
 <body class="pre">
-<script>try{var t=localStorage.getItem('azl.theme');if(t?t==='bright':matchMedia('(prefers-color-scheme: light)').matches)document.body.classList.add('bright')}catch(e){}</script>
 <a class="skip-link" href="#main">Skip to main content</a>
 
 <div id="intro" role="dialog" aria-label="AzizLab startup sequence">
@@ -64,7 +63,6 @@
   </div>
   <div class="status">
     <button id="fluoro-btn" class="tbtn" type="button" aria-pressed="false" title="Toggle GFP / mCherry fluorescence mode">Fluorescence: Off</button>
-    <button id="theme-btn" class="tbtn" type="button" aria-pressed="false">Bright Lab: Off</button>
     <span class="hide-sm" id="clock">--:--:--</span>
     <span id="system-online" title="Click to replay startup sequence"><i class="dot"></i>System online</span>
     <button class="tbtn reboot" id="reboot-btn" type="button" title="Replay startup sequence" aria-label="Replay startup sequence">↻</button>
@@ -219,22 +217,5 @@
 <script src="js/scene3d.js"></script>
 <script src="js/assistant.js?v=2"></script>
 <script src="js/assistant-3d-plus.js"></script>
-<script>
-/* Bright Lab toggle: saved as localStorage "azl.theme" (shared with the experiments page). Bright pauses while Fluorescence is on. */
-(function () {
-  var KEY = 'azl.theme', b = document.getElementById('theme-btn'), theme;
-  try { theme = localStorage.getItem(KEY); } catch (e) {}
-  if (!theme) theme = matchMedia('(prefers-color-scheme: light)').matches ? 'bright' : 'dark';
-  function apply() {
-    var body = document.body, want = theme === 'bright' && !body.classList.contains('fluoro');
-    if (body.classList.contains('bright') !== want) body.classList.toggle('bright', want); /* guard: avoids re-triggering the observer */
-    b.setAttribute('aria-pressed', theme === 'bright'); b.textContent = 'Bright Lab: ' + (theme === 'bright' ? 'On' : 'Off');
-    b.title = body.classList.contains('fluoro') && theme === 'bright' ? 'Bright Lab pauses while Fluorescence mode is on' : '';
-  }
-  b.addEventListener('click', function () { theme = theme === 'bright' ? 'dark' : 'bright'; try { localStorage.setItem(KEY, theme); } catch (e) {} apply(); });
-  new MutationObserver(apply).observe(document.body, { attributes: true, attributeFilter: ['class'] }); /* catches fluorescence set by the button, the terminal or the intro */
-  apply();
-})();
-</script>
 </body>
 </html>

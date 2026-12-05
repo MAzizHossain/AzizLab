@@ -982,19 +982,8 @@ document.querySelectorAll('.tab').forEach(t => {
   reset();
 })();
 
-/* ===== 10. Theme & accessibility ===== */
-/* Bright Lab toggle (saved as localStorage "azl.theme"; paused while Fluorescence mode is on), tab keyboard support, ARIA roles/labels. */
+/* ===== 10. Accessibility ===== */
 (function () {
-  const KEY = 'azl.theme', btn = document.getElementById('theme-btn');
-  let theme; try { theme = localStorage.getItem(KEY); } catch (e) {}
-  if (!theme) theme = matchMedia('(prefers-color-scheme: light)').matches ? 'bright' : 'dark';
-  const apply = () => {
-    document.body.classList.toggle('bright', theme === 'bright' && !fluoro);
-    btn.setAttribute('aria-pressed', theme === 'bright'); btn.textContent = 'Bright Lab: ' + (theme === 'bright' ? 'On' : 'Off');
-    btn.title = fluoro && theme === 'bright' ? 'Bright Lab pauses while Fluorescence mode is on' : '';
-  };
-  btn.addEventListener('click', () => { theme = theme === 'bright' ? 'dark' : 'bright'; try { localStorage.setItem(KEY, theme); } catch (e) {} apply(); });
-  fbtn.addEventListener('click', apply); apply();
   const tabs = [...document.querySelectorAll('.tab')], sync = () => tabs.forEach(t => { t.tabIndex = t.classList.contains('active') ? 0 : -1; });
   tabs.forEach((t, i) => {
     t.id = 'tabbtn-' + t.dataset.tab; t.setAttribute('aria-controls', 'tab-' + t.dataset.tab);
