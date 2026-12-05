@@ -43,7 +43,7 @@ try {
     g.fillStyle = fg; g.font = '600 42px ui-monospace, Consolas, monospace'; g.textAlign = 'center'; g.textBaseline = 'middle';
     g.fillText(value, 256, 64, 480);
     const m = new THREE.Mesh(new THREE.PlaneGeometry(width, width / 4),
-      new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c) }));
+      new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), side: THREE.DoubleSide }));
     m.position.set(x, y, z); parent.add(m); return m;
   }
   function addPedestal(yFloor, width = 3.4, centerX = 0, centerZ = 0) {
@@ -530,11 +530,24 @@ try {
     return Math.hypot(A.x-B.x,A.z-B.z)<0.3&&A.nx*B.nx+A.nz*B.nz< -0.98;
   }
   function buildRoomShell(parent, r, doors, openings, fy) {
-    const wallM = { color: 0x2a3d58, metalness: 0.3, roughness: 0.6 };
-    const trim = { color: 0x4cc9ff, emissive: 0x4cc9ff, emissiveIntensity: 0.5 };
-    const H = 0.55, T = 0.12, nop = m => { m.userData.nopick = true; return m; };
+    const wallM = { color: 0x24364f, metalness: 0.35, roughness: 0.55 };
+    const glassM = { color: 0x4cc9ff, transparent: true, opacity: 0.14, roughness: 0.15, metalness: 0.2, depthWrite: false };
+    const trim = { color: 0x4cc9ff, emissive: 0x4cc9ff, emissiveIntensity: 0.55 };
+    const H = 0.52, GH = 0.32, T = 0.12, nop = m => { m.userData.nopick = true; return m; };
     const x0 = -r.w / 2, x1 = r.w / 2, z0 = -r.d / 2, z1 = r.d / 2;
-    nop(makeMesh(parent, new THREE.BoxGeometry(r.w, 0.06, r.d), 0, fy - 0.04, 0, { color: 0x0d1626, metalness: 0.2, roughness: 0.8 }));
+    nop(makeMesh(parent, new THREE.BoxGeometry(r.w, 0.06, r.d), 0, fy - 0.04, 0, { color: 0x0b1424, metalness: 0.25, roughness: 0.78 }));
+    /* Subtle 1m architectural floor grid inside the room */
+    const gridN = Math.max(2, Math.round(Math.max(r.w, r.d)));
+    const rGrid = new THREE.GridHelper(Math.max(r.w, r.d), gridN, 0x2b5a8c, 0x13243b);
+    rGrid.scale.set(r.w / Math.max(r.w, r.d), 1, r.d / Math.max(r.w, r.d));
+    rGrid.position.set(0, fy - 0.008, 0);
+    rGrid.userData.nopick = true;
+    parent.add(rGrid);
+    /* Corner architectural pillars */
+    for (const cx of [x0, x1]) for (const cz of [z0, z1]) {
+      nop(makeMesh(parent, new THREE.BoxGeometry(T + 0.04, H + GH + 0.06, T + 0.04), cx, fy + (H + GH) / 2, cz, { color: 0x18263a, metalness: 0.55, roughness: 0.35 }));
+      nop(makeMesh(parent, new THREE.BoxGeometry(0.04, H + GH + 0.08, 0.04), cx, fy + (H + GH) / 2, cz, trim));
+    }
     const wall = (a0, a1, fixed, alongX, side) => {
       const gaps = doors.filter(d => (alongX ? Math.abs(d.z - fixed) : Math.abs(d.x - fixed)) < 0.6)
         .map(d => { const c = alongX ? d.x : d.z, h = (alongX ? d.aw : d.az) / 2; return [c - h, c + h]; }).sort((a, b) => a[0] - b[0]);
@@ -545,13 +558,14 @@ try {
         if (b - a < 0.05) return;
         const m = (a + b) / 2, l = b - a, px = alongX ? m : fixed, pz = alongX ? fixed : m;
         nop(makeMesh(parent, new THREE.BoxGeometry(alongX ? l : T, H, alongX ? T : l), px, fy + H / 2, pz, wallM));
-        nop(makeMesh(parent, new THREE.BoxGeometry(alongX ? l : T + 0.02, 0.025, alongX ? T + 0.02 : l), px, fy + H + 0.012, pz, trim));
+        nop(makeMesh(parent, new THREE.BoxGeometry(alongX ? l : T * 0.45, GH, alongX ? T * 0.45 : l), px, fy + H + GH / 2, pz, glassM));
+        nop(makeMesh(parent, new THREE.BoxGeometry(alongX ? l : T + 0.02, 0.025, alongX ? T + 0.02 : l), px, fy + H + GH + 0.012, pz, trim));
       };
       gaps.forEach(([a, b]) => { seg(cur, Math.min(a, a1)); cur = Math.max(cur, Math.min(b, a1)); });
       seg(cur, a1);
     };
     wall(x0, x1, z0, true,'north'); wall(x0, x1, z1, true,'south'); wall(z0, z1, x0, false,'west'); wall(z0, z1, x1, false,'east');
-    if (r.name) nop(makeLabel(parent, r.name, 2.4, x0 + 1.4, fy + 0.95, z0));
+    if (r.name) nop(makeLabel(parent, r.name, 2.4, x0 + 1.4, fy + H + GH + 0.35, z0));
   }
   function buildCorridor(link, roomById, fy) {
     const a=roomById.get(link.roomA),b=roomById.get(link.roomB); if(!a||!b)return;
@@ -759,7 +773,7 @@ try {
         panX = Math.max(limits.minX, Math.min(limits.maxX, panX - dx * panSpeed));
         panY = Math.max(limits.minY, Math.min(limits.maxY, panY + dy * panSpeed));
       }
-      else { yaw = Math.max(-1.6, Math.min(1.6, yaw - dx * 0.008)); pitch = Math.max(-0.4, Math.min(1.15, pitch + dy * 0.006)); }
+      else { yaw -= dx * 0.008; pitch = Math.max(-0.35, Math.min(1.48, pitch + dy * 0.006)); }
       last = [e.clientX, e.clientY]; renderFrame();
       return;
     }
@@ -788,7 +802,17 @@ try {
   };
   view.onpointercancel = e => { ptrs.delete(e.pointerId); pinchDist = null; start = last = null; panning = false; };
   view.ondblclick = () => document.getElementById('front').click();
-  document.getElementById('front').onclick = () => { yaw = mode === 'box' ? 0 : mode === 'map' || mode === 'stock' ? 0.08 : 0.22; pitch = mode === 'box' ? 0.55 : 0.18; zoom = 1; panX = mode === 'map' ? panCenterX : 0; panY = 0; targetZ = mode === 'map' ? panCenterZ : 0; renderFrame(); };
+  document.getElementById('front').onclick = () => {
+    const baseYaw = mode === 'box' ? 0 : mode === 'map' || mode === 'stock' ? 0.08 : 0.22;
+    const turn = Math.PI * 2;
+    yaw = Math.round((yaw - baseYaw) / turn) * turn + baseYaw;
+    pitch = mode === 'box' ? 0.55 : 0.22; zoom = 1; panX = mode === 'map' ? panCenterX : 0; panY = 0; targetZ = mode === 'map' ? panCenterZ : 0; renderFrame();
+  };
+  document.getElementById('topView')?.addEventListener('click', () => {
+    const turn = Math.PI * 2;
+    yaw = Math.round(yaw / turn) * turn;
+    pitch = 1.42; zoom = 1; panX = mode === 'map' ? panCenterX : 0; panY = 0; targetZ = mode === 'map' ? panCenterZ : 0; renderFrame();
+  });
   document.getElementById('door').onclick = () => { open = !open; };
   document.getElementById('zoomIn').onclick = () => { setZoom(zoom * 1.2); renderFrame(); };
   document.getElementById('zoomOut').onclick = () => { setZoom(zoom / 1.2); renderFrame(); };
