@@ -1407,3 +1407,87 @@ HELIX.use('example-tools', (H) => {
   H.addTopic(/plasmid|cloning/i, ['Insert goes in the vector. Hope goes in the incubator.']);
   H.addClick('#fluoro-btn', ['Glow, little protein, glow.']);
 });
+
+HELIX.use('sequence-cores', (H, HX) => {
+  /* HELIX stays parked during intro/vault/card sequences, cycles orange -> blue -> green, and each core
+     emerges from a seed (inside out) or converges from separate blocks. Breach reactions still work.
+     Change live from the console: HELIX.seqCfg.style = 'converge'  (or 'seed') */
+  const CFG = HX.seqCfg = { style: 'seed', interval: 3500, emerge: 1.6 };
+  const ORDER = ['amber', 'blue', 'lab'], box = H.box, GL = H.GL;
+
+  /* no hopping around: cancel the roam movement and bobbing, park at the left edge (shake on breach stays) */
+  H.addStyle(`
+  .helix.helix.helix.roam { translate: none !important; left: 12px; }
+  .helix.roam .helix-core { animation: none !important; }`);
+
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;   /* parked only, no cycling */
+
+  let active = false, saved = 'amber', idx = 0, timer = 0, fx = null;
+
+  if (GL.ok) {
+    const { T, S, COL, eng, brain, dna } = GL.refs;
+    const groups = { amber: eng, blue: brain, lab: dna };
+    const gyro = eng.children.find(c => c.isGroup);
+    const lists = { amber: gyro ? gyro.children : [], blue: brain.children, lab: dna.children };
+    const base = new Map();
+    Object.values(lists).forEach(l => l.forEach(o => base.set(o, o.position.clone())));
+
+    const c = document.createElement('canvas'); c.width = c.height = 64;
+    const x = c.getContext('2d'), gr = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+    gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(.3, 'rgba(255,255,255,.5)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+    x.fillStyle = gr; x.fillRect(0, 0, 64, 64);
+    const seed = new T.Sprite(new T.SpriteMaterial({ map: new T.CanvasTexture(c), transparent: true, blending: T.AdditiveBlending, depthWrite: false, depthTest: false }));
+    seed.visible = false; S.add(seed);
+
+    let off = [], t0 = 0, lastMode = null;
+    fx = {
+      restart() { lastMode = null; },
+      settle() { Object.values(lists).forEach(l => l.forEach(o => o.position.copy(base.get(o)))); seed.visible = false; lastMode = null; }
+    };
+    GL.hooks.push((t, mode) => {
+      if (!active) return;
+      const now = performance.now() / 1000;
+      if (mode !== lastMode) {
+        lastMode = mode; t0 = now;
+        off = lists[mode].map(() => {
+          const a = Math.random() * 6.283, b = Math.random() * 2 - 1, s = Math.sqrt(1 - b * b), len = 2.2 + Math.random() * 1.4;
+          return new T.Vector3(Math.cos(a) * s * len, b * len, Math.sin(a) * s * len);
+        });
+      }
+      const p = Math.min(1, (now - t0) / CFG.emerge), e = 1 - (1 - p) ** 3, conv = CFG.style === 'converge', g = groups[mode];
+      g.visible = true;
+      g.scale.setScalar(conv ? 1 : Math.max(.001, e));            /* seed: grow from the centre; converge: full size, blocks fly in */
+      lists[mode].forEach((o, i) => o.position.copy(base.get(o)).addScaledVector(off[i], conv ? 1 - e : 0));
+      const k = Math.sin(Math.PI * p);
+      seed.visible = !conv && p < 1;
+      seed.scale.setScalar(.3 + 2.2 * k); seed.material.opacity = k; seed.material.color.copy(COL[mode]);
+    });
+  }
+
+  function applyMode(m) {
+    box.classList.toggle('blue', m === 'blue'); box.classList.toggle('lab', m === 'lab');
+    H.wake();
+  }
+  function begin() {
+    saved = H.mode(); idx = ORDER.indexOf(saved); active = true;
+    if (fx) fx.restart();
+    clearInterval(timer);
+    timer = setInterval(() => {
+      if (!active || box.classList.contains('alarm')) return;     /* hold the current core during a breach */
+      idx = (idx + 1) % ORDER.length; applyMode(ORDER[idx]);
+    }, CFG.interval);
+  }
+  function end() {
+    active = false; clearInterval(timer);
+    applyMode(saved);
+    if (fx) fx.settle();
+  }
+
+  let was = box.classList.contains('roam');
+  new MutationObserver(() => {
+    const now = box.classList.contains('roam');
+    if (now === was) return;
+    was = now; now ? begin() : end();
+  }).observe(box, { attributes: true, attributeFilter: ['class'] });
+  if (was) begin();
+});
