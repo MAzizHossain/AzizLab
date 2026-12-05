@@ -240,47 +240,53 @@
     g.shadowBlur = 0; g.fillStyle = '#ffd59a'; g.beginPath(); g.arc(0, 0, 3.5 * beat, 0, 7); g.fill();
   }
 
-  /* brain seen from the front: two mirrored, folded halves */
-  const HALF = [[2,-56],[20,-62],[42,-55],[58,-38],[65,-16],[63,6],[52,25],[34,35],[16,33],[3,24]];
-  const FOLDS = [
-    [[5,-44],[18,-50],[22,-36],[36,-42],[44,-30]], [[8,-24],[20,-30],[28,-18],[42,-22],[56,-12]],
-    [[4,-8],[16,-2],[24,-12],[34,0],[48,-4],[60,4]], [[10,10],[22,6],[26,18],[40,12],[52,18]],
-    [[6,22],[16,18],[24,28],[36,26]], [[30,-54],[34,-44],[48,-46]], [[52,-30],[44,-14],[52,-2]], [[12,-36],[6,-18],[14,-14]]
-  ];
-  function curve(pts) {
-    g.beginPath(); g.moveTo(...pts[0]);
-    for (let i = 1; i < pts.length - 1; i++) g.quadraticCurveTo(...pts[i], (pts[i][0] + pts[i + 1][0]) / 2, (pts[i][1] + pts[i + 1][1]) / 2);
-    g.lineTo(...pts[pts.length - 1]); g.stroke();
+  /* rotating 3D brain: thousands of surface points, shaded into folds */
+  const surface = [];
+  function blob(count, cx, cy, cz, rx, ry, rz, fold) {
+    for (let i = 0; i < count; i++) {
+      const v = 1 - 2 * (i + .5) / count, r = Math.sqrt(1 - v * v), a = i * 2.39996;
+      const nx = Math.cos(a) * r, ny = v, nz = Math.sin(a) * r;
+      const [crest, bump] = fold(nx, ny, nz);
+      surface.push([cx + nx * rx * bump, cy + ny * ry * bump * (ny > 0 ? .78 : 1), cz + nz * rz * bump, nx, ny, nz, crest]);
+    }
   }
+  const gyri = (x, y, z) => {                 /* winding ridges with narrow dark grooves */
+    const u = x * 7 + 1.7 * Math.sin(y * 6 + z * 3), v = y * 7 + 1.7 * Math.sin(z * 6 + x * 4), w = z * 7 + 1.7 * Math.sin(x * 6 + y * 3);
+    const f = Math.abs(Math.sin(u) + Math.sin(v) + Math.sin(w));
+    const crest = Math.min(1, f / .75);
+    return [crest, .93 + .09 * crest];
+  };
+  [-1, 1].forEach(side => blob(3600, 0, -8, side * 27, 76, 60, 29, (x, y, z) => gyri(x + side * .4, y, z)));
+  blob(900, -44, 40, 0, 30, 19, 38, (x, y) => { const c = Math.abs(Math.sin(y * 17)); return [c, .95 + .05 * c]; });
+  blob(500, -12, 52, 0, 12, 34, 12, () => [.6, 1]);
+
   function mind(t, beat) {
     hud(t, 212);
-    g.save(); g.scale(1.08 * beat, 1.08 * beat); g.lineCap = 'round'; g.lineJoin = 'round';
-    g.shadowColor = '#3d8bff'; g.shadowBlur = 14;
-    [1, -1].forEach(side => {
-      g.save(); g.scale(side, 1);
-      g.beginPath(); g.moveTo(...HALF[0]);
-      for (let i = 1; i < HALF.length - 1; i++) g.quadraticCurveTo(...HALF[i], (HALF[i][0] + HALF[i + 1][0]) / 2, (HALF[i][1] + HALF[i + 1][1]) / 2);
-      g.lineTo(...HALF[HALF.length - 1]); g.closePath();
-      g.fillStyle = 'rgba(40,80,220,.28)'; g.fill();
-      g.strokeStyle = '#8fc8ff'; g.lineWidth = 2; g.stroke();
-      g.strokeStyle = 'rgba(150,190,255,.9)'; g.lineWidth = 1.7; FOLDS.forEach(curve);
-      g.restore();
-    });
-    g.strokeStyle = '#8fc8ff'; g.lineWidth = 2;
-    curve([[-8,28],[-6,44],[2,56],[12,60]]); curve([[8,28],[9,42],[16,52]]);
-    FOLDS.slice(0, 5).forEach((f, i) => {                  /* synapse sparks */
-      const [x, y] = f[2];
-      g.fillStyle = `rgba(235,225,255,${.35 + .65 * Math.abs(Math.sin(t * (talking ? 7 : 1.6) + i * 2))})`;
-      g.beginPath(); g.arc(i % 2 ? -x : x, y, 2.4, 0, 7); g.fill();
-    });
+    const yaw = .25 + .75 * Math.sin(t * .35), co = Math.cos(yaw), si = Math.sin(yaw);
+    g.save(); g.scale(beat, beat); g.globalCompositeOperation = 'source-over';
+    surface.map(([x, y, z, nx, ny, nz, crest]) => [x * co - z * si, y, x * si + z * co, nx * si + nz * co, nx * co - nz * si, ny, crest])
+      .filter(q => q[3] > -.12)
+      .sort((a, b) => a[2] - b[2])
+      .forEach(([x, y, , front, side, ny, crest]) => {
+        const rim = 1 - Math.max(0, front);
+        const light = 8 + crest * (30 + 22 * Math.max(0, -ny * .7 - side * .4 + front * .3)) + rim * rim * 26;
+        g.fillStyle = `hsl(${218 + 20 * side},90%,${light}%)`;
+        g.fillRect(x - 1.2, y - 1.2, 2.5, 2.5);
+      });
+    g.globalCompositeOperation = 'lighter';
+    for (let k = 0; k < (talking ? 16 : 7); k++) {             /* thoughts sparking */
+      const q = surface[(k * 977 + Math.floor(t * 1.5 + k * .37) * 613) % 7200];
+      const front = q[3] * si + q[5] * co, life = (t * 1.5 + k * .37) % 1;
+      if (front < .2) continue;
+      const x = q[0] * co - q[2] * si, glow = g.createRadialGradient(x, q[1], 0, x, q[1], 8);
+      glow.addColorStop(0, `rgba(235,240,255,${Math.sin(life * Math.PI)})`); glow.addColorStop(1, 'rgba(150,120,255,0)');
+      g.fillStyle = glow; g.beginPath(); g.arc(x, q[1], 8, 0, 7); g.fill();
+    }
     g.restore();
-    [[-.18, .8], [.2, -.6], [0, 1.1]].forEach(([tilt, speed], i) => {   /* orbits */
-      g.strokeStyle = 'rgba(120,150,255,.75)'; g.lineWidth = 1.2;
-      g.beginPath(); g.ellipse(0, 0, 100, 17 + i * 6, tilt, 0, 7); g.stroke();
-      const a = t * speed + i * 2, x = Math.cos(a) * 100, y = Math.sin(a) * (17 + i * 6);
-      g.fillStyle = '#fff'; g.shadowColor = '#9d7bff'; g.shadowBlur = 12; g.beginPath();
-      g.arc(x * Math.cos(tilt) - y * Math.sin(tilt), x * Math.sin(tilt) + y * Math.cos(tilt), 2.8, 0, 7); g.fill(); g.shadowBlur = 0;
-    });
+    g.strokeStyle = 'rgba(130,160,255,.55)'; g.lineWidth = 1;     /* one orbit */
+    g.beginPath(); g.ellipse(0, 4, 100, 24, -.16, 0, Math.PI); g.stroke();
+    const a = (t * .8) % Math.PI, ox = Math.cos(a) * 100, oy = Math.sin(a) * 24;
+    g.fillStyle = '#fff'; g.beginPath(); g.arc(ox * .987 + oy * .159, 4 - ox * .159 + oy * .987, 2.5, 0, 7); g.fill();
   }
 
   function bench(t, beat) {                                /* rotating DNA double helix */
@@ -573,6 +579,14 @@
     catch (e) { if (id === job) write(e.name === 'TypeError' || e.name === 'TimeoutError' ? 'Could not reach or read the service. Try again later.' : e.message); }
     if (id === job) say('Done.');
   }
+  const ASKED = /\b(who|what) (are|r) (you|u)\b|your (full )?name|stands? for|abbreviation|acronym|introduce (yourself|urself)|what( is|'s)? helix/i;
+  box.addEventListener('submit', e => {
+    if (!ASKED.test(input.value)) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    input.value = ''; quiet = Date.now() + 30000; out.textContent = '';
+    say(who());
+  }, true);
+
   box.addEventListener('submit', e => {
     if (!isLab()) return;
     e.preventDefault(); e.stopPropagation();
@@ -590,7 +604,7 @@
     wake();
   }
   function introduce() {
-    say(who() + ' Check important results.');
+    say(hail());
     out.textContent = HELP;
   }
   let saved = null;
@@ -601,7 +615,7 @@
     const next = MODES[(MODES.indexOf(isLab() ? 'lab' : isMind() ? 'blue' : 'amber') + 1) % 3];
     setMode(next); show();
     if (next === 'lab') { clearTimeout(timer); introduce(); }
-    else say(who());
+    else say(hail());
   });
 
   const nameTag = box.querySelector('.helix-name');
@@ -659,13 +673,27 @@
   label();
   const who = () => { const [, long, about] = IDS[mode()]; return `HELIX: ${long}. ${about}`; };
 
+  const AGAIN = {
+    amber: ['Engineered mode. You again.', 'Gears back online. Mostly.', 'Rebooted. Learned nothing.'],
+    blue: ['Neural mode. Where was I?', 'I am back. Part of me never left.', 'Thinking again. Apologies in advance.'],
+    lab: ['Professional mode ready. How may I assist?']
+  };
+  let met = [];
+  try { met = JSON.parse(sessionStorage.getItem('helix.met')) || []; } catch (e) {}
+  function hail() {
+    const m = mode();
+    if (met.includes(m)) return deal(AGAIN[m]);
+    met.push(m);
+    try { sessionStorage.setItem('helix.met', JSON.stringify(met)); } catch (e) {}
+    return who() + (m === 'lab' ? ' Check important results.' : '');
+  }
   /* start once the intro has finished */
   function start() {
     hello.textContent = greeting();
     if (dismissed) return;
     show();
     if (isLab()) return introduce();
-    say(owner ? 'All systems nominal. Mostly.' : who());
+    say(owner ? 'All systems nominal. Mostly.' : hail());
   }
   if (!document.body.classList.contains('pre')) start();
   else new MutationObserver((m, o) => {
