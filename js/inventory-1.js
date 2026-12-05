@@ -1307,8 +1307,30 @@ window.pickStockItem3D = (kind, item) => {
       ctx.fillStyle=r.id===selectedId?'rgba(255,43,214,.22)':'rgba(20,34,58,.82)'; ctx.strokeStyle=r.id===selectedId?'#ff2bd6':'#4cc9ff'; ctx.lineWidth=r.id===selectedId?3:2; ctx.fill(); ctx.stroke();
       ctx.fillStyle='#e6f0ff'; ctx.font='600 12px ui-monospace,Consolas,monospace'; ctx.textAlign='center'; ctx.textBaseline='middle';
       ctx.fillText(r.name||'Room',cx,cz-7); ctx.font='10px ui-monospace,Consolas,monospace'; ctx.fillStyle='#8fa3bf'; ctx.fillText(`${r.w} × ${r.d} m`,cx,cz+9);
+      /* Local N / E / S / W wall labels inside the room so rotated walls stay unambiguous */
+      ctx.font='700 10px ui-monospace,Consolas,monospace';
+      for (const [side, lx, lz] of [['N',0,-r.d/2],['E',r.w/2,0],['S',0,r.d/2],['W',-r.w/2,0]]) {
+        const wPos=point(r,lx,lz), nVec=vector(r,lx===0?0:-Math.sign(lx),lz===0?0:-Math.sign(lz));
+        const [wx,wy]=px(wPos);
+        ctx.fillStyle=side==='N'?'#4cc9ff':'rgba(230,240,255,.72)';
+        ctx.fillText(side, wx+nVec.x*11, wy+nVec.z*11);
+      }
     });
     drawSnapPreview(); drawLinks();
+    /* Global Compass Rose (top-right) */
+    {
+      const rx = W - 44, ry = 44, rr = 22;
+      ctx.save();
+      ctx.fillStyle = 'rgba(6,12,24,.88)'; ctx.strokeStyle = 'rgba(76,201,255,.45)'; ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.arc(rx, ry, rr, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.strokeStyle = 'rgba(143,163,191,.4)';
+      ctx.beginPath(); ctx.moveTo(rx - 10, ry); ctx.lineTo(rx + 10, ry); ctx.moveTo(rx, ry - 10); ctx.lineTo(rx, ry + 10); ctx.stroke();
+      ctx.fillStyle = '#4cc9ff'; ctx.beginPath(); ctx.moveTo(rx, ry - 13); ctx.lineTo(rx - 4, ry - 3); ctx.lineTo(rx + 4, ry - 3); ctx.closePath(); ctx.fill();
+      ctx.font = '700 10px ui-monospace,Consolas,monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#4cc9ff'; ctx.fillText('N', rx, ry - 18);
+      ctx.fillStyle = '#8fa3bf'; ctx.fillText('S', rx, ry + 17); ctx.fillText('E', rx + 16, ry); ctx.fillText('W', rx - 16, ry);
+      ctx.restore();
+    }
     const selected=roomById(selectedId), angle=selected?Math.round((poseOf(selected).rot||0)*180/Math.PI):0;
     rotation.value=String(Math.max(-180,Math.min(180,angle))); rotationLabel.textContent=`${angle}°`;
     $('assemblyInfo').textContent=selected?`${selected.name} · centre (${poseOf(selected).x.toFixed(2)} m, ${poseOf(selected).z.toFixed(2)} m) · ${angle}°`:'Select a room to move or rotate it.';
