@@ -1,3 +1,11 @@
+/* NOTES FOR AI AGENTS / FUTURE EDITORS
+   - Do NOT rewrite or regenerate this whole file. Search for the section you need and change only those lines.
+   - Sections are marked "/* ===== name ===== *\/": shared helpers (top, unmarked), Tabs,
+     1. DNA Expression, 2. CRISPR-Cas9, 3. Petri Dish, 4. Zebrafish, 5. Phage.
+   - Each numbered section is its own IIFE; shared globals are `fluoro`, `aa()`, `translate()`.
+   - Element IDs are defined in experiments.html; keep both files in sync.
+   - Specimen Chamber lives in visual-lab.js / visual-lab.css, not here.
+*/
 const CODE = 'FFLLSSSSYY**CC*WLLLLPPPPHHQQRRRRIIIMTTTTNNKKSSRRVVVVAAAADDEEGGGG';
 const AA_NAME = { A:'Ala', C:'Cys', D:'Asp', E:'Glu', F:'Phe', G:'Gly', H:'His', I:'Ile', K:'Lys', L:'Leu', M:'Met', N:'Asn', P:'Pro', Q:'Gln', R:'Arg', S:'Ser', T:'Thr', V:'Val', W:'Trp', Y:'Tyr', '*':'Stop' };
 const aa = (seq, i) => i * 3 + 2 < seq.length ? AA_NAME[CODE[[0,1,2].reduce((n,j)=>n*4+'TCAG'.indexOf(seq[i*3+j]),0)]] : '';
@@ -46,7 +54,7 @@ document.querySelectorAll('.tab').forEach(t => {
       return `<button type="button" data-k="${k}" class="${seq[k] === ref[k] ? '' : 'mut'}">${seq[k]}</button>`;
     }).join('') + `<span>${aa(seq, i)}</span></div>`).join('');
     const mrna = seq.replace(/T/g, 'U'), pep = translate(seq);
-    out.innerHTML = `<div><b>Template DNA (5′→3′):</b> <span class="hl">${seq}</span> (${seq.length} nt)</div>` +
+    out.innerHTML = `<div><b>Coding (sense) DNA (5′→3′):</b> <span class="hl">${seq}</span> (${seq.length} nt)</div>` +
       `<div><b>mRNA Transcript:</b> <span class="warn">5′-${mrna}-3′</span></div>` +
       `<div><b>Polypeptide:</b> <span class="ok">${pep.length ? pep.join(' – ') + ` (${pep.length} aa)` : 'No valid Met start codon'}</span></div>`;
   }
@@ -126,10 +134,11 @@ document.querySelectorAll('.tab').forEach(t => {
   const inp = document.getElementById('cr-seq'), pamList = document.getElementById('pam-list'), out = document.getElementById('cr-out');
   const cv = document.getElementById('cr-cv'), ctx = cv.getContext('2d');
   const orig = inp.value;
+  const LOCUS_MAX = 120; /* keep equal to maxlength of #cr-seq in the HTML */
   let seq = orig, pams = [], sel = 0, cleaved = false, cutPos = -1, statusTxt = 'Select a PAM site and cleave with Cas9 RNP.';
 
   function scan() {
-    seq = inp.value.toUpperCase().replace(/[^ATGC]/g, '').slice(0, 64);
+    seq = inp.value.toUpperCase().replace(/[^ATGC]/g, '').slice(0, LOCUS_MAX);
     inp.value = seq; pams = []; cleaved = false; cutPos = -1;
     for (let i = 20; i <= seq.length - 3; i++) {
       if (seq[i + 1] === 'G' && seq[i + 2] === 'G') pams.push(i);
@@ -142,6 +151,7 @@ document.querySelectorAll('.tab').forEach(t => {
     pamList.innerHTML = pams.length
       ? pams.map((p, idx) => `<button type="button" class="pam-chip ${idx === sel ? 'active' : ''}" data-i="${idx}">PAM @ ${p + 1} (${seq.slice(p, p + 3)})</button>`).join('')
       : '<span style="color:var(--warn);font:12px monospace">No 5′-NGG-3′ PAM found after pos 20.</span>';
+    out.innerHTML = `<div>${statusTxt}</div>`;
     if (sel >= 0) {
       const p = pams[sel], sgrna = seq.slice(p - 20, p).replace(/T/g, 'U');
       out.innerHTML = `<div><b>Target sgRNA (20 nt):</b> <span class="hl">5′-${sgrna}-3′</span> | <b>PAM:</b> <span class="ok">${seq.slice(p, p + 3)}</span></div><div>${statusTxt}</div>`;
@@ -165,13 +175,15 @@ document.querySelectorAll('.tab').forEach(t => {
     const del = 1 + Math.floor(Math.random() * 3);
     seq = seq.slice(0, cutPos) + seq.slice(cutPos + del);
     inp.value = seq; cleaved = false;
-    statusTxt = `NHEJ repair introduced a ${del}-bp deletion (frameshift knockout).`;
+    const effect = del % 3 ? 'frameshift, likely knockout' : 'in-frame deletion, protein may keep some function';
+    statusTxt = `NHEJ repair introduced a ${del}-bp deletion (${effect}).`;
     scan();
   });
   document.getElementById('cr-hdr').addEventListener('click', () => {
     if (!cleaved) return;
     const donor = 'ATGGTGAGCAAG';
-    seq = (seq.slice(0, cutPos) + donor + seq.slice(cutPos)).slice(0, 64);
+    if (seq.length + donor.length > LOCUS_MAX) { statusTxt = `Insert would exceed ${LOCUS_MAX} nt. Restore the locus first.`; renderPams(); return; }
+    seq = seq.slice(0, cutPos) + donor + seq.slice(cutPos);
     inp.value = seq; cleaved = false;
     statusTxt = `HDR knocked in donor tag (${donor}) cleanly at the cut site!`;
     scan();
@@ -217,7 +229,8 @@ document.querySelectorAll('.tab').forEach(t => {
   const cv = document.getElementById('petri'), ctx = cv.getContext('2d');
   const out = document.getElementById('petri-out');
   let tool = 'seed';
-  const colonies = [], discs = [];
+  const colonies = [], discs = [], seeded = new Set();
+  const PX_PER_MM = 412 / 90; /* 90 mm plate drawn with radius 206 px */
   const STRAINS = {
     ecoli:   { name: 'E. coli (GFP+)', col: '#5ee6a8', fcol: '#39ff88', sens: { AMP: 95, KAN: 78, CIP: 115, CTL: 0 } },
     saureus: { name: 'S. aureus (mCherry+)', col: '#ff9ebb', fcol: '#ff4d6d', sens: { AMP: 60, KAN: 92, CIP: 105, CTL: 0 } },
@@ -237,6 +250,7 @@ document.querySelectorAll('.tab').forEach(t => {
     if (!insidePlate(x, y)) return;
     if (tool === 'seed') {
       const st = document.getElementById('strain-sel').value;
+      seeded.add(st);
       for (let i = 0; i < 4; i++) {
         const cx = x + (Math.random() - .5) * 18, cy = y + (Math.random() - .5) * 18;
         if (insidePlate(cx, cy)) colonies.push({ x: cx, y: cy, r: 2, maxR: 7 + Math.random() * 8, st });
@@ -250,6 +264,7 @@ document.querySelectorAll('.tab').forEach(t => {
 
   document.getElementById('petri-lawn').addEventListener('click', () => {
     const st = document.getElementById('strain-sel').value;
+    seeded.add(st);
     for (let i = 0; i < 95; i++) {
       const a = Math.random() * 6.283, rad = Math.sqrt(Math.random()) * 185;
       colonies.push({ x: 220 + Math.cos(a) * rad, y: 220 + Math.sin(a) * rad, r: 2, maxR: 6 + Math.random() * 6, st });
@@ -257,14 +272,18 @@ document.querySelectorAll('.tab').forEach(t => {
     updateReadout();
   });
 
-  document.getElementById('petri-clear').addEventListener('click', () => { colonies.length = 0; discs.length = 0; updateReadout(); });
+  document.getElementById('petri-clear').addEventListener('click', () => { colonies.length = 0; discs.length = 0; seeded.clear(); updateReadout(); });
 
   function updateReadout() {
+    /* sens = zone RADIUS in px; Kirby-Bauer reports DIAMETER. Values are illustrative, not CLSI data. */
     const summary = discs.map(d => {
-      const mm = d.ab === 'CTL' ? 0 : Math.round((Math.max(...Object.values(STRAINS).map(s => s.sens[d.ab])) / 4.5));
-      return `${d.ab} (~${mm} mm zone)`;
+      const zones = [...seeded].map(k => {
+        const r = STRAINS[k].sens[d.ab];
+        return `${STRAINS[k].name}: ${r ? Math.round(2 * r / PX_PER_MM) + ' mm' : 'no zone'}`;
+      }).join('; ');
+      return `${d.ab} [${zones || 'no strain seeded'}]`;
     }).join(', ');
-    out.innerHTML = `<div><b>Colonies:</b> ${colonies.length} | <b>Discs:</b> ${discs.length ? summary : 'None'}</div>` +
+    out.innerHTML = `<div><b>Colonies:</b> ${colonies.length} | <b>Discs (simulated zone diameter):</b> ${discs.length ? summary : 'None'}</div>` +
       `<div>Colonies grow unless inhibited inside an antibiotic diffusion halo.</div>`;
   }
 
@@ -300,10 +319,13 @@ document.querySelectorAll('.tab').forEach(t => {
 
     /* antibiotic discs & subtle diffusion halos */
     for (const d of discs) {
-      if (d.ab !== 'CTL') {
-        ctx.strokeStyle = 'rgba(76,201,255,.22)'; ctx.setLineDash([4, 4]);
-        ctx.beginPath(); ctx.arc(d.x, d.y, 92 * d.t, 0, 6.283); ctx.stroke();
-        ctx.setLineDash([]);
+      /* one dashed ring per seeded strain, at that strain's real inhibition radius */
+      for (const k of seeded) {
+        const r = STRAINS[k].sens[d.ab] * d.t;
+        if (!r) continue;
+        ctx.strokeStyle = STRAINS[k].col; ctx.globalAlpha = .45; ctx.setLineDash([4, 4]);
+        ctx.beginPath(); ctx.arc(d.x, d.y, r, 0, 6.283); ctx.stroke();
+        ctx.setLineDash([]); ctx.globalAlpha = 1;
       }
       ctx.fillStyle = '#e6f0ff'; ctx.beginPath(); ctx.arc(d.x, d.y, 12, 0, 6.283); ctx.fill();
       ctx.fillStyle = '#04070d'; ctx.font = 'bold 9px ui-monospace, Consolas, monospace'; ctx.textAlign = 'center';
