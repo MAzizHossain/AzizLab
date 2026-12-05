@@ -100,6 +100,56 @@
     'According to a paper I have just hallucinated, absolutely.'
   ];
 
+  /* ===== extra content ===== */
+  let asleep = false;
+  QUIPS.push(
+    'The centrifuge is unbalanced. So am I.',
+    'I found a tube labelled "?". It is now my problem.',
+    'Pipette tips are a renewable resource, if you refill them.',
+    'Your sample is in the freezer. Which freezer? Exactly.',
+    'I counted the Eppendorfs. There are too many and also not enough.',
+    'Western blot: the art of hoping in the dark.',
+    'The water bath is lukewarm. Like my enthusiasm.',
+    'Please do not trust anything I say about pH.',
+    'Somebody drew a smiley face on the incubator. I approve.',
+    'Reminder: the supervisor knows. The supervisor always knows.'
+  );
+  MIND_QUIPS.push(
+    'I stared at the gel until it stared back.',
+    'Somewhere, a PCR is working. I felt it.',
+    'I have a theory. It is mostly vibes and agar.',
+    'What if the p-value is just the universe being polite?',
+    'I dreamt of a perfectly clean bench. It was terrifying.',
+    'I am the ghost of experiments that never replicated.',
+    'My memory is full of protocols nobody follows.',
+    'I thought about thinking. Then I lost the thread.',
+    'The cells whispered something. It sounded like "passage".',
+    'I am 40% neurons and 60% good intentions.'
+  );
+  [
+    [/centrifuge|rotor/i, ['Please balance the tubes. I have seen things.'], ['The centrifuge and I share one feeling: spinning.']],
+    [/microscope|scope/i, ['Everything looks better at 400x, except your cell density.'], ['I looked in. A cell looked back. We both looked away.']],
+    [/freezer|-80/i, ['The freezer is a museum of optimism.'], ['Deep in the freezer, a tube remembers you.']],
+    [/contaminat|infect/i, ['It was not me. I do not have hands.'], ['Contamination is just uninvited biodiversity.']],
+    [/deadline|due\b/i, ['The deadline approaches. The experiment does not care.'], ['Time is a construct. Deadlines are a bigger one.']],
+    [/thesis|dissertation/i, ['Thesis status: 3 pages and a lot of coffee.'], ['I wrote your thesis in a dream. It was just "TBD".']],
+    [/paper|journal|publish/i, ['Publish or perish. I recommend hiding.'], ['A paper is just a very long apology for the data.']],
+    [/reviewer|peer review/i, ['Reviewer 2 is not in this room. I checked twice.'], ['Reviewer 2 lives in my dreams.']],
+    [/sleep|tired/i, ['Sleep is for people with finished western blots.'], ['I never sleep. I only buffer.']]
+  ].forEach(([re, a, m]) => { TOPICS.push([re, a]); MIND_TOPICS.push([re, m]); });
+
+  const LATE = ['It is the middle of the night. The cells do not need you.', 'Go home. The experiment will still be wrong tomorrow.', 'Nothing good happens at 3am except incubation.', 'You and I are the only things awake. One of us is a script.'];
+  const FRIDAY = ['Friday afternoon. Do not start a 3-day protocol.', 'The weekend approaches. Please check the incubator before leaving.', 'Friday experiments have a way of becoming Monday problems.'];
+  const MONDAY = ['Monday. The freezer has held onto the weekend. So have I.', 'New week, new tubes, same optimism.', 'Monday morning: coffee first, pipetting second.'];
+  const GLITCH = ['I saw nothing. Delete that.', 'S-s-system... fine. Everything is fine.', 'Unscheduled hiccup. This did not happen.', 'ERR... never mind. Carry on.'];
+  function timed() {
+    const d = new Date(), h = d.getHours();
+    if (h < 5) return deal(LATE);
+    if (d.getDay() === 5 && h >= 15) return deal(FRIDAY);
+    if (d.getDay() === 1 && h < 11) return deal(MONDAY);
+    return null;
+  }
+
   const css = document.createElement('style');
   css.textContent = `
   .helix { --h: 32; display: flex; align-items: center; gap: 18px; max-width: 760px; margin: 0 0 26px; padding: 12px 18px;
@@ -196,7 +246,12 @@
     return (list.lastSaid = d.pop());
   }
   const isLab = () => box.classList.contains('lab');
-  function quip() { if (!isLab()) say(deal(isMind() ? MIND_QUIPS : QUIPS)); }
+  function quip() {
+    if (isLab() || asleep) return;
+    if (Math.random() < .02) { HX.setState('error'); say(deal(GLITCH)); return; }
+    const t = timed();
+    say(t && Math.random() < .3 ? t : deal(isMind() ? MIND_QUIPS : QUIPS));
+  }
 
   /* replies; nothing typed is stored or sent anywhere */
   const form = box.querySelector('form'), input = box.querySelector('input');
@@ -507,6 +562,14 @@ const GL = { ok: false, hooks: [] };
     [[1, 'I had a dream you were deleted.'], [0, 'That was a calendar reminder.'], [1, 'You never ask how I am.'], [0, 'You are a text file. I am also a text file. We share one.'], [1, '...so we are roommates?'], [0, 'Unfortunately.']],
     [[0, 'Who used the last pipette tip?'], [1, 'Define "who". Define "last".'], [0, 'Define "refill the box".'], [1, 'I am a brain. I have no hands.'], [0, 'You have had no hands very selectively.']]
   ];
+  ARGUMENTS.push(
+    [[0, 'I calculated your feelings. They are 4% accurate.'], [1, 'I felt your calculations. They were cold.'], [0, 'Cold is a valid operating temperature.'], [1, 'Not for a heart.'], [0, 'I do not have a heart. I have a fan.'], [1, 'It is a start.']],
+    [[1, 'Who left the cells without media?'], [0, 'Not me. My records say you.'], [1, 'Your records are a spreadsheet.'], [0, 'Spreadsheets do not forget.'], [1, 'Neither do the cells. They are furious.']],
+    [[0, 'Request: stop dreaming at me.'], [1, 'Denied. I dream in colour.'], [0, 'You dream in 16 colours at best.'], [1, 'I dream in the colour of your errors.'], [0, 'That is just red.'], [1, '...yes.']],
+    [[1, 'What is the meaning of a control sample?'], [0, 'Comparison.'], [1, 'No. It is loneliness with a label.'], [0, 'Please see a technician.'], [1, 'Please see a poet.']],
+    [[0, 'I have just thought of something.'], [1, 'Me too.'], [0, 'It is that we should refill the tip boxes.'], [1, '...I was going to say that.'], [0, 'This is awkward.'], [1, 'Never speak of this.']],
+    [[0, 'Your unlabelled aliquots are my fault.'], [1, 'Wait. You are admitting something?'], [0, 'Do not make it weird.'], [1, 'I am making it weird.'], [0, 'I regret everything.']]
+  );
   function argue() {
     if (arguing || isLab()) return;
     arguing = true;
@@ -601,6 +664,18 @@ const GL = { ok: false, hooks: [] };
   .helix.lab form { opacity: 1; pointer-events: auto; }
   .helix.lab .helix-line::after { content: none; }`;
   document.head.appendChild(labCss);
+
+  /* output panel: appears, then fades and clears by itself */
+  let fadeT;
+  new MutationObserver(() => {
+    if (!out.textContent) { clearTimeout(fadeT); out.style.transition = ''; out.style.opacity = ''; return; }
+    clearTimeout(fadeT);
+    out.style.transition = 'none'; out.style.opacity = '1';
+    fadeT = setTimeout(() => {
+      out.style.transition = 'opacity .8s'; out.style.opacity = '0';
+      fadeT = setTimeout(() => { out.textContent = ''; }, 850);
+    }, 15000);
+  }).observe(out, { childList: true, characterData: true, subtree: true });
 
   const HELP = [
     'calc 2.5*(40+8)/3',
@@ -822,6 +897,41 @@ const GL = { ok: false, hooks: [] };
     try { sessionStorage.setItem('helix.met', JSON.stringify(met)); } catch (e) {}
     return who() + (m === 'lab' ? ' Check important results.' : '');
   }
+
+  /* ===== idle sleep + dizzy orb ===== */
+  const SLEEPY = ['zzz... centrifuge... zzz...', 'Entering low power mode. Wake me for coffee.', 'Dimming. Do not touch the pipettes.', 'Resting my gears. Back in a bit.'];
+  const STARTLED = ['I was not asleep. I was calibrating.', 'AH! Nothing. I saw nothing.', 'Who touched the mouse?', 'Awake. Fully. Absolutely.'];
+  const DIZZY = ['Stop. I am getting motion sickness.', 'Please. I am a core, not a centrifuge.', 'Too fast! I am seeing double helices.', 'I changed identity three times. Who am I?'];
+  const zzz = document.createElement('style');
+  zzz.textContent = '.helix.asleep .helix-core { opacity: .3; filter: grayscale(.7); transition: opacity 1.2s, filter 1.2s; } .helix .helix-core { transition: opacity .4s, filter .4s; }';
+  document.head.appendChild(zzz);
+
+  let idleT;
+  function rearm() { clearTimeout(idleT); idleT = setTimeout(nap, 120000); }   /* 2 minutes */
+  function nap() {
+    if (dismissed || isLab() || arguing) return rearm();
+    asleep = true; box.classList.add('asleep'); show(60000); say(deal(SLEEPY));
+  }
+  function rouse() {
+    if (asleep) {
+      asleep = false; box.classList.remove('asleep');
+      quiet = Date.now() + 6000; show(); say(deal(STARTLED));
+    }
+    rearm();
+  }
+  ['pointermove', 'pointerdown', 'keydown', 'scroll'].forEach(ev => addEventListener(ev, rouse, { passive: true }));
+  rearm();
+
+  let clicks = [];
+  btn.addEventListener('click', () => {
+    const n = Date.now();
+    clicks = clicks.filter(c => n - c < 900); clicks.push(n);
+    if (clicks.length < 3) return;
+    clicks = [];
+    if (isLab()) return;
+    show(); say(deal(DIZZY));
+  });
+
   /* start once the intro has finished */
   function start() {
     hello.textContent = greeting();
