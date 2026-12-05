@@ -63,3 +63,7 @@
   /* Slider rows (phage MOI/burst, PCR cycles) */
   .lbl { font: 11px/1 ui-monospace, Consolas, monospace; letter-spacing: .12em; color: var(--steel); text-transform: uppercase; }
   input[type="range"] { accent-color: var(--cyan); }
+
+  /* Disabled buttons (Cloning Bench send) */
+  .btn:disabled { opacity: .4; cursor: not-allowed; }
+  .btn:disabled:hover { color: var(--steel); border-color: var(--line); }
