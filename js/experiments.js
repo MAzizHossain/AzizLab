@@ -319,12 +319,15 @@ document.querySelectorAll('.tab').forEach(t => {
   const cv = document.getElementById('fish-cv'), ctx = cv.getContext('2d');
   const out = document.getElementById('fish-out'), lineSel = document.getElementById('zf-line'), lblBtn = document.getElementById('zf-labels');
   const W = cv.width, H = cv.height;
+  /* Swimming speed (px/s): tune these */
+  const CRUISE_MIN = 35, CRUISE_RANGE = 15, FEED_BOOST = 3;
+  let last = 0;
   const fish = [], food = [], ripples = [];
   let eaten = 0, showLabels = true;
 
   function addFish(tag = lineSel.value) {
     const patches = Array.from({ length: 4 }, () => ({ x: -12 + Math.random() * 26, y: -4 + Math.random() * 8, r: 2 + Math.random() * 2.8 }));
-    fish.push({ x: 80 + Math.random() * (W - 160), y: 70 + Math.random() * (H - 140), a: Math.random() * 6.28, v: 78 + Math.random() * 25, tag, patches, t: Math.random() * 6 });
+    fish.push({ x: 80 + Math.random() * (W - 160), y: 70 + Math.random() * (H - 140), a: Math.random() * 6.28, v: CRUISE_MIN + Math.random() * CRUISE_RANGE, boost: 1, tag, patches, t: Math.random() * 6 });
   }
   function seed() {
     fish.length = 0; food.length = 0; ripples.length = 0; eaten = 0;
@@ -358,8 +361,9 @@ document.querySelectorAll('.tab').forEach(t => {
     ripples.push({ x, y, r: 4, a: 1 }); updateOut();
   });
 
-  function frame() {
-    const dt = 0.016;
+  function frame(now = 0) {
+    /* real elapsed time, so speed is the same on 60 Hz and 120 Hz screens */
+    const dt = Math.min(0.05, last ? (now - last) / 1000 : 0.016); last = now;
     ctx.fillStyle = fluoro ? '#010402' : '#030812'; ctx.fillRect(0, 0, W, H);
     for (let i = ripples.length - 1; i >= 0; i--) {
       const rp = ripples[i]; rp.r += 35 * dt; rp.a -= dt * .9;
@@ -373,20 +377,23 @@ document.querySelectorAll('.tab').forEach(t => {
       ctx.beginPath(); ctx.arc(f.x, f.y, 4, 0, 6.283); ctx.fill();
     }
     for (const o of fish) {
-      o.t += dt;
+      /* speed up quickly when food appears, slow down gently afterwards */
+      o.boost += ((food.length ? FEED_BOOST : 1) - o.boost) * Math.min(1, dt * (food.length ? 4 : 1.5));
+      o.t += dt * (0.4 + 0.4 * o.boost); /* tail beats faster when swimming faster */
       if (food.length) {
         let best = food[0], bd = Math.hypot(best.x - o.x, best.y - o.y);
         for (const f of food) { const d = Math.hypot(f.x - o.x, f.y - o.y); if (d < bd) { bd = d; best = f; } }
         let diff = Math.atan2(best.y - o.y, best.x - o.x) - o.a;
         while (diff > Math.PI) diff -= 6.283; while (diff < -Math.PI) diff += 6.283;
         o.a += diff * Math.min(1, dt * 5);
-        o.x += Math.cos(o.a) * o.v * 1.65 * dt; o.y += Math.sin(o.a) * o.v * 1.65 * dt;
+        o.x += Math.cos(o.a) * o.v * o.boost * dt; o.y += Math.sin(o.a) * o.v * o.boost * dt;
         if (bd < 20) { food.splice(food.indexOf(best), 1); eaten++; updateOut(); }
       } else {
         o.a += (Math.random() - .5) * .06;
-        o.x += Math.cos(o.a) * o.v * dt; o.y += Math.sin(o.a) * o.v * dt;
-        if (o.x < 36 || o.x > W - 36) o.a = Math.PI - o.a;
-        if (o.y < 30 || o.y > H - 30) o.a = -o.a;
+        o.x += Math.cos(o.a) * o.v * o.boost * dt; o.y += Math.sin(o.a) * o.v * o.boost * dt;
+        /* turn back toward the tank and clamp, so fish cannot jitter along a wall */
+        if (o.x < 36 || o.x > W - 36) { o.a = Math.PI - o.a; o.x = Math.max(36, Math.min(W - 36, o.x)); }
+        if (o.y < 30 || o.y > H - 30) { o.a = -o.a; o.y = Math.max(30, Math.min(H - 30, o.y)); }
       }
       const tag = o.tag, isWT = tag === 'wt';
       const tagCol = tag.includes('GFP') ? '#39ff88' : tag.includes('mCh') ? '#ff4d6d' : tag.includes('CFP') ? '#4cc9ff' : '#ffd447';
@@ -427,7 +434,7 @@ document.querySelectorAll('.tab').forEach(t => {
     }
     requestAnimationFrame(frame);
   }
-  frame();
+  requestAnimationFrame(frame);
 })();
 
 /* ===== 5. Phage Lysis Micro-Arena ===== */
