@@ -155,7 +155,7 @@
   .inspector b { color: var(--cyan); font-weight: 500; }
 
   /* ---------- box coordinate grid ---------- */
-  .coord-grid { display: grid; gap: 4px; align-items: stretch; }
+  .coord-grid { display: grid; gap: 4px; align-items: stretch; user-select: none; -webkit-user-select: none; }
   .coord-hdr {
     display: grid; place-items: center;
     font: 10px/1 ui-monospace, Consolas, monospace; color: var(--steel); letter-spacing: .08em;
