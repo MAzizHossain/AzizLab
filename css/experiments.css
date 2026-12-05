@@ -1,3 +1,5 @@
+/* NOTES FOR AI AGENTS: do not rewrite this whole file; edit only the rule you need.
+   Shared colours are the :root variables below. Specimen Chamber styles are in visual-lab.css. */
 :root { --bg:#04070d; --steel:#8fa3bf; --ice:#e6f0ff; --cyan:#4cc9ff; --blue:#2f6bff; --gfp:#39ff88; --mch:#ff4d6d; --warn:#ffc46b; --line:rgba(120,170,230,.22); }
   * { box-sizing: border-box; }
   html, body { margin: 0; }
