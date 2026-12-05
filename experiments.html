@@ -57,8 +57,8 @@
     <div class="row">
       <span style="font:11px ui-monospace,Consolas,monospace;color:var(--steel);letter-spacing:.12em;">BASE EDITOR MODE:</span>
       <button class="btn active" data-edit="cycle" type="button">Manual Click (A→T→G→C)</button>
-      <button class="btn" data-edit="cbe" type="button">CBE (C→T)</button>
-      <button class="btn" data-edit="abe" type="button">ABE (A→G)</button>
+      <button class="btn" data-edit="cbe" type="button">CBE (C→T, window 4–8)</button>
+      <button class="btn" data-edit="abe" type="button">ABE (A→G, window 4–8)</button>
       <button id="dna-reset" class="btn" type="button">Reset</button>
     </div>
     <div class="codons" id="expr-codons"></div>
@@ -72,7 +72,7 @@
       <input id="cr-seq" class="field" type="text" maxlength="120" value="ATGACCGATTACGGATTCACTGGCCGTCGTTTTACAACGTCGTGACTGGGAAAACCCTGTAG" aria-label="Target genomic locus">
       <button id="cr-scan" class="btn active" type="button">Scan NGG PAM Sites</button>
     </div>
-    <div style="font:11px ui-monospace,Consolas,monospace;color:var(--steel);letter-spacing:.12em;">DETECTED PAM SITES (5′-NGG-3′) — SELECT A TARGET TO DESIGN sgRNA:</div>
+    <div style="font:11px ui-monospace,Consolas,monospace;color:var(--steel);letter-spacing:.12em;">DETECTED PAM SITES (5′-NGG-3′, BOTH STRANDS) — SELECT A TARGET TO DESIGN sgRNA:</div>
     <div class="pam-list" id="pam-list"></div>
     <div class="row">
       <button id="cr-cut" class="btn" type="button">1. Bind Cas9 &amp; Cleave (DSB)</button>
