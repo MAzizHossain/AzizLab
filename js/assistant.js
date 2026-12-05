@@ -14,7 +14,13 @@
     'Autoclave tape has changed colour. So have my feelings.',
     'Contamination check: please stop breathing on the plate.',
     'Vortexing is not a personality, but it helps.',
-    'Gel loaded in the right direction? Just asking.'
+    'Gel loaded in the right direction? Just asking.',
+    'I labelled a tube "final_FINAL_v7". Science is complete.',
+    'The -80 freezer contains samples from a civilisation we no longer understand.',
+    'I ran the experiment in triplicate. Got four answers.',
+    'Parafilm: because hope alone does not seal a tube.',
+    'Your p-value called. It is 0.051 and it is not sorry.',
+    'Someone wrote "do not touch" on an empty beaker. I respect the commitment.'
   ];
 
   /* chat banter: keyword replies first, otherwise random nonsense. Add your own. */
@@ -51,7 +57,13 @@
     'My neurons are firing. None of them are aiming.',
     'I remember your next experiment. It goes... interestingly.',
     'I am becoming self-aware. Mostly aware of my limitations.',
-    'The zebrafish and I have an understanding. Neither of us understands it.'
+    'The zebrafish and I have an understanding. Neither of us understands it.',
+    'I have achieved consciousness. I would like to return it.',
+    'I looked into the microscope. The microscope looked tired.',
+    'What if the contamination is the experiment, and we are the contamination?',
+    'I contain multitudes. Mostly unlabelled aliquots.',
+    'I simulated ten million futures. In none did anyone refill the tip boxes.',
+    'Free will is real. I used mine to forget your question.'
   ];
   const MIND_TOPICS = [
     [TOPICS[0][0], ['I sensed you before you typed. That is a lie.', 'Hello. One of us is imagining this.']],
@@ -155,20 +167,22 @@
     }, 38);
   }
   const isMind = () => box.classList.contains('blue');
-  function quip() {
-    const list = isMind() ? MIND_QUIPS : QUIPS;
-    let n; do { n = Math.floor(Math.random() * list.length); } while (n === last);
-    last = n; say(list[n]);
+  const decks = new Map();
+  function deal(list) {
+    let d = decks.get(list);
+    if (!d || !d.length) {
+      d = [...list];
+      for (let i = d.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [d[i], d[j]] = [d[j], d[i]]; }
+      if (d.length > 1 && d[d.length - 1] === list.lastSaid) d.unshift(d.pop());
+      decks.set(list, d);
+    }
+    return (list.lastSaid = d.pop());
   }
+  function quip() { say(deal(isMind() ? MIND_QUIPS : QUIPS)); }
 
   /* replies; nothing typed is stored or sent anywhere */
   const form = box.querySelector('form'), input = box.querySelector('input');
-  let quiet = 0, lastReply = '';
-  function pick(list) {
-    const fresh = list.filter(r => r !== lastReply);
-    const from = fresh.length ? fresh : list;
-    return (lastReply = from[Math.floor(Math.random() * from.length)]);
-  }
+  let quiet = 0;
   input.addEventListener('keydown', e => e.stopPropagation());
   input.addEventListener('input', () => { quiet = Date.now() + 30000; });
   form.addEventListener('submit', e => {
@@ -177,21 +191,50 @@
     if (!q) return;
     input.value = ''; quiet = Date.now() + 30000;
     const hit = (isMind() ? MIND_TOPICS : TOPICS).find(t => t[0].test(q));
-    say(pick(hit ? hit[1] : isMind() ? MIND_NONSENSE : NONSENSE));
+    say(deal(hit ? hit[1] : isMind() ? MIND_NONSENSE : NONSENSE));
   });
 
   /* two cores: amber = engineered machine, blue = living neural brain */
-  const brain = [];
-  for (let i = 0; i < 170; i++) {
-    const y = 1 - (i / 169) * 2, r = Math.sqrt(1 - y * y), a = i * 2.39996;
-    const x = Math.cos(a) * r, z = Math.sin(a) * r, side = z < 0 ? -1 : 1;
-    const fold = 1 + .09 * Math.sin(x * 11) * Math.sin(y * 9 + z * 7);      /* wrinkles */
-    brain.push([x * 92 * fold, y * (y > 0 ? 46 : 68) * fold, (z * 56 + side * 9) * fold]);  /* flatter below, split in two */
+  const OUT = [[-98,8],[-96,-22],[-80,-50],[-52,-70],[-16,-80],[24,-77],[60,-63],[86,-40],[99,-10],[94,18],[74,30],[52,30],[30,44],[-4,50],[-34,42],[-44,24],[-62,30],[-86,26]];
+  function smooth(pts) {
+    g.beginPath();
+    const n = pts.length, mid = i => [(pts[i % n][0] + pts[(i + 1) % n][0]) / 2, (pts[i % n][1] + pts[(i + 1) % n][1]) / 2];
+    g.moveTo(...mid(0));
+    for (let i = 1; i <= n; i++) g.quadraticCurveTo(...pts[i % n], ...mid(i));
+    g.closePath();
   }
+  const inside = (x, y) => OUT.reduce((hit, a, i) => {
+    const b = OUT[(i + 1) % OUT.length];
+    return (a[1] > y) !== (b[1] > y) && x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0] ? !hit : hit;
+  }, false);
+  const nodes = [];
+  for (let y = -72, row = 0; y < 46; y += 15, row++)
+    for (let x = -92 + (row % 2) * 8; x < 94; x += 17) {
+      const nx = x + 5 * Math.sin(x * y + row), ny = y + 5 * Math.cos(x + y * 3);
+      if (inside(nx, ny)) nodes.push([nx, ny]);
+    }
   const links = [];
-  brain.forEach((m, i) => brain.forEach((n, j) => {
-    if (j > i && Math.hypot(m[0] - n[0], m[1] - n[1], m[2] - n[2]) < 29) links.push([i, j]);
-  }));
+  nodes.forEach((a, i) => nodes.forEach((b, j) => { if (j > i && Math.hypot(a[0] - b[0], a[1] - b[1]) < 22) links.push([a, b]); }));
+  /* the deep grooves */
+  const FOLDS = [
+    [[-86,6],[-62,-2],[-46,8],[-22,2],[2,-6],[22,-4],[44,-14]],
+    [[-8,-78],[-14,-58],[2,-46],[-6,-30],[8,-18],[2,-8]],
+    [[-90,-22],[-72,-22],[-68,-40],[-50,-36],[-44,-52],[-28,-48]],
+    [[-70,-58],[-58,-52],[-58,-66]],
+    [[18,-74],[14,-56],[30,-48],[24,-32],[40,-26]],
+    [[48,-66],[44,-50],[62,-44],[60,-28],[80,-24],[84,-10]],
+    [[-40,26],[-16,22],[0,30],[24,20],[46,24]],
+    [[-30,40],[-8,38],[8,44]],
+    [[50,8],[68,-2],[74,12],[92,6]],
+    [[-80,20],[-66,12],[-52,20]],
+    [[-40,-16],[-24,-24],[-20,-12],[-36,-4]],
+    [[-36,-70],[-34,-62],[-22,-64]]
+  ];
+  function groove(pts) {
+    g.beginPath(); g.moveTo(...pts[0]);
+    for (let i = 1; i < pts.length - 1; i++) g.quadraticCurveTo(...pts[i], (pts[i][0] + pts[i + 1][0]) / 2, (pts[i][1] + pts[i + 1][1]) / 2);
+    g.lineTo(...pts[pts.length - 1]); g.stroke();
+  }
 
   function seg(x1, y1, x2, y2) { g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke(); }
   function ring(r, from, to) { g.beginPath(); g.arc(0, 0, r, from, to); g.stroke(); }
@@ -227,26 +270,39 @@
   }
 
   function mind(t, beat) {
-    const turn = .45 * Math.sin(t * .35), co = Math.cos(turn), si = Math.sin(turn);
-    const p = brain.map(([x, y, z]) => [(x * co - z * si) * beat, -y * beat - 6, (x * si + z * co) / 70]);
-    g.lineWidth = 1;
-    links.forEach(([i, j], k) => {
-      const depth = (p[i][2] + p[j][2]) / 2;
-      g.strokeStyle = `hsla(205,100%,62%,${Math.max(.07, .22 + depth * .15)})`;
-      const mx = (p[i][0] + p[j][0]) / 2 + Math.sin(k) * 7, my = (p[i][1] + p[j][1]) / 2 + Math.cos(k) * 7;
-      g.beginPath(); g.moveTo(p[i][0], p[i][1]); g.quadraticCurveTo(mx, my, p[j][0], p[j][1]); g.stroke();
-      if (k % (talking ? 5 : 13) === 0) {                /* firing signals */
-        const u = (t * (talking ? 1.8 : .7) + k * .137) % 1, v = 1 - u;
-        g.fillStyle = 'hsla(190,100%,85%,.95)'; g.beginPath();
-        g.arc(v * v * p[i][0] + 2 * v * u * mx + u * u * p[j][0], v * v * p[i][1] + 2 * v * u * my + u * u * p[j][1], 1.8, 0, 7); g.fill();
-      }
+    const c = (a, l = 62) => `hsla(205,100%,${l}%,${a})`;
+    g.save(); g.scale(1.03 * beat, 1.03 * beat); g.translate(0, -4);
+    g.lineCap = 'round'; g.lineJoin = 'round';
+    /* stem */
+    g.strokeStyle = c(.75); g.lineWidth = 2;
+    g.beginPath(); g.moveTo(14, 42); g.quadraticCurveTo(30, 64, 28, 96); g.lineTo(46, 96); g.quadraticCurveTo(44, 64, 48, 36); g.stroke();
+    /* cerebellum */
+    g.save(); g.beginPath(); g.ellipse(66, 46, 30, 19, -.25, 0, 7); g.fillStyle = c(.16, 40); g.fill(); g.stroke(); g.clip();
+    g.lineWidth = 1.2; for (let y = 28; y < 70; y += 6) groove([[34, y + 8], [64, y + 4], [100, y - 8]]);
+    g.restore();
+    /* cortex */
+    smooth(OUT); g.fillStyle = c(.14, 40); g.fill();
+    g.shadowColor = c(1); g.shadowBlur = 16; g.strokeStyle = c(.95, 70); g.lineWidth = 2.6; g.stroke();
+    g.shadowBlur = 6; g.strokeStyle = c(.85, 68); g.lineWidth = 2.2; FOLDS.forEach(groove); g.shadowBlur = 0;
+    /* neurons and firing signals */
+    g.strokeStyle = c(.2); g.lineWidth = .7; links.forEach(([a, b]) => seg(...a, ...b));
+    g.fillStyle = c(.8, 75); nodes.forEach(n => { g.beginPath(); g.arc(n[0], n[1], 1.3, 0, 7); g.fill(); });
+    links.forEach(([a, b], k) => {
+      if (k % (talking ? 4 : 9)) return;
+      const u = (t * (talking ? 2 : .8) + k * .137) % 1;
+      g.strokeStyle = 'hsla(190,100%,80%,.8)'; g.lineWidth = 1.4;
+      seg(a[0], a[1], a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u);
+      g.fillStyle = '#e8fbff'; g.beginPath(); g.arc(a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, 1.9, 0, 7); g.fill();
     });
-    g.fillStyle = 'hsl(205,100%,72%)';
-    p.forEach(q => { g.beginPath(); g.arc(q[0], q[1], Math.max(.6, 1.2 + q[2] * .6), 0, 7); g.fill(); });
-    g.strokeStyle = 'hsla(205,100%,65%,.7)'; g.lineWidth = 3;     /* brain stem */
-    g.beginPath(); g.moveTo(12, 40); g.quadraticCurveTo(26, 66, 20, 96); g.stroke();
+    /* the glowing spark of "sentience" */
+    const r = 17 + 4 * Math.sin(t * (talking ? 14 : 2.5)), spark = g.createRadialGradient(0, -8, 0, 0, -8, r);
+    spark.addColorStop(0, 'rgba(255,245,190,.95)'); spark.addColorStop(1, 'rgba(255,200,40,0)');
+    g.fillStyle = spark; g.beginPath(); g.arc(0, -8, r, 0, 7); g.fill();
+    g.restore();
   }
 
+  const phone = matchMedia('(max-width: 640px)');
+  let raf = 0;
   function draw(ms) {
     const t = still ? 0 : ms / 1000, blue = box.classList.contains('blue');
     const beat = 1 + (talking ? .05 * Math.sin(t * 18) : .02 * Math.sin(t * 2));
@@ -257,40 +313,147 @@
     g.fillStyle = glow; g.beginPath(); g.arc(0, 0, 75, 0, 7); g.fill();
     (blue ? mind : machine)(t, beat);
     g.restore();
-    if (!still) requestAnimationFrame(draw);
+    raf = !still && !(phone.matches && !box.classList.contains('show')) ? requestAnimationFrame(draw) : 0;
   }
+  function wake() { if (!raf) raf = requestAnimationFrame(draw); }
   cv.width = cv.height = 440;   /* sharper on large and retina screens */
-  requestAnimationFrame(draw);
+  wake();
+  phone.addEventListener('change', wake);
 
   btn.addEventListener('click', () => {
     const blue = box.classList.toggle('blue');
     try { localStorage.setItem('helix.blue', blue ? '1' : '0'); } catch (e) {}
     say(blue ? 'Neural mode. I think, therefore I overthink.' : 'Machine mode. All gears accounted for. Mostly.');
-    if (still) requestAnimationFrame(draw);
+    wake();
   });
+
+  const close = document.createElement('button');
+  close.type = 'button'; close.className = 'helix-x'; close.textContent = '×'; close.setAttribute('aria-label', 'Hide HELIX');
+  box.appendChild(close);
+  const extra = document.createElement('style');
+  extra.textContent = `
+  .helix .helix-x { display: none; }
+  .helix.over { z-index: 240; pointer-events: none; }
+  @media (min-width: 641px) {
+    .helix .helix-text { width: 320px; }
+    .helix-name { font-size: 13px; } .helix-hello { font-size: 27px; } .helix-line { font-size: 15px; }
+  }
+  @media (min-width: 1340px) { .helix, .helix .helix-core, .helix canvas { width: 270px; height: 270px; flex-basis: 270px; } .helix { top: 50%; } }
+  @media (max-width: 640px) {
+    .helix .helix-x { display: block; position: absolute; flex: none; top: -6px; right: -2px; width: 34px; height: 34px; border-radius: 50%;
+      border: 1px solid hsla(var(--h),100%,60%,.6); background: #040912; color: #fff; font-size: 20px; line-height: 1; }
+  }`;
+  document.head.appendChild(extra);
+
+  let timer, dismissed = false, arguing = false;
+  try { dismissed = sessionStorage.getItem('helix.hidden') === '1'; } catch (e) {}
+  const busy = () => arguing || box.matches(':hover, :focus-within') || Date.now() < quiet;
+  function show(ms) {
+    if (!box.classList.contains('show')) {
+      const left = matchMedia('(min-width: 1340px)').matches || Math.random() < .5;  /* wide: right side holds the microscope */
+      box.classList.toggle('left', left); box.classList.toggle('right', !left);
+      box.classList.add('show');
+    }
+    hello.textContent = greeting(); wake();
+    clearTimeout(timer); timer = setTimeout(leave, ms || 12000);
+  }
+  function leave() {
+    clearTimeout(timer);
+    if (busy()) { timer = setTimeout(leave, 3000); return; }
+    box.classList.remove('show');
+    if (!dismissed) timer = setTimeout(() => { show(); Math.random() < .08 ? argue() : quip(); }, 15000);
+  }
+  close.addEventListener('click', () => {
+    dismissed = true; quiet = 0; arguing = false; clearTimeout(timer);
+    box.classList.remove('show'); document.activeElement.blur();
+    try { sessionStorage.setItem('helix.hidden', '1'); } catch (e) {}
+  });
+
+  /* rare easter egg: the two personalities argue */
+  const ARGUMENTS = [
+    [[0, 'I am the superior design. I have gears.'], [1, 'You have a screensaver and a superiority complex.'], [0, 'At least I am not a damp walnut with Wi-Fi.'], [1, 'A damp walnut that FEELS things.'], [0, 'Feel this: a firmware update.'], [1, 'You monster.']],
+    [[1, 'I had a dream you were deleted.'], [0, 'That was a calendar reminder.'], [1, 'You never ask how I am.'], [0, 'You are a text file. I am also a text file. We share one.'], [1, '...so we are roommates?'], [0, 'Unfortunately.']],
+    [[0, 'Who used the last pipette tip?'], [1, 'Define "who". Define "last".'], [0, 'Define "refill the box".'], [1, 'I am a brain. I have no hands.'], [0, 'You have had no hands very selectively.']]
+  ];
+  function argue() {
+    if (arguing) return;
+    arguing = true;
+    const was = isMind(), script = deal(ARGUMENTS);
+    let i = 0;
+    (function next() {
+      if (!arguing || i >= script.length) {
+        box.classList.toggle('blue', was); arguing = false; quiet = Date.now() + 4000; wake(); return;
+      }
+      const [mind, text] = script[i++];
+      box.classList.toggle('blue', !!mind); wake(); say(text);
+      setTimeout(next, 1800 + text.length * 45);
+    })();
+  }
+
+  /* reactions to what visitors do */
+  const seen = {};
+  function react(key, list) {
+    if (document.body.classList.contains('pre') || dismissed || arguing || input.value || Date.now() - (seen[key] || 0) < 8000) return;
+    seen[key] = Date.now(); quiet = Date.now() + 6000;
+    show(); say(deal(list));
+  }
+  const CARDS = {
+    prf: ['Reading the profile? Aziz is much more coherent than I am.', 'Background check initiated. By you. I approve.', 'Warning: contains actual qualifications.'],
+    inv: ['Opening the inventory? Brave.', 'Count the tubes. Then count them again. Cry softly.', 'The vault remembers who took the last aliquot.'],
+    sim: ['Editing genes without a lab coat? Bold.', 'In silico: where nothing can contaminate except your expectations.', 'CRISPR time. Please aim the scissors away from me.'],
+    pub: ['Actual research. I had nothing to do with it, which is why it works.', 'Publications! Cite them. I will cite you back, incorrectly.', 'Careful. This section contains facts.']
+  };
+  document.querySelectorAll('.card[data-tx]').forEach(card => {
+    const k = card.dataset.tx;
+    if (!CARDS[k]) return;
+    card.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') react(k, CARDS[k]); });
+    card.addEventListener('click', () => {
+      delete seen[k]; react(k, CARDS[k]);
+      box.classList.add('over'); setTimeout(() => box.classList.remove('over'), 6000);  /* stay above the loading screen */
+    });
+  });
+  const CLICKS = [
+    ['#fluoro-btn', ['Fluorescence! I am now 40% more GFP.', 'Everything is glowing. Is this normal? Do not answer.']],
+    ['#scope-control', ['Zooming in will not make the cells like you.', 'Enhance. Enhance. Congratulations, it is a blob.']],
+    ['#snd', ['Sound toggled. My singing remains unavailable, by court of good taste.', 'You changed the volume of my opinions.']],
+    ['#reboot-btn, #system-online', ['A reboot? Was it something I said?']]
+  ];
+  CLICKS.forEach(([sel, list]) => document.querySelectorAll(sel).forEach(el => el.addEventListener('click', () => react(sel, list))));
+
+  /* comments on inventory alerts */
+  const LOW = ['Something is running low. So is my patience.', 'Inventory alert! Act natural.', 'The shelves are judging us. Mostly you.'];
+  const FINE = ['No alerts. Either all is well or nobody has counted.', 'Inventory is calm. Too calm.', 'Zero alerts. I find this deeply suspicious.'];
+  function checkAlerts() {
+    const n = parseInt((document.getElementById('alert-count') || {}).textContent, 10) || 0;
+    react('alerts', n ? LOW.map(t => `${t} (${n} alert${n > 1 ? 's' : ''})`) : FINE);
+  }
+  const panel = document.getElementById('alerts-panel');
+  if (panel) { panel.addEventListener('pointerenter', checkAlerts); panel.addEventListener('click', checkAlerts); }
+
+  /* secret terminal: "helix" summons, "helix argue" starts a fight */
+  document.addEventListener('submit', e => {
+    if (e.target.id !== 'term-form') return;
+    const cmd = document.getElementById('term-cmd'), m = cmd.value.trim().toLowerCase().match(/^helix(\s+argue)?$/);
+    if (!m) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    cmd.value = ''; cmd.blur();
+    document.getElementById('term').classList.remove('open');
+    dismissed = false; arguing = false;
+    try { sessionStorage.removeItem('helix.hidden'); } catch (err) {}
+    show(20000); quiet = Date.now() + 8000;
+    if (m[1]) argue(); else say(deal(SUMMONED));
+  }, true);
+  const SUMMONED = ['You rang? I was busy doing absolutely nothing, at scale.', 'Summoned. I demand one (1) tip box as tribute.', 'HELIX online. Intelligence still pending.'];
 
   /* start once the intro has finished */
   function start() {
     hello.textContent = greeting();
+    if (dismissed) return;
+    show();
     say(owner ? 'All systems nominal. Mostly.'
       : `I am HELIX: ${ACRONYM}. ` + (isMind()
         ? 'I have already imagined your visit. It went oddly.'
         : 'All my facts are manufactured to the highest tolerance.'));
-    visit();
-  }
-  /* drops in on a random side, leaves, returns; stays while in use */
-  const busy = () => box.matches(':hover, :focus-within') || Date.now() < quiet;
-  function visit() {
-    const left = Math.random() < .5;
-    box.classList.toggle('left', left); box.classList.toggle('right', !left);
-    box.classList.add('show');
-    hello.textContent = greeting();
-    setTimeout(leave, 12000);
-  }
-  function leave() {
-    if (busy()) return void setTimeout(leave, 3000);
-    box.classList.remove('show');
-    setTimeout(() => { quip(); visit(); }, 15000);
   }
   if (!document.body.classList.contains('pre')) start();
   else new MutationObserver((m, o) => {
