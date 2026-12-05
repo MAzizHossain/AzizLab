@@ -71,6 +71,7 @@
           <button type="button" id="mode3d" class="primary" hidden>Inspect Box Tubes in 3D</button>
           <button type="button" id="door">Open / close door</button>
           <button type="button" id="front">Front view</button>
+          <button type="button" id="topView">Top view</button>
           <button type="button" id="zoomIn" aria-label="Zoom in">+</button>
           <button type="button" id="zoomOut" aria-label="Zoom out">−</button>
         </div>
@@ -237,11 +238,14 @@
         <option value="undercab">Landmark: Under-bench Unit</option>
       </select>
       <button type="button" id="lmAdd">+ Add Landmark</button>
-      <button type="button" id="lmDel" class="danger" disabled>Remove Landmark</button>
+      <button type="button" id="lmDup" disabled>Duplicate</button>
+      <button type="button" id="lmRen" disabled>Rename</button>
+      <button type="button" id="lmDel" class="danger" disabled>Remove</button>
     </div>
     <canvas id="floorCv" width="580" height="360" style="width:100%;background:#040812;border:1px solid var(--line);cursor:grab;display:block;margin-bottom:10px;touch-action:none"></canvas>
     <div class="row">
       <span id="floorSelInfo" style="margin-right:auto;font:11.5px ui-monospace,Consolas,monospace;color:var(--cyan)">Select an item to rotate</span>
+      <label style="display:flex;align-items:center;gap:5px;margin:0;font-size:11px"><input type="checkbox" id="floorSnap" checked style="width:auto;margin:0"> Snap 0.25m</label>
       <select id="moveRoom" style="width:auto"></select>
       <button type="button" id="floorRot">Rotate 90°</button>
       <button type="button" id="floorReset">Auto-Arrange</button>
