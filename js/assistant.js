@@ -1,8 +1,6 @@
 /* AzizLab assistant: time-based greeting, typed quips, animated core. Not a real AI. */
 (function () {
   const NAME = 'HELIX';
-  const anchor = document.querySelector('main .rule');
-  if (!anchor) return;
 
   const QUIPS = [
     'I have counted the pipette tips. I wish I had not.',
@@ -61,6 +59,25 @@
   .helix input { flex: 1; min-width: 0; padding: 6px 10px; background: #04070d; border: 1px solid hsla(var(--h),100%,60%,.35); color: var(--ice); font: 16px ui-monospace, Consolas, monospace; }
   .helix input:focus { outline: none; border-color: hsl(var(--h),100%,65%); }
   .helix form button { background: none; cursor: pointer; flex: none; width: auto; height: auto; border-radius: 0; padding: 0 12px; border: 1px solid hsla(var(--h),100%,60%,.35); color: hsl(var(--h),100%,65%); font: 11px ui-monospace, Consolas, monospace; letter-spacing: .15em; }`;
+  css.textContent += `
+  main { text-align: center; max-width: 1380px !important; }
+  main .tag, main .rule { margin-left: auto; margin-right: auto; }
+  .layout { grid-template-columns: minmax(0,1fr) !important; }
+  .cards { width: 100%; margin: 0 auto; text-align: left; }
+  .layout aside { margin-top: 0 !important; }
+  @media (min-width: 1340px) {
+    .layout { grid-template-columns: 260px minmax(0,760px) 260px !important; justify-content: center; }
+    .cards { grid-column: 2; grid-row: 1; } .layout aside { grid-column: 3; grid-row: 1; }
+  }
+  .helix { position: fixed; z-index: 90; top: 58%; width: 110px; margin: 0; padding: 0; display: block; border: 0; background: none;
+    opacity: 0; visibility: hidden; transition: opacity .8s, visibility .8s; }
+  .helix.left { left: 8px; } .helix.right { right: 8px; }
+  .helix.show { opacity: 1; visibility: visible; }
+  .helix-text { position: absolute; bottom: 100%; width: min(280px, 85vw); padding: 0 0 8px; text-align: left; text-shadow: 0 0 6px #000, 0 0 3px #000; }
+  .helix.left .helix-text { left: 0; } .helix.right .helix-text { right: 0; }
+  .helix form { opacity: 0; pointer-events: none; transition: opacity .3s; }
+  .helix:hover form, .helix:focus-within form { opacity: 1; pointer-events: auto; }
+  @media (max-width: 640px) { .helix, .helix .helix-core, .helix canvas { width: 76px; height: 76px; flex-basis: 76px; } }`;
   document.head.appendChild(css);
 
   const box = document.createElement('section');
@@ -69,7 +86,7 @@
     <div class="helix-text"><div class="helix-name">${NAME} // LAB ASSISTANT</div>
     <div class="helix-hello"></div><div class="helix-line" aria-live="polite"></div>
     <form><input type="text" maxlength="120" autocomplete="off" placeholder="Talk..." aria-label="Talk to ${NAME}"><button type="submit">SEND</button></form></div>`;
-  anchor.after(box);
+  document.body.appendChild(box);
 
   const hello = box.querySelector('.helix-hello'), line = box.querySelector('.helix-line');
   const btn = box.querySelector('button'), cv = box.querySelector('canvas'), g = cv.getContext('2d');
@@ -179,7 +196,21 @@
   function start() {
     hello.textContent = greeting();
     say(owner ? 'All systems nominal. Mostly.' : 'Welcome to AzizLab. Please do not lick the reagents.');
-    setInterval(() => { hello.textContent = greeting(); if (!document.hidden && Date.now() > quiet) quip(); }, 12000);
+    visit();
+  }
+  /* drops in on a random side, leaves, returns; stays while in use */
+  const busy = () => box.matches(':hover, :focus-within') || Date.now() < quiet;
+  function visit() {
+    const left = Math.random() < .5;
+    box.classList.toggle('left', left); box.classList.toggle('right', !left);
+    box.classList.add('show');
+    hello.textContent = greeting();
+    setTimeout(leave, 12000);
+  }
+  function leave() {
+    if (busy()) return void setTimeout(leave, 3000);
+    box.classList.remove('show');
+    setTimeout(() => { quip(); visit(); }, 15000);
   }
   if (!document.body.classList.contains('pre')) start();
   else new MutationObserver((m, o) => {
