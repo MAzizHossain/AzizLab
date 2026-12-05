@@ -899,11 +899,17 @@ const GL = { ok: false, hooks: [] };
     } catch (e) { return null; }
   }
   const env = makeEnv();
-  const steel = new T.MeshStandardMaterial({ color: 0x3a3f4a, metalness: .95, roughness: .38, side: T.DoubleSide, envMap: env, envMapIntensity: 1.1, emissive: 0xffa02e, emissiveIntensity: .05 });
+  const steel = new T.MeshStandardMaterial({ color: 0x45423f, metalness: .95, roughness: .38, envMap: env, envMapIntensity: 1.1, emissive: 0xffa02e, emissiveIntensity: .05 });
   const edgeMat = new T.LineBasicMaterial({ color: 0xffb02e, transparent: true, opacity: .95, blending: add, depthWrite: false }); glowMats.push(edgeMat);
   const stripMat = new T.MeshBasicMaterial({ color: 0xffb02e, transparent: true, opacity: .95, blending: add, side: T.DoubleSide, depthWrite: false }); glowMats.push(stripMat);
   rings.forEach(m => { m.visible = false; });
   const gyro = new T.Group(); eng.add(gyro);
+  /* solid, bevelled band segment: an annular sector extruded along Y */
+  function sector(r, thick, a0, len, h) {
+    const sh = new T.Shape(); sh.absarc(0, 0, r, a0, a0 + len, false); sh.absarc(0, 0, r - thick, a0 + len, a0, true); sh.closePath();
+    const geo = new T.ExtrudeGeometry(sh, { depth: h, bevelEnabled: true, bevelThickness: .012, bevelSize: .012, bevelSegments: 1, curveSegments: Math.max(2, Math.ceil(len * 7)) });
+    geo.translate(0, 0, -h / 2); geo.rotateX(Math.PI / 2); return geo;
+  }
   const bands = [
     [1.55, .46, .9, .2, .35, [[0, 1.7], [1.9, 1.5], [3.6, 1.2], [5.0, 1.1]]],
     [1.25, .36, -.5, .9, -.5, [[0, 2.2], [2.4, 1.8], [4.4, 1.7]]],
@@ -911,22 +917,24 @@ const GL = { ok: false, hooks: [] };
     [1.8, .16, .2, -.7, .25, [[0, 2.9], [3.1, 3.0]]]
   ].map(([r, h, tx, tz, sp, segs]) => {
     const tilt = new T.Group(), spin = new T.Group(); tilt.add(spin); gyro.add(tilt);
+    const thick = Math.min(.1, .05 + h * .12);
     segs.forEach(([a0, len]) => {
-      const geo = new T.CylinderGeometry(r, r, h, Math.max(2, Math.round(len / .28)), 1, true, a0, len);
-      spin.add(new T.Mesh(geo, steel), new T.LineSegments(new T.EdgesGeometry(geo, 1), edgeMat));
-      const strip = new T.Mesh(new T.CylinderGeometry(r + .006, r + .006, .035, Math.max(2, Math.round(len / .28)), 1, true, a0 + .06, len - .12), stripMat);
-      strip.position.y = h * .26; spin.add(strip);
+      const geo = sector(r, thick, a0 + .02, len - .04, h);
+      spin.add(new T.Mesh(geo, steel), new T.LineSegments(new T.EdgesGeometry(geo, 25), edgeMat));
+      const strip = new T.Mesh(sector(r + .012, .014, a0 + .1, len - .2, .034), stripMat); strip.position.y = h * .24; spin.add(strip);
+      const am = a0 + len / 2, win = new T.Mesh(new T.BoxGeometry(.2, h * .3, .02), stripMat);   /* lit window */
+      win.position.set(Math.cos(am) * (r + .014), -h * .12, Math.sin(am) * (r + .014)); win.rotation.y = Math.PI / 2 - am; spin.add(win);
     });
     return { tilt, spin, tx, tz, sp };
   });
-  coreM.color.set(0xff9a2e); coreM.emissive.set(0xff7a10);
+  coreM.color.set(0xff6a10); coreM.emissive.set(0xff5200);
   const shell = new T.Mesh(new T.SphereGeometry(.52, 24, 16), new T.MeshBasicMaterial({ color: 0xffb02e, transparent: true, opacity: .16, blending: add, depthWrite: false })); glowMats.push(shell.material);
   const lattice = new T.Mesh(new T.SphereGeometry(.5, 12, 8), new T.MeshBasicMaterial({ color: 0xffb02e, wireframe: true, transparent: true, opacity: .3, blending: add, depthWrite: false })); glowMats.push(lattice.material);
   eng.add(shell, lattice);
   const glowTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'), g2 = x.createRadialGradient(64, 64, 0, 64, 64, 64);
     g2.addColorStop(0, 'rgba(255,255,255,1)'); g2.addColorStop(.25, 'rgba(255,255,255,.5)'); g2.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g2; x.fillRect(0, 0, 128, 128); return new T.CanvasTexture(c); })();
   const halo = (parent, size, op, y) => { const sp = new T.Sprite(new T.SpriteMaterial({ map: glowTex, color: 0xffffff, transparent: true, opacity: op, blending: add, depthWrite: false })); sp.scale.setScalar(size); sp.position.y = y || 0; parent.add(sp); glowMats.push(sp.material); return sp; };
-  halo(eng, 2.6, .85); halo(eng, 2.4, .55, -1.62); halo(brain, 3.4, .3); halo(dna, 2.6, .28);
+  halo(eng, 2.6, .6); halo(eng, 2.4, .55, -1.62); halo(brain, 3.4, .3); halo(dna, 2.6, .28);
   const baseDisc = new T.Mesh(new T.CylinderGeometry(1.8, 1.95, .12, 64), new T.MeshStandardMaterial({ color: 0x14171d, metalness: .9, roughness: .5, envMap: env, envMapIntensity: .5 }));
   baseDisc.position.y = -.09; plat.add(baseDisc);
 
@@ -934,6 +942,22 @@ const GL = { ok: false, hooks: [] };
   const ringMat = op => { const m = new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: op, blending: add, side: T.DoubleSide, depthWrite: false }); glowMats.push(m); return m; };
   const sweep = new T.Mesh(new T.RingGeometry(1.15, 1.2, 64), ringMat(0)); sweep.rotation.x = -Math.PI / 2; sweep.visible = false; S.add(sweep);
   const ripples = [0, 1, 2].map(() => { const m = new T.Mesh(new T.RingGeometry(.97, 1, 64), ringMat(0)); m.rotation.x = -Math.PI / 2; m.visible = false; plat.add(m); return m; });
+
+
+  /* flare streaks, drifting sparks, mechanical platform rim */
+  const flareTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d');
+    [[1, .05], [.05, 1]].forEach(([sx, sy]) => { x.save(); x.translate(128, 128); x.scale(sx, sy); const g3 = x.createRadialGradient(0, 0, 0, 0, 0, 128);
+      g3.addColorStop(0, 'rgba(255,255,255,.95)'); g3.addColorStop(.4, 'rgba(255,255,255,.25)'); g3.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g3; x.fillRect(-128, -128, 256, 256); x.restore(); });
+    return new T.CanvasTexture(c); })();
+  const flare = new T.Sprite(new T.SpriteMaterial({ map: flareTex, color: 0xffffff, transparent: true, opacity: .8, blending: add, depthWrite: false })); flare.scale.setScalar(4.2); eng.add(flare); glowMats.push(flare.material);
+  const spark = new T.Points(flat(new Float32Array(90 * 3)), new T.PointsMaterial({ size: .05, color: 0xffffff, transparent: true, blending: add, depthWrite: false })); glowMats.push(spark.material);
+  spark.frustumCulled = false; eng.add(spark);
+  const sparkSeed = Array.from({ length: 90 }, () => [Math.random() * 6.28, .5 + Math.random() * 1.7, Math.random() * 3 - 1.5, .1 + Math.random() * .5]);
+  const rimBlocks = new T.InstancedMesh(new T.BoxGeometry(.17, .1, .09), new T.MeshStandardMaterial({ color: 0x20242c, metalness: .9, roughness: .45, envMap: env, envMapIntensity: .8 }), 40);
+  const RM = new T.Object3D();
+  for (let i = 0; i < 40; i++) { const a = i / 40 * Math.PI * 2; RM.position.set(Math.cos(a) * 1.95, -.08, Math.sin(a) * 1.95); RM.rotation.y = -a + Math.PI / 2; RM.updateMatrix(); rimBlocks.setMatrixAt(i, RM.matrix); }
+  rimBlocks.frustumCulled = false; plat.add(rimBlocks);
+  const rimLine = new T.Mesh(new T.TorusGeometry(1.8, .012, 6, 96), new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .9, blending: add })); rimLine.rotation.x = Math.PI / 2; rimLine.position.y = -.03; plat.add(rimLine); glowMats.push(rimLine.material);
 
   /* ---------- NEURAL: fissure, cerebellum, brainstem ---------- */
   const bm = brain.children;
@@ -1032,14 +1056,16 @@ const GL = { ok: false, hooks: [] };
     lamp.intensity += think * 1.5 + resp * .8 + flash * 3;
 
     /* ENGINEERED: rings race when thinking, stutter on error, scanners swell while responding */
-    coreM.emissiveIntensity = 1.0 + act * .5 + think * 1.2 + flash * 2;
+    coreM.emissiveIntensity = .75 + act * .4 + think * 1.2 + flash * 2;
     bands.forEach((b, i) => {
       b.spin.rotation.y += dt * b.sp * (1 + think * 2.5);
       b.tilt.rotation.x = b.tx + Math.sin(ph * .35 + i * 1.7) * .22 + Math.sin(t * 40 + i) * .05 * err;
       b.tilt.rotation.z = b.tz + Math.cos(ph * .28 + i) * .2;
     });
     scan.forEach((m, i) => m.scale.setScalar(1 + resp * (.8 + .5 * Math.sin(t * 12 + i * 2))));
-
+    const sparkPos = spark.geometry.attributes.position;
+    sparkSeed.forEach(([a, r, y, v], i) => sparkPos.setXYZ(i, Math.cos(a + ph * v) * r, y + Math.sin(ph * v * 2 + a) * .2, Math.sin(a + ph * v) * r));
+    sparkPos.needsUpdate = true; flare.material.opacity = .65 + .15 * Math.sin(ph * 3) + busy * .25 + flash * .3;
     /* NEURAL: brighter tissue, more pulses, strobing wire on error */
     brain.rotation.y += dt * think * .9;
     bm[0].material.opacity = .4 + .2 * busy;
