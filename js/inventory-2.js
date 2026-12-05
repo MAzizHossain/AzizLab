@@ -105,7 +105,7 @@ try {
   /* Smooth door, chest-lid, camera damping & cryo-mist loop */
   function tick(now = 0) {
     let dirty = false;
-    const damp = 0.18;
+    const damp = 0.11;
     for (const [cur, tgt] of [[curYaw, yaw], [curPitch, pitch], [curZoom, zoom], [curPanX, panX], [curPanY, panY], [curTargetZ, targetZ]]) {
       if (Math.abs(cur - tgt) > 0.0008) { dirty = true; break; }
     }
@@ -742,7 +742,8 @@ try {
   view.oncontextmenu = e => e.preventDefault();
   view.addEventListener('wheel', e => {
     e.preventDefault();
-    setZoom(zoom * (e.deltaY < 0 ? 1.12 : 0.89));
+    const step = Math.max(-0.07, Math.min(0.07, -e.deltaY * 0.0007));
+    setZoom(zoom * (1 + step));
     renderFrame();
   }, { passive: false });
 
@@ -773,7 +774,7 @@ try {
         panX = Math.max(limits.minX, Math.min(limits.maxX, panX - dx * panSpeed));
         panY = Math.max(limits.minY, Math.min(limits.maxY, panY + dy * panSpeed));
       }
-      else { yaw -= dx * 0.008; pitch = Math.max(-0.35, Math.min(1.48, pitch + dy * 0.006)); }
+      else { yaw -= dx * 0.0038; pitch = Math.max(-0.35, Math.min(1.48, pitch + dy * 0.003)); }
       last = [e.clientX, e.clientY]; renderFrame();
       return;
     }
@@ -814,8 +815,8 @@ try {
     pitch = 1.42; zoom = 1; panX = mode === 'map' ? panCenterX : 0; panY = 0; targetZ = mode === 'map' ? panCenterZ : 0; renderFrame();
   });
   document.getElementById('door').onclick = () => { open = !open; };
-  document.getElementById('zoomIn').onclick = () => { setZoom(zoom * 1.2); renderFrame(); };
-  document.getElementById('zoomOut').onclick = () => { setZoom(zoom / 1.2); renderFrame(); };
+  document.getElementById('zoomIn').onclick = () => { setZoom(zoom * 1.1); renderFrame(); };
+  document.getElementById('zoomOut').onclick = () => { setZoom(zoom / 1.1); renderFrame(); };
   addEventListener('resize', renderFrame);
   window.update3D();
 } catch (err) {
