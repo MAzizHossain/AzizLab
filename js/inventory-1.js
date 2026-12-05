@@ -961,6 +961,21 @@ window.pickStockItem3D = (kind, item) => {
   const toPx = (x, z) => [W / 2 + x * SCALE, H / 2 + z * SCALE];
   const toWorld = (px, py) => [(px - W / 2) / SCALE, (py - H / 2) / SCALE];
 
+  /* Movement limits: a fixture's centre may go as far as keeps its whole (rotated) footprint inside its room.
+     Coordinates are room-local metres with the room centred on 0,0 (same convention as the 3D map). */
+  const dimsOf = id => { const r = roomsOf().find(x => x.id === id) || {}; return { w: r.w || 12, d: r.d || 7.6 }; };
+  function nodeLimits(n, R) {
+    const c = Math.abs(Math.cos(n.rot || 0)), s = Math.abs(Math.sin(n.rot || 0));
+    const hx = (c * n.w + s * n.d) / 2, hz = (s * n.w + c * n.d) / 2;           // half-extents of the rotated footprint
+    const lim = v => Math.floor(Math.max(0, v) * 1000 + 1e-6) / 1000;           // never negative; floored to 1 mm so it cannot poke through the wall
+    return { x: lim(R.w / 2 - hx), z: lim(R.d / 2 - hz) };                      // 0 = object is as big as the room on that axis: pinned to centre
+  }
+  function clampToRoom(n, R = roomDims()) {
+    const L = nodeLimits(n, R);
+    n.x = Math.max(-L.x, Math.min(L.x, n.x));
+    n.z = Math.max(-L.z, Math.min(L.z, n.z));
+  }
+
   function drawPlan() {
     ctx.fillStyle = '#040812'; ctx.fillRect(0, 0, W, H);
     ctx.strokeStyle = 'rgba(76,201,255,.12)'; ctx.lineWidth = 1;
@@ -1017,6 +1032,7 @@ window.pickStockItem3D = (kind, item) => {
     const s = draft.find(n => n.key === selKey);
     if (!s) return;
     s.rot = ((Math.round(s.rot / (Math.PI / 2)) + 1) % 4) * (Math.PI / 2);
+    clampToRoom(s, dimsOf(s.room));   // the rotated footprint may now cross a wall
     drawPlan();
   };
   $('floorReset').onclick = () => {
@@ -1027,7 +1043,7 @@ window.pickStockItem3D = (kind, item) => {
   };
   if ($('moveRoom')) $('moveRoom').onchange = e => {
     const s = draft.find(n => n.key === selKey);
-    if (s && e.target.value) { s.room = e.target.value; selKey = vis()[0]?.key || null; drawPlan(); }
+    if (s && e.target.value) { s.room = e.target.value; clampToRoom(s, dimsOf(s.room)); selKey = vis()[0]?.key || null; drawPlan(); }
     e.target.value = '';
   };
   $('floorCancel').onclick = () => $('floorDlg').close();
@@ -1062,8 +1078,9 @@ window.pickStockItem3D = (kind, item) => {
     const r = cv.getBoundingClientRect();
     const [wx, wz] = toWorld((e.clientX - r.left) * (W / r.width), (e.clientY - r.top) * (H / r.height));
     const snap = v => Math.round(v * 4) / 4;
-    dragging.node.x = Math.max(-5.5, Math.min(5.5, snap(wx + dragging.dx)));
-    dragging.node.z = Math.max(-3.3, Math.min(3.3, snap(wz + dragging.dz)));
+    dragging.node.x = snap(wx + dragging.dx);
+    dragging.node.z = snap(wz + dragging.dz);
+    clampToRoom(dragging.node);
     drawPlan();
   };
   cv.onpointerup = cv.onpointercancel = () => { dragging = null; };
