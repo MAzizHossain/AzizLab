@@ -304,7 +304,126 @@
     });
     g.restore();
   }
+  /* ===== 3D cores (Three.js, one renderer). Falls back to the 2D art if WebGL is missing ===== */
+const GL = { ok: false };
+(function () {
+  const T = window.THREE; if (!T) return;
+  let R; try { R = new T.WebGLRenderer({ alpha: true, antialias: true }); } catch (e) { return; }
+  R.setSize(440, 440, false); R.setClearColor(0, 0);
+  const el = R.domElement; el.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none';
+  btn.style.position = 'relative'; btn.appendChild(el);
+  const S = new T.Scene(), C = new T.PerspectiveCamera(38, 1, .1, 50);
+  C.position.set(0, .3, 7.5); C.lookAt(0, -.1, 0);
+  S.add(new T.AmbientLight(0x404858, .7));
+  const key = new T.PointLight(0xffffff, 1.2, 30); key.position.set(3, 4, 5); S.add(key);
+  const lamp = new T.PointLight(0xffb02e, 2, 9); S.add(lamp);
+  const COL = { amber: new T.Color(0xffb02e), blue: new T.Color(0x368dff), lab: new T.Color(0x42d6a4) };
+  const add = T.AdditiveBlending, V = new T.Vector3(), D = new T.Object3D();
+  let mx = 0, my = 0;
+  addEventListener('pointermove', e => { mx = e.clientX / innerWidth - .5; my = e.clientY / innerHeight - .5; });
 
+  /* shared holographic platform */
+  const plat = new T.Group(); plat.position.y = -1.7;
+  const pm = new T.MeshBasicMaterial({ transparent: true, opacity: .7, blending: add, side: 2 });
+  const pr = [[.9, 1.0], [1.2, 1.25], [1.55, 1.6]].map(([a, b]) => {
+    const m = new T.Mesh(new T.RingGeometry(a, b, 64, 1), pm); m.rotation.x = -Math.PI / 2; plat.add(m); return m;
+  });
+  const disc = new T.Mesh(new T.CircleGeometry(.9, 48), new T.MeshBasicMaterial({ transparent: true, opacity: .15, blending: add }));
+  disc.rotation.x = -Math.PI / 2; plat.add(disc); S.add(plat);
+
+  /* ENGINEERED: gyroscope, core, scanners */
+  const eng = new T.Group();
+  const metal = new T.MeshStandardMaterial({ color: 0x8b929e, metalness: .9, roughness: .3, emissive: 0xffb02e, emissiveIntensity: .25 });
+  const rings = [[1.5, .07], [1.2, .09], [.9, .07]].map(([r, w]) => { const m = new T.Mesh(new T.TorusGeometry(r, w, 12, 72), metal); eng.add(m); return m; });
+  const coreM = new T.MeshStandardMaterial({ color: 0xffd59a, emissive: 0xffb02e, emissiveIntensity: 1.5 });
+  const core = new T.Mesh(new T.SphereGeometry(.34, 24, 16), coreM); eng.add(core);
+  const scan = [0, 1, 2].map(i => { const m = new T.Mesh(new T.SphereGeometry(.06, 8, 8), new T.MeshBasicMaterial({ color: i ? 0xffb02e : 0x8fc4ff })); eng.add(m); return m; });
+
+  /* NEURAL: displaced brain, nodes, edges, travelling pulses */
+  const brain = new T.Group(), geo = new T.IcosahedronGeometry(1, 4), gp = geo.attributes.position;
+  for (let i = 0; i < gp.count; i++) {
+    const n = V.fromBufferAttribute(gp, i).normalize(), { x, y, z } = n;
+    const f = Math.abs(Math.sin(x * 7 + 1.7 * Math.sin(y * 6 + z * 3)) + Math.sin(y * 7 + 1.7 * Math.sin(z * 6 + x * 4)) + Math.sin(z * 7 + 1.7 * Math.sin(x * 6 + y * 3)));
+    const r = 1 + .05 * Math.min(1, f / .75) - (y > 0 ? .1 * Math.exp(-x * x * 80) : 0);
+    gp.setXYZ(i, x * r * .9, y * r * (y > 0 ? .68 : .8), z * r * 1.2);
+  }
+  geo.computeVertexNormals();
+  brain.add(new T.Mesh(geo, new T.MeshPhongMaterial({ color: 0x1b4fa8, emissive: 0x0a2a6a, transparent: true, opacity: .4, flatShading: true, shininess: 80 })));
+  brain.add(new T.Mesh(geo, new T.MeshBasicMaterial({ color: 0x368dff, wireframe: true, transparent: true, opacity: .18, blending: add })));
+  const nodes = [];
+  for (let i = 0; i < 70; i++) nodes.push(V.fromBufferAttribute(gp, Math.random() * gp.count | 0).clone().multiplyScalar(i % 3 ? 1.03 : 1.15 + Math.random() * .45));
+  const edges = [];
+  nodes.forEach((a, i) => nodes.map((b, j) => [a.distanceTo(b), j]).filter(q => q[1] !== i).sort((p, q) => p[0] - q[0]).slice(0, 2).forEach(q => edges.push([i, q[1]])));
+  brain.add(new T.LineSegments(new T.BufferGeometry().setFromPoints(edges.flatMap(([i, j]) => [nodes[i], nodes[j]])),
+    new T.LineBasicMaterial({ color: 0x368dff, transparent: true, opacity: .35, blending: add })));
+  const ng = new T.BufferGeometry().setFromPoints(nodes), ncol = new Float32Array(nodes.length * 3);
+  ng.setAttribute('color', new T.BufferAttribute(ncol, 3));
+  brain.add(new T.Points(ng, new T.PointsMaterial({ size: .09, vertexColors: true, transparent: true, blending: add, depthWrite: false })));
+  const pulses = Array.from({ length: 16 }, () => ({ e: Math.random() * edges.length | 0, u: Math.random(), s: .6 + Math.random() }));
+  const pa = new Float32Array(48), pg = new T.BufferGeometry(); pg.setAttribute('position', new T.BufferAttribute(pa, 3));
+  brain.add(new T.Points(pg, new T.PointsMaterial({ size: .16, color: 0xeaf0ff, transparent: true, blending: add, depthWrite: false })));
+
+  /* PROFESSIONAL: DNA helix, base pairs, drifting particles */
+  const dna = new T.Group(), N = 26;
+  const sph = new T.InstancedMesh(new T.SphereGeometry(.09, 10, 8), new T.MeshStandardMaterial({ color: 0x42d6a4, emissive: 0x42d6a4, emissiveIntensity: .8, transparent: true, opacity: .85 }), N * 2);
+  const rung = new T.InstancedMesh(new T.CylinderGeometry(.025, .025, 1, 6), new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .85, blending: add }), N);
+  rung.setColorAt(0, new T.Color()); D.rotation.order = 'YZX';
+  const mol = new T.Points(new T.BufferGeometry().setAttribute('position', new T.BufferAttribute(new Float32Array(120), 3)),
+    new T.PointsMaterial({ size: .07, color: 0x9ff5dc, transparent: true, blending: add, depthWrite: false }));
+  const seed = Array.from({ length: 40 }, () => [Math.random() * 6.28, .8 + Math.random() * .7, Math.random() * 3 - 1.5, .2 + Math.random() * .4]);
+  dna.add(sph, rung, mol);
+
+  S.add(eng, brain, dna);
+  const parts = { amber: eng, blue: brain, lab: dna }, cc = new T.Color();
+  let ph = 0, last = 0, act = 0, sy = 0, sx = 0;
+
+  GL.ok = true;
+  GL.render = (t, mode) => {
+    const dt = Math.min(.05, Math.max(0, t - last)); last = t;
+    act += ((talking ? 1 : 0) - act) * .08;             /* 0 idle, 1 responding */
+    ph += dt * (1 + act * 1.5);
+    sy += (mx - sy) * .05; sx += (my - sx) * .05;
+    S.rotation.set(sx * .4, sy * .6, 0);
+    for (const k in parts) {                            /* smooth identity transition */
+      const g = parts[k], goal = k === mode ? 1 : 0;
+      g.userData.k = (g.userData.k || 0) + (goal - (g.userData.k || 0)) * .1;
+      g.scale.setScalar(.001 + g.userData.k); g.visible = g.userData.k > .01;
+    }
+    cc.copy(COL[mode]); pm.color.lerp(cc, .1); disc.material.color.lerp(cc, .1); lamp.color.lerp(cc, .1);
+    pr.forEach((m, i) => { m.rotation.z = ph * (i % 2 ? -.4 : .3); });
+    lamp.intensity = 2 + act * 2 + Math.sin(ph * 2) * .4;
+
+    rings.forEach((m, i) => m.rotation.set(ph * (.5 + i * .3), ph * (.3 - i * .25), ph * (.2 + i * .15)));
+    core.scale.setScalar(1 + .08 * Math.sin(ph * 3) + act * .1); coreM.emissiveIntensity = 1.5 + act;
+    scan.forEach((m, i) => { const a = ph * (1.5 + i * .5) + i * 2; m.position.set(Math.cos(a) * 1.5, Math.sin(a) * Math.sin(ph * .5 + i) * 1.5, Math.sin(a) * 1.5); });
+
+    brain.rotation.y = ph * .25;
+    nodes.forEach((_, i) => { const b = .3 + .7 * Math.max(0, Math.sin(ph * (1 + i % 5 * .4) + i)) * (1 + act * .5); ncol[i * 3] = .21 * b; ncol[i * 3 + 1] = .55 * b; ncol[i * 3 + 2] = b; });
+    ng.attributes.color.needsUpdate = true;
+    pulses.forEach((p, i) => {
+      p.u += dt * p.s * (1 + act * 2);
+      if (p.u > 1) { p.u = 0; p.e = Math.random() * edges.length | 0; }
+      const [a, b] = edges[p.e]; V.lerpVectors(nodes[a], nodes[b], p.u); V.toArray(pa, i * 3);
+    });
+    pg.attributes.position.needsUpdate = true; pg.setDrawRange(0, act > .5 ? 16 : 6);
+
+    dna.rotation.y = ph * .35;
+    for (let i = 0; i < N; i++) {
+      const y = (i / (N - 1) - .5) * 3, a = i * .55 + .25 * Math.sin(ph * 1.5 + i * .4), r = .5 + .06 * Math.sin(ph + i * .3);
+      D.rotation.set(0, 0, 0); D.scale.setScalar(1);
+      D.position.set(Math.cos(a) * r, y, Math.sin(a) * r); D.updateMatrix(); sph.setMatrixAt(i * 2, D.matrix);
+      D.position.set(-Math.cos(a) * r, y, -Math.sin(a) * r); D.updateMatrix(); sph.setMatrixAt(i * 2 + 1, D.matrix);
+      D.position.set(0, y, 0); D.rotation.set(0, -a, Math.PI / 2); D.scale.set(1, r * 2, 1); D.updateMatrix(); rung.setMatrixAt(i, D.matrix);
+      const b = .2 + .8 * Math.pow(Math.max(0, Math.sin(ph * (3 + act * 3) - i * .5)), 2);
+      rung.setColorAt(i, cc.setRGB(.26 * b, .84 * b, .64 * b));
+    }
+    sph.instanceMatrix.needsUpdate = rung.instanceMatrix.needsUpdate = rung.instanceColor.needsUpdate = true;
+    const mp = mol.geometry.attributes.position;
+    seed.forEach(([a, r, y, s], i) => mp.setXYZ(i, Math.cos(a + ph * s) * r, y + Math.sin(ph * s * 2 + a) * .15, Math.sin(a + ph * s) * r));
+    mp.needsUpdate = true;
+    R.render(S, C);
+  };
+})();
   const phone = matchMedia('(max-width: 640px)');
   let raf = 0;
   function draw(ms) {
