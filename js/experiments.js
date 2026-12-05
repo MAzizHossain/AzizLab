@@ -1,7 +1,7 @@
 /* NOTES FOR AI AGENTS / FUTURE EDITORS
    - Do NOT rewrite or regenerate this whole file. Search for the section you need and change only those lines.
    - Sections are marked "/* ===== name ===== *\/": shared helpers (top, unmarked), Tabs,
-     1. DNA Expression, 2. CRISPR-Cas9, 3. Petri Dish, 4. Zebrafish, 5. Phage.
+     1. DNA Expression, 2. CRISPR-Cas9, 3. Petri Dish, 4. Zebrafish, 5. Phage (host growth, MOI, resistant mutants, live plot), 6. PCR & Gel (reads window.AZL.locus / locusOrig published by section 2).
    - Each numbered section is its own IIFE; shared globals are `fluoro`, `aa()`, `translate()`, `revcomp()`, `findSites()`.
    - Element IDs are defined in experiments.html; keep both files in sync.
    - Specimen Chamber lives in visual-lab.js / visual-lab.css, not here.
@@ -179,6 +179,7 @@ document.querySelectorAll('.tab').forEach(t => {
   const inp = document.getElementById('cr-seq'), pamList = document.getElementById('pam-list'), out = document.getElementById('cr-out');
   const cv = document.getElementById('cr-cv'), ctx = cv.getContext('2d');
   const orig = inp.value, origPep = translate(orig).length;
+  window.AZL = Object.assign(window.AZL || {}, { locusOrig: orig }); /* read by section 6 (PCR) */
   const LOCUS_MAX = 120; /* keep equal to maxlength of #cr-seq in the HTML */
   const IDLE = 'Select a PAM site and cleave with Cas9 RNP.';
   let seq = orig, sites = [], sel = -1, cleaved = false, cutPos = -1, statusTxt = IDLE;
@@ -188,7 +189,7 @@ document.querySelectorAll('.tab').forEach(t => {
 
   function scan() {
     seq = inp.value.toUpperCase().replace(/[^ATGC]/g, '').slice(0, LOCUS_MAX);
-    inp.value = seq; cleaved = false; cutPos = -1;
+    inp.value = seq; cleaved = false; cutPos = -1; window.AZL.locus = seq;
     sites = findSites(seq); sel = sites.length ? 0 : -1;
     renderPams(); draw();
   }
@@ -515,57 +516,116 @@ document.querySelectorAll('.tab').forEach(t => {
 })();
 
 /* ===== 5. Phage Lysis Micro-Arena ===== */
+/* Model: bacteria wander and divide (logistic, HOST_CAP); phages adsorb by collision (Auto-Infection) or on command,
+   inject for ~1.4 s, then the cell lyses and releases `burst` phages. Resistant bacteria (red-orange) block adsorption
+   and pass resistance to daughters; susceptible daughters mutate with MUT_RATE. Illustrative, not quantitative. */
 (function () {
-  const cv = document.getElementById('phage-cv'), ctx = cv.getContext('2d');
-  const out = document.getElementById('phage-out');
-  const W = cv.width, H = cv.height;
-  const entities = [], bursts = [];
-  let lysed = 0;
+  const $ = id => document.getElementById(id);
+  const cv = $('phage-cv'), ctx = cv.getContext('2d'), plot = $('phage-plot'), pctx = plot.getContext('2d');
+  const out = $('phage-out'), W = cv.width, H = cv.height;
+  const HOST_CAP = 60, ENTITY_CAP = 220, DOUBLING_S = 9, MUT_RATE = .03, HIST_MAX = 240; /* tunables */
+  const entities = [], bursts = [], hist = [];
+  let lysed = 0, grow = true, auto = true, last = 0, tick = 0;
 
-  function add(kind, x = 80 + Math.random() * (W - 160), y = 70 + Math.random() * (H - 140)) {
-    entities.push({ kind, x, y, a: Math.random() * 6.28, v: kind === 'bacterium' ? 28 : 34, age: 0 });
+  function add(kind, x = 80 + Math.random() * (W - 160), y = 70 + Math.random() * (H - 140), res = false) {
+    if (entities.length >= ENTITY_CAP) return null;
+    const o = { kind, x, y, a: Math.random() * 6.28, v: kind === 'bacterium' ? 28 : 34, age: 0, res, next: DOUBLING_S * (.4 + Math.random()) };
+    entities.push(o); return o;
   }
+  const bacs = () => entities.filter(e => e.kind === 'bacterium');
   function updateOut() {
-    const bCount = entities.filter(e => e.kind === 'bacterium').length;
-    const pCount = entities.filter(e => e.kind === 'phage').length;
-    out.innerHTML = `<b>Host bacteria:</b> ${bCount} | <b>Bacteriophages:</b> ${pCount} | <b>Cells lysed:</b> ${lysed} — Click any phage to trigger infection.`;
+    const b = bacs(), r = b.filter(x => x.res).length, p = entities.length - b.length;
+    out.innerHTML = `<b>Host bacteria:</b> ${b.length} (<span class="warn">${r} resistant</span>) | <b>Bacteriophages:</b> ${p} | <b>Phage : bacteria ratio:</b> ${b.length ? (p / b.length).toFixed(2) : '–'} | <b>Cells lysed:</b> ${lysed}`;
   }
-  function seed() { entities.length = 0; bursts.length = 0; lysed = 0; add('bacterium'); add('bacterium'); add('bacterium'); add('phage'); add('phage'); updateOut(); }
-  seed();
+  function seed() {
+    entities.length = 0; bursts.length = 0; hist.length = 0; lysed = 0;
+    add('bacterium'); add('bacterium'); add('bacterium'); add('phage'); add('phage');
+    updateOut(); drawPlot();
+  }
 
-  document.getElementById('ph-bac').addEventListener('click', () => { add('bacterium'); updateOut(); });
-  document.getElementById('ph-phage').addEventListener('click', () => { add('phage'); updateOut(); });
-  document.getElementById('ph-reset').addEventListener('click', seed);
+  function startAttack(ph, tgt) {
+    if (!ph) ph = entities.find(e => e.kind === 'phage' && !e.atk) || add('phage');
+    if (!ph) return;
+    if (!tgt) { const c = bacs().filter(b => !b.lysing); tgt = c.length ? c[Math.floor(Math.random() * c.length)] : add('bacterium'); }
+    if (!tgt) return;
+    ph.atk = { tgt, stage: 'seek', t: 0 };
+  }
 
-  function startAttack(ph) {
-    if (!ph) ph = entities.find(e => e.kind === 'phage' && !e.atk);
-    if (!ph) { add('phage'); ph = entities[entities.length - 1]; }
-    let bac = entities.find(e => e.kind === 'bacterium' && !e.lysing);
-    if (!bac) { add('bacterium'); bac = entities[entities.length - 1]; }
-    ph.atk = { tgt: bac, stage: 'seek', t: 0 };
+  /* ---- controls ---- */
+  $('ph-bac').addEventListener('click', () => { add('bacterium'); updateOut(); });
+  $('ph-res').addEventListener('click', () => { add('bacterium', undefined, undefined, true); updateOut(); });
+  $('ph-phage').addEventListener('click', () => { add('phage'); updateOut(); });
+  $('ph-reset').addEventListener('click', seed);
+  $('ph-attack').addEventListener('click', () => { startAttack(null); updateOut(); });
+  $('ph-infect').addEventListener('click', () => {
+    const c = bacs().filter(b => !b.lysing); if (!c.length) return;
+    const n = Math.min(Math.max(1, Math.round(+$('ph-moi').value * c.length)), ENTITY_CAP - entities.length);
+    for (let i = 0; i < n; i++) { const ph = add('phage'); if (ph) startAttack(ph, c[Math.floor(Math.random() * c.length)]); }
     updateOut();
+  });
+  $('ph-moi').addEventListener('input', e => { $('ph-moi-val').textContent = (+e.target.value).toFixed(1) + '  (' + Math.round(100 * (1 - Math.exp(-e.target.value))) + '% infected)'; });
+  $('ph-burst').addEventListener('input', e => { $('ph-burst-val').textContent = e.target.value; });
+  function toggle(id, label, get, set) {
+    $(id).addEventListener('click', e => {
+      set(!get()); const b = e.currentTarget;
+      b.classList.toggle('active', get()); b.setAttribute('aria-pressed', get()); b.textContent = label + (get() ? ': On' : ': Off');
+    });
   }
-  document.getElementById('ph-attack').addEventListener('click', () => startAttack(null));
+  toggle('ph-grow', 'Host Growth', () => grow, v => { grow = v; });
+  toggle('ph-auto', 'Auto-Infection', () => auto, v => { auto = v; });
 
   cv.addEventListener('click', e => {
     const r = cv.getBoundingClientRect(), x = (e.clientX - r.left) * (W / r.width), y = (e.clientY - r.top) * (H / r.height);
     const ph = entities.find(o => o.kind === 'phage' && !o.atk && Math.hypot(o.x - x, o.y - y) < 32);
-    if (ph) startAttack(ph);
+    if (ph) { startAttack(ph); updateOut(); }
   });
 
-  function frame() {
-    const dt = 0.016;
+  /* ---- live population plot ---- */
+  function drawPlot() {
+    const pw = plot.width, ph = plot.height, pad = 8;
+    pctx.fillStyle = '#03060c'; pctx.fillRect(0, 0, pw, ph);
+    pctx.strokeStyle = 'rgba(120,170,230,.18)'; pctx.lineWidth = 1;
+    for (let i = 1; i < 4; i++) { const y = ph * i / 4; pctx.beginPath(); pctx.moveTo(0, y); pctx.lineTo(pw, y); pctx.stroke(); }
+    const ymax = Math.max(10, ...hist.map(h => Math.max(h.b, h.p)));
+    const line = (key, col) => {
+      pctx.strokeStyle = col; pctx.lineWidth = 2; pctx.beginPath();
+      hist.forEach((h, i) => { const x = i / (HIST_MAX - 1) * pw, y = ph - pad - (h[key] / ymax) * (ph - 2 * pad); i ? pctx.lineTo(x, y) : pctx.moveTo(x, y); });
+      pctx.stroke();
+    };
+    line('b', fluoro ? '#39ff88' : '#5ee6a8'); line('r', '#ffb347'); line('p', fluoro ? '#ff4d6d' : '#c9a8ff');
+    pctx.font = '11px ui-monospace, Consolas, monospace'; pctx.textAlign = 'left';
+    [['bacteria', fluoro ? '#39ff88' : '#5ee6a8'], ['resistant', '#ffb347'], ['phage', fluoro ? '#ff4d6d' : '#c9a8ff']].forEach(([t, c], i) => { pctx.fillStyle = c; pctx.fillText('■ ' + t, 10 + i * 100, 16); });
+    pctx.fillStyle = '#8fa3bf'; pctx.textAlign = 'right'; pctx.fillText('max ' + ymax + ' · last ' + Math.round(HIST_MAX * .5 / 60) + ' min', pw - 8, 16);
+  }
+  function sample() {
+    const b = bacs();
+    hist.push({ b: b.length, r: b.filter(x => x.res).length, p: entities.length - b.length });
+    if (hist.length > HIST_MAX) hist.shift();
+    updateOut(); drawPlot();
+  }
+
+  function frame(now = 0) {
+    const dt = Math.min(0.05, last ? (now - last) / 1000 : 0.016); last = now;
+    const burst = +$('ph-burst').value;
     ctx.fillStyle = fluoro ? '#010402' : '#030812'; ctx.fillRect(0, 0, W, H);
+    let nBac = 0; for (const e of entities) if (e.kind === 'bacterium') nBac++;
 
     for (let i = entities.length - 1; i >= 0; i--) {
-      const o = entities[i]; o.age += dt;
+      const o = entities[i]; if (!o) continue; o.age += dt;
+      if (o.kind === 'phage' && o.atk && !entities.includes(o.atk.tgt)) o.atk = null;
       if (o.kind === 'phage' && o.atk) {
         const atk = o.atk, tgt = atk.tgt; atk.t += dt;
-        if (!entities.includes(tgt)) { o.atk = null; continue; }
         if (atk.stage === 'seek') {
-          const dx = tgt.x - o.x, dy = tgt.y - 22 - o.y, d = Math.hypot(dx, dy);
-          if (d < 6) { atk.stage = 'inject'; atk.t = 0; tgt.lysing = true; }
-          else { o.x += (dx / d) * 190 * dt; o.y += (dy / d) * 190 * dt; }
+          if (tgt.lysing) { o.atk = null; }
+          else {
+            const dx = tgt.x - o.x, dy = tgt.y - 22 - o.y, d = Math.hypot(dx, dy), step = 190 * dt;
+            if (d < Math.max(6, step)) {
+              if (tgt.res) { /* adsorption fails on a resistant host */
+                for (let k = 0; k < 6; k++) bursts.push({ x: o.x, y: o.y, vx: (Math.random() - .5) * 90, vy: (Math.random() - .5) * 90, l: .8, c: '#ffb347' });
+                o.atk = null; o.cool = 3;
+              } else { atk.stage = 'inject'; atk.t = 0; tgt.lysing = true; }
+            } else { o.x += (dx / d) * step; o.y += (dy / d) * step; }
+          }
         } else if (atk.stage === 'inject') {
           o.x = tgt.x; o.y = tgt.y - 22;
           ctx.strokeStyle = fluoro ? '#ff4d6d' : '#ffc46b'; ctx.lineWidth = 2;
@@ -574,24 +634,39 @@ document.querySelectorAll('.tab').forEach(t => {
             for (let k = 0; k < 20; k++) bursts.push({ x: tgt.x, y: tgt.y, vx: (Math.random() - .5) * 160, vy: (Math.random() - .5) * 160, l: 1, c: fluoro ? '#39ff88' : '#5ee6a8' });
             entities.splice(entities.indexOf(tgt), 1);
             entities.splice(entities.indexOf(o), 1);
-            add('phage', tgt.x - 14, tgt.y); add('phage', tgt.x + 14, tgt.y);
-            lysed++; updateOut();
+            for (let k = 0; k < burst; k++) add('phage', tgt.x + (Math.random() - .5) * 44, tgt.y + (Math.random() - .5) * 44);
+            lysed++;
             continue;
           }
         }
       } else {
-        o.a += (Math.random() - .5) * .08;
+        o.a += (Math.random() - .5) * .08 * (dt / .016);
         o.x += Math.cos(o.a) * o.v * dt; o.y += Math.sin(o.a) * o.v * dt;
-        if (o.x < 30 || o.x > W - 30) o.a = Math.PI - o.a;
-        if (o.y < 30 || o.y > H - 30) o.a = -o.a;
+        if (o.x < 30 || o.x > W - 30) { o.a = Math.PI - o.a; o.x = Math.max(30, Math.min(W - 30, o.x)); }
+        if (o.y < 30 || o.y > H - 30) { o.a = -o.a; o.y = Math.max(30, Math.min(H - 30, o.y)); }
+        if (o.kind === 'phage' && auto) { /* adsorption by collision with a susceptible host */
+          o.cool = Math.max(0, (o.cool || 0) - dt);
+          if (!o.cool) {
+            const hit = entities.find(b => b.kind === 'bacterium' && !b.lysing && !b.res && Math.hypot(b.x - o.x, b.y - o.y) < 26);
+            if (hit) startAttack(o, hit);
+          }
+        }
+        if (o.kind === 'bacterium' && grow && !o.lysing) { /* binary fission */
+          o.next -= dt;
+          if (o.next <= 0) {
+            o.next = DOUBLING_S * (.7 + .6 * Math.random());
+            if (nBac < HOST_CAP && add('bacterium', o.x + (Math.random() - .5) * 24, o.y + (Math.random() - .5) * 24, o.res || Math.random() < MUT_RATE)) nBac++;
+          }
+        }
       }
 
       ctx.save(); ctx.translate(o.x, o.y);
-      if (fluoro) { ctx.shadowColor = o.kind === 'bacterium' ? '#39ff88' : '#ff4d6d'; ctx.shadowBlur = 14; }
+      if (fluoro) { ctx.shadowColor = o.kind === 'bacterium' ? (o.res ? '#ffb347' : '#39ff88') : '#ff4d6d'; ctx.shadowBlur = 14; }
       if (o.kind === 'bacterium') {
         ctx.rotate(o.a);
-        if (o.lysing) { const s = 1 + Math.sin(o.age * 24) * .08 + .2; ctx.scale(s, s); }
-        ctx.strokeStyle = fluoro ? '#39ff88' : '#5ee6a8'; ctx.fillStyle = fluoro ? 'rgba(57,255,136,.3)' : 'rgba(94,230,168,.25)';
+        if (o.lysing) { const k = 1 + Math.sin(o.age * 24) * .08 + .2; ctx.scale(k, k); }
+        ctx.strokeStyle = o.res ? '#ffb347' : fluoro ? '#39ff88' : '#5ee6a8';
+        ctx.fillStyle = o.res ? 'rgba(255,179,71,.25)' : fluoro ? 'rgba(57,255,136,.3)' : 'rgba(94,230,168,.25)';
         ctx.lineWidth = 2; ctx.beginPath(); ctx.roundRect(-18, -9, 36, 18, 9); ctx.fill(); ctx.stroke();
       } else {
         ctx.strokeStyle = fluoro ? '#ff4d6d' : '#c9a8ff'; ctx.lineWidth = 2;
@@ -607,7 +682,110 @@ document.querySelectorAll('.tab').forEach(t => {
       ctx.globalAlpha = b.l; ctx.fillStyle = b.c; ctx.beginPath(); ctx.arc(b.x, b.y, 3, 0, 6.283); ctx.fill();
       ctx.globalAlpha = 1;
     }
+    tick += dt; if (tick >= .5) { tick = 0; sample(); }
     requestAnimationFrame(frame);
   }
-  frame();
+  seed();
+  requestAnimationFrame(frame);
+})();
+
+/* ===== 6. PCR & Virtual Gel ===== */
+/* Exact-match primer binding, basic Tm formula (Wallace <14 nt, else 64.9 + 41*(GC-16.4)/N), qualitative band brightness.
+   Reads the CRISPR locus from window.AZL (set in section 2): locusOrig = wild type, locus = current/edited; both are embedded in simulated flanks (wrap()). */
+(function () {
+  const $ = id => document.getElementById(id);
+  const tpl = $('pcr-tpl'), fwd = $('pcr-fwd'), rev = $('pcr-rev'), cyc = $('pcr-cyc'), out = $('pcr-out');
+  const cv = $('pcr-gel'), ctx = cv.getContext('2d');
+  const A = () => window.AZL || {};
+  /* Simulated genomic context: 150 nt of fixed pseudo-random flank each side, so primers sit outside the CRISPR edit. */
+  let seedN = 12345;
+  const flank = () => Array.from({ length: 150 }, () => { seedN = (seedN * 1103515245 + 12345) & 0x7fffffff; return 'ACGT'[(seedN >> 16) & 3]; }).join('');
+  const FL = flank(), FR = flank();
+  const wrap = l => l ? FL + l + FR : '';
+  const clean = x => x.toUpperCase().replace(/[^ATGC]/g, '');
+  const gcN = x => [...x].filter(c => c === 'G' || c === 'C').length;
+  const gcPct = x => x.length ? 100 * gcN(x) / x.length : 0;
+  const tm = x => x.length < 14 ? 2 * (x.length - gcN(x)) + 4 * gcN(x) : 64.9 + 41 * (gcN(x) - 16.4) / x.length;
+  const sitesOf = (t, p) => { const r = []; let i = t.indexOf(p); while (i >= 0) { r.push(i); i = t.indexOf(p, i + 1); } return r; };
+
+  function amplify(t, f, r) {
+    if (f.length < 15 || r.length < 15) return { err: 'primers must be at least 15 nt' };
+    const rc = revcomp(r), fs = sitesOf(t, f), rs = sitesOf(t, rc);
+    if (!fs.length) return { err: 'forward primer does not bind' };
+    if (!rs.length) return { err: 'reverse primer does not bind' };
+    const fi = fs[0], ri = rs.find(x => x >= fi);
+    if (ri === undefined) return { err: 'reverse site lies upstream of forward primer' };
+    return { size: ri + rc.length - fi, multi: fs.length > 1 || rs.length > 1 };
+  }
+  function design(t) { /* one primer per end, 18-24 nt, Tm closest to 60 C, prefers a G/C at the 3' end */
+    if (t.length < 40) return null;
+    const pick = at => { let best = null; for (let L = 18; L <= 24; L++) { const p = at(L), pen = Math.abs(tm(p) - 60) + (/[GC]$/.test(p) ? 0 : 1.5); if (!best || pen < best.pen) best = { p, pen }; } return best.p; };
+    return { f: pick(L => t.slice(0, L)), r: pick(L => revcomp(t.slice(t.length - L))) };
+  }
+  function autoDesign() { const d = design(clean(tpl.value)); if (d) { fwd.value = d.f; rev.value = d.r; } }
+
+  function drawGel(lanes, n) {
+    const W = cv.width, H = cv.height, yTop = 76, yBot = H - 24;
+    const maxSz = Math.max(0, ...lanes.map(l => l.size || 0));
+    const ladder = maxSz <= 150 ? [10, 20, 30, 40, 50, 60, 80, 100, 150] : [100, 200, 300, 500, 750, 1000, 1500, 2000, 3000];
+    const lo = ladder[0] * .9, hi = ladder[ladder.length - 1] * 1.1;
+    const yOf = sz => yTop + (Math.log(hi) - Math.log(Math.min(hi, Math.max(lo, sz)))) / (Math.log(hi) - Math.log(lo)) * (yBot - yTop);
+    const ink = fluoro ? '57,255,136' : '159,216,255';
+    ctx.clearRect(0, 0, W, H);
+    const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#07111f'); g.addColorStop(1, '#030710');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    ctx.font = '11px ui-monospace, Consolas, monospace'; ctx.textAlign = 'center';
+    const bright = Math.min(1, Math.max(.08, (n - 8) / 22));
+    lanes.forEach((l, i) => {
+      const x = 190 + i * 230;
+      ctx.fillStyle = '#020509'; ctx.strokeStyle = 'rgba(120,170,230,.35)'; ctx.fillRect(x - 40, 52, 80, 14); ctx.strokeRect(x - 40, 52, 80, 14);
+      ctx.fillStyle = '#8fa3bf'; ctx.fillText(l.name, x, 40);
+      const bands = l.ladder ? ladder.map(sz => [sz, .7]) : l.size ? [[l.size, bright]] : [];
+      bands.forEach(([sz, a]) => {
+        const y = yOf(sz);
+        ctx.save(); ctx.shadowColor = `rgb(${ink})`; ctx.shadowBlur = 10 * a;
+        ctx.fillStyle = `rgba(${ink},${a})`; ctx.fillRect(x - 34, y - 2, 68, 4); ctx.restore();
+        if (l.ladder) { ctx.fillStyle = '#8fa3bf'; ctx.textAlign = 'right'; ctx.fillText(sz + ' bp', x - 42, y + 4); ctx.textAlign = 'center'; }
+        else { ctx.fillStyle = '#e6f0ff'; ctx.textAlign = 'left'; ctx.fillText(sz + ' bp', x + 40, y + 4); ctx.textAlign = 'center'; }
+      });
+    });
+  }
+
+  function run() {
+    const t = clean(tpl.value), f = clean(fwd.value), r = clean(rev.value), n = +cyc.value, ref = wrap(A().locusOrig);
+    $('pcr-cyc-val').textContent = n + ' cycles';
+    const s = t ? amplify(t, f, r) : { err: 'enter a template' };
+    const w = ref ? amplify(ref, f, r) : { err: 'no reference locus' };
+    drawGel([{ name: 'LADDER', ladder: true }, { name: 'SAMPLE', size: s.size }, { name: 'WT REFERENCE', size: w.size }, { name: 'NO TEMPLATE', size: 0 }], n);
+
+    const pinfo = (lab, p) => {
+      const w = [];
+      if (p.length && (gcPct(p) < 40 || gcPct(p) > 60)) w.push('GC outside 40-60%');
+      if (p.length && !/[GC]$/.test(p)) w.push("no G/C clamp at 3′ end");
+      return `<div><b>${lab}</b> 5′-${p || '…'}-3′ · ${p.length} nt · Tm ${p.length ? tm(p).toFixed(1) : '–'} °C · GC ${gcPct(p).toFixed(0)}%${w.length ? ` <span class="warn">⚠ ${w.join(', ')}</span>` : ''}</div>`;
+    };
+    let html = pinfo('Forward', f) + pinfo('Reverse', r);
+    if (f.length && r.length && Math.abs(tm(f) - tm(r)) > 5) html += `<div class="warn">⚠ Primer Tm differ by ${Math.abs(tm(f) - tm(r)).toFixed(1)} °C (aim for ≤ 5 °C).</div>`;
+    html += s.size ? `<div><b>Sample amplicon:</b> <span class="ok">${s.size} bp</span>${s.multi ? ' <span class="warn">⚠ multiple binding sites</span>' : ''}</div>` : `<div><b>Sample:</b> <span class="warn">no product (${s.err})</span></div>`;
+    if (w.size && s.size && t !== ref) {
+      const d = s.size - w.size, pct = Math.abs(d) / w.size * 100;
+      html += `<div><b>WT reference:</b> ${w.size} bp · <b>Δ</b> ${d > 0 ? '+' : ''}${d} bp (${pct.toFixed(1)}%) — ` +
+        (d === 0 ? 'same size on a gel; an edit may still be present (check by sequencing).' :
+         pct < 5 ? '<span class="warn">too small to resolve on a standard agarose gel (needs roughly 5–10%); use sequencing, T7E1 or a high-resolution gel.</span>' :
+         '<span class="ok">should resolve as separate bands.</span>') + '</div>';
+    } else if (!w.size && ref) html += `<div class="warn">WT reference gives no product with these primers (${w.err}).</div>`;
+    html += `<div><b>Yield:</b> ~10<sup>${(n * Math.log10(1.9)).toFixed(1)}</sup>-fold at 90% efficiency (idealised)${n > 35 ? ' — in practice reagents run out and the reaction plateaus.' : '.'} Band brightness is qualitative. <b>No-template lane</b> stays empty unless contaminated.</div>`;
+    html += '<div style="opacity:.8">Workflow: the CRISPR locus sits inside 150 nt of simulated flank on each side. Load the original locus (designs primers) → cut and repair in tab 2 → load the edited locus here to compare it with the WT lane.</div>';
+    out.innerHTML = html;
+  }
+
+  tpl.value = wrap(A().locusOrig); autoDesign();
+  $('pcr-run').addEventListener('click', run);
+  cyc.addEventListener('input', run);
+  [tpl, fwd, rev].forEach(el => el.addEventListener('change', run));
+  $('pcr-orig').addEventListener('click', () => { tpl.value = wrap(A().locusOrig); autoDesign(); run(); });
+  $('pcr-edit').addEventListener('click', () => { tpl.value = wrap(A().locus); run(); }); /* keeps current primers on purpose */
+  $('pcr-auto').addEventListener('click', () => { autoDesign(); run(); });
+  fbtn.addEventListener('click', run); /* recolour the gel with the fluorescence toggle */
+  run();
 })();
