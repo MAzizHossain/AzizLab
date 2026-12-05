@@ -434,7 +434,8 @@ const GL = { ok: false };
     const h = isLab() ? 165 : blue ? 212 : 28, glow = g.createRadialGradient(0, 0, 2, 0, 0, 75);
     glow.addColorStop(0, `hsla(${h},100%,60%,.4)`); glow.addColorStop(1, `hsla(${h},100%,50%,0)`);
     g.fillStyle = glow; g.beginPath(); g.arc(0, 0, 75, 0, 7); g.fill();
-    (isLab() ? bench : blue ? mind : machine)(t, beat);
+    if (GL.ok) { hud(t, h); GL.render(t, isLab() ? 'lab' : blue ? 'blue' : 'amber'); }
+    else (isLab() ? bench : blue ? mind : machine)(t, beat);
     g.restore();
     raf = !still && !(phone.matches && !box.classList.contains('show')) ? requestAnimationFrame(draw) : 0;
   }
