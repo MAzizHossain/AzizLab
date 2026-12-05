@@ -915,6 +915,7 @@ function update3D() {
     $('view3dTitle').textContent = `Full Lab 3D Map // ${data.name} · ${all ? 'All rooms' : roomsOf().find(r => r.id === roomId).name} (${nodes.length} fixtures)`;
     $('view3dHint').textContent = 'Full Lab 3D Map for this profile: Click Floorplan to arrange units/cabinets · Click any box, bottle, or crate to jump straight to it.';
     window.drawFullMap3D?.({ rooms, nodes, roomLinks: all ? (data.roomLinks || []) : [], activeUnitId: unitId, selected: boxId, hitPos: hit, searchQ: q });
+    render3dNav(unit, foundBox);
     return;
   }
 
@@ -930,6 +931,7 @@ function update3D() {
     $('view3dTitle').textContent = tab === 'chemicals' ? '3D Chemical Storage Cabinets' : '3D Equipment & Supply Cabinets';
     $('view3dHint').textContent = 'Drag to orbit · Switch to Full Lab 3D Map to see fridges & cabinets together · Click any 3D bottle or supply item to edit.';
     window.drawStock3D?.(tab, cabs.map(c => c.name), data[tab] || [], q);
+    render3dNav(unit, foundBox);
     return;
   }
 
@@ -954,6 +956,35 @@ function update3D() {
     foundBox: viewMode3D === 'box' ? foundBox : null,
     searchQ: q
   });
+  render3dNav(unit, foundBox);
+}
+
+function render3dNav(unit, foundBox) {
+  const nav = $('hud3dNav');
+  if (!nav) return;
+  if (tab !== 'reagents') { nav.replaceChildren(); return; }
+  const items = [
+    el('button', { type: 'button', textContent: 'Lab Map', className: viewMode3D === 'map' ? 'active' : '',
+      onclick: () => { viewMode3D = 'map'; update3D(); } })
+  ];
+  if (unit) {
+    items.push(el('span', { className: 'sep', textContent: '›' }));
+    items.push(el('button', { type: 'button', textContent: unit.name, className: viewMode3D === 'unit' && !foundBox ? 'active' : '',
+      onclick: () => { viewMode3D = 'unit'; boxId = null; render(); } }));
+  }
+  if (foundBox) {
+    items.push(el('span', { className: 'sep', textContent: '›' }));
+    items.push(el('button', { type: 'button', textContent: foundBox.b.name, className: viewMode3D === 'box' ? 'active' : '',
+      onclick: () => { viewMode3D = 'box'; update3D(); } }));
+    if (!viewer) {
+      const nextFree = allPositions(foundBox.b).find(p => !foundBox.b.items[p]);
+      if (nextFree) {
+        items.push(el('button', { type: 'button', textContent: `+ Quick Catalog (${label(nextFree)})`, className: 'primary',
+          onclick: () => openForm(foundBox.b, [nextFree]) }));
+      }
+    }
+  }
+  nav.replaceChildren(...items);
 }
 window.update3D = update3D;
 window.pick3D = (uId, bId, focusUnit) => {
@@ -1709,3 +1740,19 @@ cloudStart();
 
 if (viewer && !SNAP) $('viewNote').textContent = 'Loading inventory…'; else render();
 loadShared();
+
+/* ---- Workflow shortcuts & tools menu auto-close ---- */
+document.addEventListener('click', e => {
+  const tm = $('toolsMenu');
+  if (tm?.open && (!tm.contains(e.target) || e.target.closest('.tools-drop button'))) tm.open = false;
+});
+document.addEventListener('keydown', e => {
+  if (document.querySelector('dialog[open]') || e.target?.closest?.('input, textarea, select')) return;
+  if (e.key === '/') { e.preventDefault(); $('search')?.focus(); }
+  else if (e.key === 'o' || e.key === 'O') { if (!$('door')?.hidden) $('door').click(); }
+  else if (e.key === 'Escape') {
+    if (viewMode3D === 'box') { viewMode3D = 'unit'; update3D(); }
+    else if (viewMode3D === 'unit' && boxId) { boxId = null; render(); }
+    else if (viewMode3D === 'unit') { viewMode3D = 'map'; update3D(); }
+  }
+});
