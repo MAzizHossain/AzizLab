@@ -13,6 +13,8 @@
 <link rel="stylesheet" href="css/visual-lab.css">
 </head>
 <body>
+<script>try{var t=localStorage.getItem('azl.theme');if(t?t==='bright':matchMedia('(prefers-color-scheme: light)').matches)document.body.classList.add('bright')}catch(e){}</script>
+<a class="skip-link" href="#main">Skip to experiments</a>
 <div class="grid" aria-hidden="true"></div>
 <div class="vignette" aria-hidden="true"></div>
 
@@ -23,12 +25,13 @@
   </a>
   <div class="nav-actions">
     <button id="fluoro-btn" class="btn" type="button" aria-pressed="false">Fluorescence: Off</button>
+    <button id="theme-btn" class="btn" type="button" aria-pressed="false">Bright Lab: Off</button>
     <a class="btn" href="research.html">Research Showcase</a>
     <a class="btn" href="index.html">&#8592; Command Deck</a>
   </div>
 </header>
 
-<main>
+<main id="main">
   <div class="eyebrow">SIM-03 // Experimental Sandbox</div>
   <h1>In Silico Bio-Sim</h1>
   <p class="sub">Interactive molecular biology &amp; microbiology bench: sequence expression, CRISPR-Cas9 targeting, base editing, Kirby-Bauer antibiotic disc assays, phage–host dynamics, zebrafish behavior, PCR with a virtual gel, restriction digests, plasmid cloning, and serial dilution CFU counting.</p>
