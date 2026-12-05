@@ -46,8 +46,24 @@ document.querySelectorAll('.tab').forEach(t => {
     document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
     t.classList.add('active'); t.setAttribute('aria-selected', 'true');
     document.getElementById('tab-' + t.dataset.tab).classList.add('active');
+    const activeName = document.getElementById('active-module-name');
+    if (activeName) activeName.textContent = t.textContent.replace(/^\s*\d+\.\s*/, '').trim();
   });
 });
+
+/* Homepage-style pointer tilt and light sweep for experiment cards. */
+if (!window.matchMedia || !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  document.querySelectorAll('.tab').forEach(tab => {
+    tab.addEventListener('pointermove', e => {
+      if (e.pointerType !== 'mouse') return;
+      const r = tab.getBoundingClientRect(), x = (e.clientX - r.left) / r.width - .5, y = (e.clientY - r.top) / r.height - .5;
+      tab.style.transition = 'transform .1s ease-out, border-color .3s, background .3s';
+      tab.style.transform = `perspective(900px) rotateX(${(-y * 8).toFixed(2)}deg) rotateY(${(x * 10).toFixed(2)}deg) translateY(-5px)`;
+      tab.style.setProperty('--gx', `${(x + .5) * 100}%`); tab.style.setProperty('--gy', `${(y + .5) * 100}%`);
+    });
+    tab.addEventListener('pointerleave', () => { tab.style.transition = ''; tab.style.transform = ''; });
+  });
+}
 
 /* ===== 1. DNA Expression & Base Editing ===== */
 (function () {
@@ -126,8 +142,11 @@ document.querySelectorAll('.tab').forEach(t => {
   document.getElementById('dna-reset').addEventListener('click', () => { edStatus = ''; applySeq(ref, true); });
 
   const BCOL = { A:'#5ee6a8', T:'#ff8f8f', U:'#ffc46b', G:'#b69cff', C:'#4cc9ff' };
+  let prevFrame = performance.now();
   function loop() {
-    animT = (animT + 0.016) % 14;
+    const now = performance.now(), dt = Math.min(0.05, Math.max(0, (now - prevFrame) / 1000));
+    prevFrame = now;
+    animT = (animT + dt * 0.34) % 14;
     ctx.clearRect(0, 0, cv.width, cv.height);
     const n = seq.length, x0 = 40, x1 = cv.width - 40, step = (x1 - x0) / Math.max(1, n - 1);
     const prog = Math.min(1, animT / 6);
