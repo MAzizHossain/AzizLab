@@ -12,6 +12,9 @@
   // Your name as it appears in author lists. Matches are shown in bold.
   const ME_PATTERN = /(Mohammed\s+Aziz\s+Hossain|Mohammed\s+A\.?\s*Hossain|M\.?\s*Aziz\s+Hossain|M\.?\s*A\.?\s*Hossain|Aziz\s+Hossain|Hossain,?\s+M(?:ohammed)?\.?\s*A(?:ziz)?\.?)/gi;
 
+  // Filter chips stay hidden until you have at least this many papers.
+  const MIN_PAPERS_FOR_FILTERS = 6;
+
   // Research areas. Use these keys in the optional "topic" field in publications.json.
   const TOPICS = {
     crispr:    'CRISPR / Base Editing',
@@ -94,9 +97,9 @@
   // Patterns match the start of whole words, so "general" no longer matches "gene".
   function guessTopic(title, journal) {
     const t = (title + ' ' + journal).toLowerCase();
-    if (/\b(crispr|cas9|cas12|cas13|base[- ]edit|prime[- ]edit|genome[- ]edit|gene[- ]edit|genes?\b|genom|dna\b|rna\b|sequenc|transcript|mutat)/.test(t)) return 'crispr';
+    if (/\b(crispr|cas9|cas12|cas13|base[- ]edit|prime[- ]edit|genome[- ]edit|gene[- ]edit)/.test(t)) return 'crispr';
     if (/\b(zebrafish|danio|embryo|gfp|mcherry|fluoresc|imaging|microscop|fish\b)/.test(t)) return 'zebrafish';
-    if (/\b(phage|bacteri|microb|antibiotic|antimicrobial|amr\b|resistan|infect|virus|viral)/.test(t)) return 'phage';
+    if (/\b(phage|bacteri|microb|antibiotic|antimicrobial|amr\b|resistan|infect|virus|viral|pathogen|genom|sequenc|acinetobacter|klebsiella|pseudomonas|escherichia|staphylococc|salmonella|enterobacter)/.test(t)) return 'phage';
     if (/\b(protein|proteom|enzym|molecular docking|protein folding|crystal structure)/.test(t)) return 'protein';
     return 'general';
   }
@@ -242,8 +245,9 @@
     if (hasFeatured) options.push({ key: 'featured', label: 'Featured' });
     topicsPresent.forEach(k => options.push({ key: k, label: TOPICS[k] }));
 
-    // A filter bar is only useful when there is something to choose between
-    if (options.length < 3) return;
+    // A filter bar is only useful when there is something to choose between,
+    // and not worth the clutter while the list is short
+    if (options.length < 3 || cards.length < MIN_PAPERS_FOR_FILTERS) return;
 
     filtersEl.innerHTML = '';
     options.forEach(o => {
