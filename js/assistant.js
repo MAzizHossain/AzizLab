@@ -84,7 +84,7 @@
 
   const box = document.createElement('section');
   box.className = 'helix';
-  box.innerHTML = `<button type="button" class="helix-core" aria-label="Change core colour" title="Click to change colour"><canvas width="220" height="220"></canvas></button>
+  box.innerHTML = `<button type="button" class="helix-core" aria-label="Change core colour" title="Click to change core"><canvas width="220" height="220"></canvas></button>
     <div class="helix-text"><div class="helix-name">${NAME} // LAB ASSISTANT</div>
     <div class="helix-hello"></div><div class="helix-line" aria-live="polite"></div>
     <form><input type="text" maxlength="120" autocomplete="off" placeholder="Talk..." aria-label="Talk to ${NAME}"><button type="submit">SEND</button></form></div>`;
@@ -148,49 +148,92 @@
     say(pick(hit ? hit[1] : NONSENSE));
   });
 
-  /* animated core: points on a rotating sphere inside broken rings */
-  const N = 90, pts = [];
-  for (let i = 0; i < N; i++) {
-    const y = 1 - (i / (N - 1)) * 2, r = Math.sqrt(1 - y * y), a = i * 2.39996;
-    pts.push([Math.cos(a) * r, y, Math.sin(a) * r]);
+  /* two cores: amber = engineered machine, blue = living neural brain */
+  const brain = [];
+  for (let i = 0; i < 170; i++) {
+    const y = 1 - (i / 169) * 2, r = Math.sqrt(1 - y * y), a = i * 2.39996;
+    const x = Math.cos(a) * r, z = Math.sin(a) * r, side = z < 0 ? -1 : 1;
+    const fold = 1 + .09 * Math.sin(x * 11) * Math.sin(y * 9 + z * 7);      /* wrinkles */
+    brain.push([x * 92 * fold, y * (y > 0 ? 46 : 68) * fold, (z * 56 + side * 9) * fold]);  /* flatter below, split in two */
   }
-  function draw(ms) {
-    const t = still ? 0 : ms / 1000, h = box.classList.contains('blue') ? 205 : 32;
-    const beat = 1 + (talking ? .09 * Math.sin(t * 18) : .025 * Math.sin(t * 2));
-    g.clearRect(0, 0, 220, 220);
-    g.save(); g.translate(110, 110); g.globalCompositeOperation = 'lighter';
-    const glow = g.createRadialGradient(0, 0, 2, 0, 0, 60 * beat);
-    glow.addColorStop(0, `hsla(${h},100%,75%,.85)`); glow.addColorStop(1, `hsla(${h},100%,50%,0)`);
-    g.fillStyle = glow; g.beginPath(); g.arc(0, 0, 60 * beat, 0, 7); g.fill();
-    const p = pts.map(([x, y, z]) => {
-      const c = Math.cos(t * .5), s = Math.sin(t * .5);
-      return [(x * c - z * s) * 70 * beat, y * 70 * beat, x * s + z * c];
-    });
-    g.lineWidth = 1;
-    for (let i = 0; i < N; i++) for (let j = i + 1; j < N; j++) {
-      if (Math.hypot(p[i][0] - p[j][0], p[i][1] - p[j][1]) < 24) {
-        g.strokeStyle = `hsla(${h},100%,60%,${.06 + .1 * (p[i][2] + 1)})`;
-        g.beginPath(); g.moveTo(p[i][0], p[i][1]); g.lineTo(p[j][0], p[j][1]); g.stroke();
-      }
+  const links = [];
+  brain.forEach((m, i) => brain.forEach((n, j) => {
+    if (j > i && Math.hypot(m[0] - n[0], m[1] - n[1], m[2] - n[2]) < 29) links.push([i, j]);
+  }));
+
+  function seg(x1, y1, x2, y2) { g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke(); }
+  function ring(r, from, to) { g.beginPath(); g.arc(0, 0, r, from, to); g.stroke(); }
+  function polygon(r, sides, turn) {
+    g.beginPath();
+    for (let i = 0; i <= sides; i++) {
+      const a = turn + i * 2 * Math.PI / sides;
+      g.lineTo(Math.cos(a) * r, Math.sin(a) * r);
     }
-    g.fillStyle = `hsl(${h},100%,72%)`;
-    p.forEach(q => { g.beginPath(); g.arc(q[0], q[1], 1 + (q[2] + 1) * .7, 0, 7); g.fill(); });
-    [[86, 1.1, .7], [98, 2, -.4], [106, .5, .25]].forEach(([r, len, speed], k) => {
-      g.strokeStyle = `hsla(${h},100%,62%,.8)`; g.lineWidth = k === 1 ? 3 : 1.5;
-      for (let a = 0; a < 3; a++) {
-        const st = t * speed + a * 2.094 + k;
-        g.beginPath(); g.arc(0, 0, r, st, st + len); g.stroke();
+    g.stroke();
+  }
+
+  function machine(t, beat) {
+    const c = a => `hsla(32,100%,62%,${a})`;
+    g.strokeStyle = c(.6); g.lineWidth = 1;
+    for (let i = 0; i < 60; i++) {                       /* gauge ticks */
+      const a = i * Math.PI / 30 + t * .1, r = i % 5 ? 101 : 96;
+      seg(Math.cos(a) * r, Math.sin(a) * r, Math.cos(a) * 106, Math.sin(a) * 106);
+    }
+    g.strokeStyle = c(.85); g.lineWidth = 6; g.setLineDash([18, 5]);
+    g.lineDashOffset = -t * 24; ring(83, 0, 7);
+    g.setLineDash([]); g.lineWidth = 2;
+    [0, 1, 2].forEach(k => ring(70, -t * .9 + k * 2.09, -t * .9 + k * 2.09 + 1.2));
+    g.lineWidth = 1.5;
+    polygon(56, 6, t * .35); polygon(42, 3, -t * .6); polygon(42, 3, -t * .6 + Math.PI);
+    for (let i = 0; i < 6; i++) {                        /* struts and bolts */
+      const a = t * .35 + i * Math.PI / 3, x = Math.cos(a), y = Math.sin(a);
+      seg(x * 24, y * 24, x * 56, y * 56);
+      g.fillStyle = c(1); g.fillRect(x * 56 - 3, y * 56 - 3, 6, 6);
+    }
+    g.lineWidth = 3; ring(22 * beat, 0, 7);
+    g.fillStyle = c(.9); g.beginPath(); g.arc(0, 0, 11 * beat, 0, 7); g.fill();
+  }
+
+  function mind(t, beat) {
+    const turn = .45 * Math.sin(t * .35), co = Math.cos(turn), si = Math.sin(turn);
+    const p = brain.map(([x, y, z]) => [(x * co - z * si) * beat, -y * beat - 6, (x * si + z * co) / 70]);
+    g.lineWidth = 1;
+    links.forEach(([i, j], k) => {
+      const depth = (p[i][2] + p[j][2]) / 2;
+      g.strokeStyle = `hsla(205,100%,62%,${Math.max(.07, .22 + depth * .15)})`;
+      const mx = (p[i][0] + p[j][0]) / 2 + Math.sin(k) * 7, my = (p[i][1] + p[j][1]) / 2 + Math.cos(k) * 7;
+      g.beginPath(); g.moveTo(p[i][0], p[i][1]); g.quadraticCurveTo(mx, my, p[j][0], p[j][1]); g.stroke();
+      if (k % (talking ? 5 : 13) === 0) {                /* firing signals */
+        const u = (t * (talking ? 1.8 : .7) + k * .137) % 1, v = 1 - u;
+        g.fillStyle = 'hsla(190,100%,85%,.95)'; g.beginPath();
+        g.arc(v * v * p[i][0] + 2 * v * u * mx + u * u * p[j][0], v * v * p[i][1] + 2 * v * u * my + u * u * p[j][1], 1.8, 0, 7); g.fill();
       }
     });
+    g.fillStyle = 'hsl(205,100%,72%)';
+    p.forEach(q => { g.beginPath(); g.arc(q[0], q[1], Math.max(.6, 1.2 + q[2] * .6), 0, 7); g.fill(); });
+    g.strokeStyle = 'hsla(205,100%,65%,.7)'; g.lineWidth = 3;     /* brain stem */
+    g.beginPath(); g.moveTo(12, 40); g.quadraticCurveTo(26, 66, 20, 96); g.stroke();
+  }
+
+  function draw(ms) {
+    const t = still ? 0 : ms / 1000, blue = box.classList.contains('blue');
+    const beat = 1 + (talking ? .05 * Math.sin(t * 18) : .02 * Math.sin(t * 2));
+    g.clearRect(0, 0, 440, 440);
+    g.save(); g.scale(cv.width / 220, cv.height / 220); g.translate(110, 110); g.globalCompositeOperation = 'lighter';
+    const h = blue ? 205 : 32, glow = g.createRadialGradient(0, 0, 2, 0, 0, 75);
+    glow.addColorStop(0, `hsla(${h},100%,60%,.4)`); glow.addColorStop(1, `hsla(${h},100%,50%,0)`);
+    g.fillStyle = glow; g.beginPath(); g.arc(0, 0, 75, 0, 7); g.fill();
+    (blue ? mind : machine)(t, beat);
     g.restore();
     if (!still) requestAnimationFrame(draw);
   }
+  cv.width = cv.height = 440;   /* sharper on large and retina screens */
   requestAnimationFrame(draw);
 
   btn.addEventListener('click', () => {
     const blue = box.classList.toggle('blue');
     try { localStorage.setItem('helix.blue', blue ? '1' : '0'); } catch (e) {}
-    say(blue ? 'Blue mode. I feel colder and more calculating.' : 'Amber mode. Warm, like a 37 °C incubator.');
+    say(blue ? 'Neural mode. I think, therefore I overthink.' : 'Machine mode. All gears accounted for. Mostly.');
     if (still) requestAnimationFrame(draw);
   });
 
