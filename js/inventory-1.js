@@ -828,13 +828,27 @@ function fillRooms() {
   $('roomSel').value = roomId;
 }
 if ($('roomSel')) $('roomSel').onchange = e => { roomId = e.target.value; update3D(); };
-if ($('roomAdd')) $('roomAdd').onclick = () => { const n = ask('Room name'); if (!n) return; const id = uid(); roomsOf().push({ id, name: n }); roomId = id; save(); render(); };
+if ($('roomAdd')) $('roomAdd').onclick = () => {
+  const n = ask('Room name'); if (!n) return;
+  const rooms = roomsOf(), room = { id: uid(), name: n };
+  if (rooms.some(r => r.assembly)) {
+    const posed = roomLayout(rooms, true);
+    const right = Math.max(...posed.map(r => r.cx + (Math.abs(Math.cos(r.rot)) * r.w + Math.abs(Math.sin(r.rot)) * r.d) / 2));
+    room.assembly = { x: right + 0.14 + 6, z: 0, rot: 0 };
+  }
+  rooms.push(room); roomId = room.id; save(); render();
+};
 function single() { if (roomId !== '__all') return true; alert('Pick a single room first.'); return false; }
 function roomDims() { const r = roomsOf().find(x => x.id === roomId) || {}; return { w: r.w || 12, d: r.d || 7.6 }; }
-function roomLayout(list) {
+function roomLayout(list, allRooms = false) {
   const g = 0.14, total = list.reduce((s, r) => s + (r.w || 12), 0) + g * (list.length - 1);
   let x = -total / 2;
-  return list.map(r => { const w = r.w || 12, d = r.d || 7.6, o = { id: r.id, name: r.name, w, d, cx: x + w / 2, cz: 0 }; x += w + g; return o; });
+  return list.map(r => {
+    const w = r.w || 12, d = r.d || 7.6, legacyX = x + w / 2; x += w + g;
+    const pose = r.assembly || {};
+    const px = Number.isFinite(pose.x) ? pose.x : legacyX, pz = Number.isFinite(pose.z) ? pose.z : 0, rot = Number.isFinite(pose.rot) ? pose.rot : 0;
+    return { id: r.id, name: r.name, w, d, cx: allRooms ? px : 0, cz: allRooms ? pz : 0, rot };
+  });
 }
 if ($('roomSize')) $('roomSize').onclick = () => {
   if (!single()) return;
@@ -850,7 +864,10 @@ if ($('roomDel')) $('roomDel').onclick = () => {
   const l = roomsOf();
   if (l.length < 2) { alert('Keep at least one room.'); return; }
   if (!confirm('Delete this room? Its fixtures move to the first remaining room.')) return;
-  l.splice(l.findIndex(x => x.id === roomId), 1); roomId = l[0].id; save(); render();
+  const deleted = roomId;
+  l.splice(l.findIndex(x => x.id === roomId), 1);
+  if (Array.isArray(data.roomLinks)) data.roomLinks = data.roomLinks.filter(link => link && link.roomA !== deleted && link.roomB !== deleted);
+  roomId = l[0].id; save(); render();
 };
 
 function getProfileFloorNodes() {
@@ -888,7 +905,7 @@ function update3D() {
   if (viewMode3D === 'map') {
     const allNodes = getProfileFloorNodes(), all = roomId === '__all';
     const nodes = all ? allNodes : allNodes.filter(n => n.room === roomId);
-    const rooms = roomLayout(all ? roomsOf() : roomsOf().filter(r => r.id === roomId)).map(L => ({ ...L, nodes: allNodes.filter(n => n.room === L.id) }));
+    const rooms = roomLayout(all ? roomsOf() : roomsOf().filter(r => r.id === roomId), all).map(L => ({ ...L, nodes: allNodes.filter(n => n.room === L.id) }));
     $('btnMap3d').hidden = false;
     $('btnUnit3d').hidden = false;
     $('btnMap3d').classList.add('active');
@@ -897,7 +914,7 @@ function update3D() {
     $('door').hidden = false;
     $('view3dTitle').textContent = `Full Lab 3D Map // ${data.name} · ${all ? 'All rooms' : roomsOf().find(r => r.id === roomId).name} (${nodes.length} fixtures)`;
     $('view3dHint').textContent = 'Full Lab 3D Map for this profile: Click Floorplan to arrange units/cabinets · Click any box, bottle, or crate to jump straight to it.';
-    window.drawFullMap3D?.({ rooms, nodes, activeUnitId: unitId, selected: boxId, hitPos: hit, searchQ: q });
+    window.drawFullMap3D?.({ rooms, nodes, roomLinks: all ? (data.roomLinks || []) : [], activeUnitId: unitId, selected: boxId, hitPos: hit, searchQ: q });
     return;
   }
 
@@ -1084,6 +1101,176 @@ window.pickStockItem3D = (kind, item) => {
     drawPlan();
   };
   cv.onpointerup = cv.onpointercancel = () => { dragging = null; };
+})();
+
+/* ---- Whole-room assembly editor ---- */
+(function () {
+  const dlg = $('assemblyDlg'), form = $('assemblyForm'), cv = $('assemblyCv'), ctx = cv.getContext('2d');
+  const roomSelect = $('assemblyRoom'), rotation = $('assemblyRotation'), rotationLabel = $('assemblyRotationLabel');
+  const W = cv.width, H = cv.height, sides = ['north', 'east', 'south', 'west'];
+  let draftRooms = [], draftLinks = [], selectedId = null, dragging = null, snapPreview = null, scale = 1, originX = W / 2, originZ = H / 2;
+  const SNAP_RANGE = 1.1, SNAP_LOCK = 0.08;
+  const roomById = id => draftRooms.find(r => r.id === id);
+  const poseOf = r => r.assembly || (r.assembly = { x: 0, z: 0, rot: 0 });
+  const point = (r, x, z) => {
+    const p = poseOf(r), c = Math.cos(p.rot || 0), s = Math.sin(p.rot || 0);
+    return { x: p.x + c * x - s * z, z: p.z + s * x + c * z };
+  };
+  const vector = (r, x, z) => {
+    const p = poseOf(r), c = Math.cos(p.rot || 0), s = Math.sin(p.rot || 0);
+    return { x: c * x - s * z, z: s * x + c * z };
+  };
+  function corners(r) {
+    return [[-r.w/2,-r.d/2],[r.w/2,-r.d/2],[r.w/2,r.d/2],[-r.w/2,r.d/2]].map(([x,z]) => point(r,x,z));
+  }
+  function wallAnchor(r, side, offset = 0) {
+    const p = side === 'north' ? point(r, offset, -r.d/2) : side === 'south' ? point(r, offset, r.d/2) : side === 'west' ? point(r, -r.w/2, offset) : point(r, r.w/2, offset);
+    const n = side === 'north' ? vector(r,0,-1) : side === 'south' ? vector(r,0,1) : side === 'west' ? vector(r,-1,0) : vector(r,1,0);
+    return { ...p, nx:n.x, nz:n.z };
+  }
+  function wallOpeningEnds(r,side,width) {
+    const half=width/2;
+    return side==='north'?[point(r,-half,-r.d/2),point(r,half,-r.d/2)]:side==='south'?[point(r,-half,r.d/2),point(r,half,r.d/2)]:side==='west'?[point(r,-r.w/2,-half),point(r,-r.w/2,half)]:[point(r,r.w/2,-half),point(r,r.w/2,half)];
+  }
+  function wallEnds(r,side) {
+    return side==='north'?[point(r,-r.w/2,-r.d/2),point(r,r.w/2,-r.d/2)]:side==='south'?[point(r,r.w/2,r.d/2),point(r,-r.w/2,r.d/2)]:side==='west'?[point(r,-r.w/2,r.d/2),point(r,-r.w/2,-r.d/2)]:[point(r,r.w/2,-r.d/2),point(r,r.w/2,r.d/2)];
+  }
+  function fitView() {
+    if (!draftRooms.length) return;
+    const pts = draftRooms.flatMap(corners), xs = pts.map(p=>p.x), zs = pts.map(p=>p.z);
+    const minX=Math.min(...xs)-1, maxX=Math.max(...xs)+1, minZ=Math.min(...zs)-1, maxZ=Math.max(...zs)+1;
+    const cx=(minX+maxX)/2, cz=(minZ+maxZ)/2;
+    scale=Math.max(0.5,Math.min(36,(W-48)/Math.max(1,maxX-minX),(H-48)/Math.max(1,maxZ-minZ)));
+    originX=W/2-cx*scale; originZ=H/2-cz*scale;
+  }
+  const px = p => [originX+p.x*scale, originZ+p.z*scale];
+  function hitPolygon(p, poly) {
+    const [x,y]=px(p); let inside=false;
+    for(let i=0,j=poly.length-1;i<poly.length;j=i++) {
+      const [xi,yi]=px(poly[i]), [xj,yj]=px(poly[j]);
+      if(((yi>y)!==(yj>y)) && x<(xj-xi)*(y-yi)/(yj-yi)+xi) inside=!inside;
+    }
+    return inside;
+  }
+  function linkAligned(link) {
+    const a=roomById(link.roomA), b=roomById(link.roomB); if(!a||!b) return false;
+    const A=wallAnchor(a,link.wallA,link.offsetA||0), B=wallAnchor(b,link.wallB,link.offsetB||0);
+    return Math.hypot(A.x-B.x,A.z-B.z)<0.3 && A.nx*B.nx+A.nz*B.nz < -0.98;
+  }
+  function drawLinks() {
+    draftLinks.forEach(link=>{
+      const a=roomById(link.roomA), b=roomById(link.roomB); if(!a||!b) return;
+      const A=wallAnchor(a,link.wallA,link.offsetA||0), B=wallAnchor(b,link.wallB,link.offsetB||0), [ax,az]=px(A), [bx,bz]=px(B);
+      const color=link.type==='corridor'?'#39ff88':'#4cc9ff', width=Math.max(0.8,Math.min(3,Number(link.width)||1.2));
+      ctx.save(); ctx.strokeStyle=color; ctx.lineWidth=link.type==='corridor'?Math.max(2,width*scale*0.35):2.5; ctx.setLineDash(link.type==='corridor'?[]:[5,4]);
+      ctx.beginPath(); ctx.moveTo(ax,az); ctx.lineTo(bx,bz); ctx.stroke(); ctx.restore();
+      if(link.type==='door') for(const [r,side] of [[a,link.wallA],[b,link.wallB]]) {
+        const [p1,p2]=wallOpeningEnds(r,side,width),[x1,y1]=px(p1),[x2,y2]=px(p2);
+        ctx.save();ctx.strokeStyle=color;ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke();ctx.restore();
+      }
+    });
+  }
+  function drawSnapPreview() {
+    if(!snapPreview)return;
+    for(const [r,side] of [[snapPreview.moving,snapPreview.movingSide],[snapPreview.other,snapPreview.otherSide]]) {
+      const ends=wallEnds(r,side),[x1,y1]=px(ends[0]),[x2,y2]=px(ends[1]);
+      ctx.save();ctx.globalAlpha=0.55+snapPreview.strength*0.45;ctx.strokeStyle='#ffe66d';ctx.lineWidth=5+snapPreview.strength*3;ctx.lineCap='round';ctx.shadowColor='#ffe66d';ctx.shadowBlur=8;ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke();ctx.restore();
+    }
+  }
+  function render(fit=false) {
+    if(fit) fitView();
+    ctx.fillStyle='#040812'; ctx.fillRect(0,0,W,H);
+    ctx.strokeStyle='rgba(76,201,255,.1)'; ctx.lineWidth=1;
+    const grid=Math.max(12,scale); for(let x=originX%grid;x<W;x+=grid){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,H);ctx.stroke();} for(let y=originZ%grid;y<H;y+=grid){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke();}
+    draftRooms.forEach(r=>{
+      const poly=corners(r), [cx,cz]=px({x:poseOf(r).x,z:poseOf(r).z});
+      ctx.beginPath(); poly.forEach((p,i)=>{const [x,y]=px(p);i?ctx.lineTo(x,y):ctx.moveTo(x,y);}); ctx.closePath();
+      ctx.fillStyle=r.id===selectedId?'rgba(255,43,214,.22)':'rgba(20,34,58,.82)'; ctx.strokeStyle=r.id===selectedId?'#ff2bd6':'#4cc9ff'; ctx.lineWidth=r.id===selectedId?3:2; ctx.fill(); ctx.stroke();
+      ctx.fillStyle='#e6f0ff'; ctx.font='600 12px ui-monospace,Consolas,monospace'; ctx.textAlign='center'; ctx.textBaseline='middle';
+      ctx.fillText(r.name||'Room',cx,cz-7); ctx.font='10px ui-monospace,Consolas,monospace'; ctx.fillStyle='#8fa3bf'; ctx.fillText(`${r.w} × ${r.d} m`,cx,cz+9);
+    });
+    drawSnapPreview(); drawLinks();
+    const selected=roomById(selectedId), angle=selected?Math.round((poseOf(selected).rot||0)*180/Math.PI):0;
+    rotation.value=String(Math.max(-180,Math.min(180,angle))); rotationLabel.textContent=`${angle}°`;
+    $('assemblyInfo').textContent=selected?`${selected.name} · centre (${poseOf(selected).x.toFixed(2)} m, ${poseOf(selected).z.toFixed(2)} m) · ${angle}°`:'Select a room to move or rotate it.';
+    renderLinksList();
+  }
+  function renderLinksList() {
+    const host=$('roomLinksList'); host.replaceChildren();
+    draftLinks.forEach((link,i)=>{
+      const a=roomById(link.roomA),b=roomById(link.roomB), aligned=linkAligned(link);
+      const row=el('div',{className:'row',style:'margin:2px 0'});
+      row.append(el('small',{textContent:`${a?.name||'?'}.${link.wallA} ↔ ${b?.name||'?'}.${link.wallB} · ${link.type} · ${link.width} m${link.type==='door'&&!aligned?' · walls not aligned':''}`,style:'margin-right:auto;color:var(--steel)'}));
+      row.append(btn('Remove',()=>{draftLinks.splice(i,1);render(false);},'danger'));
+      host.append(row);
+    });
+  }
+  function syncRoomControls() {
+    const opts=draftRooms.map(r=>el('option',{value:r.id,textContent:r.name}));
+    roomSelect.replaceChildren(...opts.map(o=>o.cloneNode(true)));
+    $('linkRoomA').replaceChildren(...opts.map(o=>o.cloneNode(true)));
+    $('linkRoomB').replaceChildren(...opts.map(o=>o.cloneNode(true)));
+    if(draftRooms.length>1){$('linkRoomB').selectedIndex=1;}
+    if(selectedId) roomSelect.value=selectedId;
+  }
+  $('assembleRooms').onclick=()=>{
+    if(viewer) return;
+    const rooms=roomsOf(), poses=roomLayout(rooms,true);
+    draftRooms=rooms.map(r=>({...r,assembly:{x:poses.find(p=>p.id===r.id).cx,z:poses.find(p=>p.id===r.id).cz,rot:poses.find(p=>p.id===r.id).rot}}));
+    draftLinks=(Array.isArray(data.roomLinks)?data.roomLinks:[]).filter(l=>l&&l.roomA!==l.roomB&&sides.includes(l.wallA)&&sides.includes(l.wallB)&&(l.type==='door'||l.type==='corridor')&&rooms.some(r=>r.id===l.roomA)&&rooms.some(r=>r.id===l.roomB)).map(l=>({...l}));
+    selectedId=draftRooms[0]?.id||null; syncRoomControls(); render(true); dlg.showModal();
+  };
+  roomSelect.onchange=()=>{selectedId=roomSelect.value;render(false);};
+  rotation.oninput=()=>{const r=roomById(selectedId);if(!r)return;poseOf(r).rot=Number(rotation.value)*Math.PI/180;applyRoomSnap(r,poseOf(r).x,poseOf(r).z);render(true);};
+  $('linkAdd').onclick=()=>{
+    const roomA=roomById($('linkRoomA').value),roomB=roomById($('linkRoomB').value); if(!roomA||!roomB||roomA===roomB){alert('Choose two different rooms.');return;}
+    const wallA=$('linkWallA').value,wallB=$('linkWallB').value,type=$('linkType').value;
+    const width=Math.max(0.8,Math.min(Number($('linkWidth').value)||1.2,3,wallA==='north'||wallA==='south'?roomA.w:roomA.d,wallB==='north'||wallB==='south'?roomB.w:roomB.d));
+    const link={id:uid(),roomA:roomA.id,wallA,offsetA:0,roomB:roomB.id,wallB,offsetB:0,type,width};
+    if(type==='door'&&!linkAligned(link)){alert('Doorway connections need two facing, adjacent walls. Move and snap the rooms together first, or choose Corridor.');return;}
+    draftLinks.push(link);render(false);
+  };
+  $('assemblyCancel').onclick=()=>dlg.close();
+  form.onsubmit=()=>{
+    if(viewer)return;
+    const byId=new Map(draftRooms.map(r=>[r.id,r]));
+    roomsOf().forEach(r=>{const d=byId.get(r.id);if(d)r.assembly={x:poseOf(d).x,z:poseOf(d).z,rot:poseOf(d).rot||0};});
+    data.roomLinks=draftLinks.map(l=>({...l})); viewMode3D='map'; save(); render();
+  };
+  cv.onpointerdown=e=>{
+    const rect=cv.getBoundingClientRect(),wx=(e.clientX-rect.left)*(W/rect.width),wz=(e.clientY-rect.top)*(H/rect.height),world={x:(wx-originX)/scale,z:(wz-originZ)/scale};
+    const hit=[...draftRooms].reverse().find(r=>hitPolygon(world,corners(r)));
+    if(!hit)return;
+    selectedId=hit.id; const p=poseOf(hit); dragging={room:hit,dx:p.x-world.x,dz:p.z-world.z}; roomSelect.value=selectedId; cv.setPointerCapture(e.pointerId); render(false);
+  };
+  cv.onpointermove=e=>{
+    if(!dragging)return; const rect=cv.getBoundingClientRect(),wx=(e.clientX-rect.left)*(W/rect.width),wz=(e.clientY-rect.top)*(H/rect.height),p=poseOf(dragging.room);
+    const worldX=(wx-originX)/scale,worldZ=(wz-originZ)/scale;
+    applyRoomSnap(dragging.room,worldX+dragging.dx,worldZ+dragging.dz); render(false);
+  };
+  function applyRoomSnap(moving,baseX,baseZ) {
+    const p=poseOf(moving);p.x=baseX;p.z=baseZ;snapPreview=null;
+    if(!$('assemblySnap').checked)return;
+    const cosLimit=Math.cos(8*Math.PI/180); let best=null;
+    const sidesOf=r=>[
+      {name:'north',a:point(r,-r.w/2,-r.d/2),b:point(r,r.w/2,-r.d/2),n:vector(r,0,-1)},
+      {name:'east',a:point(r,r.w/2,-r.d/2),b:point(r,r.w/2,r.d/2),n:vector(r,1,0)},
+      {name:'south',a:point(r,r.w/2,r.d/2),b:point(r,-r.w/2,r.d/2),n:vector(r,0,1)},
+      {name:'west',a:point(r,-r.w/2,r.d/2),b:point(r,-r.w/2,-r.d/2),n:vector(r,-1,0)}
+    ];
+    for(const other of draftRooms){if(other===moving)continue;for(const a of sidesOf(moving))for(const b of sidesOf(other)){
+      const al=Math.hypot(a.b.x-a.a.x,a.b.z-a.a.z),bl=Math.hypot(b.b.x-b.a.x,b.b.z-b.a.z); if((a.n.x*b.n.x+a.n.z*b.n.z)>-cosLimit||al<0.01||bl<0.01)continue;
+      const tx=(a.b.x-a.a.x)/al,tz=(a.b.z-a.a.z)/al,mx=(a.a.x+a.b.x)/2,mz=(a.a.z+a.b.z)/2,bx=(b.a.x+b.b.x)/2,bz=(b.a.z+b.b.z)/2;
+      const normal=(bx-mx)*a.n.x+(bz-mz)*a.n.z, dot=(bx-mx)*tx+(bz-mz)*tz;
+      const score=Math.hypot(normal,dot);
+      if(score<=SNAP_RANGE&&(!best||score<best.score))best={score,dx:a.n.x*normal+tx*dot,dz:a.n.z*normal+tz*dot,movingSide:a.name,otherSide:b.name,other};
+    }}
+    if(!best)return;
+    const t=Math.max(0,Math.min(1,(SNAP_RANGE-best.score)/(SNAP_RANGE-SNAP_LOCK))),strength=t*t*(3-2*t);
+    snapPreview={moving,other:best.other,movingSide:best.movingSide,otherSide:best.otherSide,strength};
+    p.x+=best.dx*strength;p.z+=best.dz*strength;
+  }
+  cv.onpointerup=cv.onpointercancel=()=>{dragging=null;snapPreview=null;render(true);};
 })();
 
 /* ---- Sequence Quick-Search & Primer Pair Matcher ---- */
