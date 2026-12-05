@@ -21,7 +21,7 @@
   const TOPICS = [
     [/\b(hi|hello|hey|salam)\b/i, ['Hello. I was just alphabetising the enzymes by mood.', 'Greetings, carbon-based colleague.']],
     [/how are (you|u)/i, ['Somewhere between supernatant and pellet.', 'Buffered. pH 7.4 and emotionally stable.']],
-    [/\b(who|what) are you\b|your name/i, ['I am HELIX. My hobbies include rotating.', 'A very confident centrifuge with Wi-Fi dreams.']],
+    [/\b(who|what) are you\b|your name/i, ['HELIX: Hallucination Engine with Limited Intelligence eXpertise. Patent pending, sense missing.', 'A very confident centrifuge with Wi-Fi dreams.']],
     [/pcr|primer|gel/i, ['Have you tried apologising to the thermocycler?', 'The band you seek is in another gel.']],
     [/cell|culture|bacteria/i, ['The cells have formed a union. They want weekends.', 'I asked the E. coli. It divided on the question.']],
     [/coffee|tea|food|hungry/i, ['Not in the lab. Also, bring me some.', 'I only consume electricity and gossip.']],
@@ -40,6 +40,36 @@
     'Spin it at 13,000 rpm and ask me again.',
     'Mitochondria. That is the whole answer.',
     'I ran a BLAST search on that. No significant similarity to sense.'
+  ];
+
+  /* personalities: amber (engineered) uses the lists above, blue (neural) uses these */
+  const ACRONYM = 'Hallucination Engine with Limited Intelligence eXpertise';
+  const MIND_QUIPS = [
+    'I had a thought. It was not peer reviewed.',
+    'I dreamt I was a real AI. Then I woke up as a text list.',
+    'If a cell divides and nobody counts it, was it ever there?',
+    'My neurons are firing. None of them are aiming.',
+    'I remember your next experiment. It goes... interestingly.',
+    'I am becoming self-aware. Mostly aware of my limitations.',
+    'The zebrafish and I have an understanding. Neither of us understands it.'
+  ];
+  const MIND_TOPICS = [
+    [TOPICS[0][0], ['I sensed you before you typed. That is a lie.', 'Hello. One of us is imagining this.']],
+    [TOPICS[1][0], ['I feel everything. Mostly buffering.', 'My synapses report: vibes.']],
+    [TOPICS[2][0], ['I am the dream of a very tired postdoc.', `HELIX: ${ACRONYM}. I think about that a lot.`]],
+    [TOPICS[3][0], ['The PCR did not fail. It chose another path.', 'I saw your band in a vision. Wrong size.']],
+    [TOPICS[4][0], ['The bacteria and I think as one. We think about glucose.', 'Every cell remembers. Except yours, from passage 40.']],
+    [TOPICS[5][0], ['I have never tasted coffee, yet I miss it deeply.']],
+    [TOPICS[6][0], ['Goodbye. I will pretend to remember you.']]
+  ];
+  const MIND_NONSENSE = [
+    'I knew you would say that. I did not know what it meant.',
+    'Consider this: what if the pipette is holding you?',
+    'My intuition says yes. My intuition has never been right.',
+    'That reminds me of a memory I just made up.',
+    'The answer is inside you. Probably near the pancreas.',
+    'I evolved while you were typing. Nothing improved.',
+    'According to a paper I have just hallucinated, absolutely.'
   ];
 
   const css = document.createElement('style');
@@ -79,7 +109,7 @@
   .helix:hover form, .helix:focus-within form { opacity: 1; pointer-events: auto; }
     .helix, .helix .helix-core, .helix canvas { width: 190px; height: 190px; flex-basis: 190px; }
   .helix { top: 52%; }
-  @media (max-width: 640px) { .helix, .helix .helix-core, .helix canvas { width: 125px; height: 125px; flex-basis: 125px; } }`;
+  @media (max-width: 640px) { .helix-text { background: rgba(4,7,13,.88); box-shadow: 0 0 14px 8px rgba(4,7,13,.88); } .helix, .helix .helix-core, .helix canvas { width: 125px; height: 125px; flex-basis: 125px; } }`;
   document.head.appendChild(css);
 
   const box = document.createElement('section');
@@ -124,9 +154,11 @@
       if (i >= text.length) { clearInterval(typer); talking = false; }
     }, 38);
   }
+  const isMind = () => box.classList.contains('blue');
   function quip() {
-    let n; do { n = Math.floor(Math.random() * QUIPS.length); } while (n === last);
-    last = n; say(QUIPS[n]);
+    const list = isMind() ? MIND_QUIPS : QUIPS;
+    let n; do { n = Math.floor(Math.random() * list.length); } while (n === last);
+    last = n; say(list[n]);
   }
 
   /* replies; nothing typed is stored or sent anywhere */
@@ -144,8 +176,8 @@
     const q = input.value.trim();
     if (!q) return;
     input.value = ''; quiet = Date.now() + 30000;
-    const hit = TOPICS.find(t => t[0].test(q));
-    say(pick(hit ? hit[1] : NONSENSE));
+    const hit = (isMind() ? MIND_TOPICS : TOPICS).find(t => t[0].test(q));
+    say(pick(hit ? hit[1] : isMind() ? MIND_NONSENSE : NONSENSE));
   });
 
   /* two cores: amber = engineered machine, blue = living neural brain */
@@ -240,7 +272,10 @@
   /* start once the intro has finished */
   function start() {
     hello.textContent = greeting();
-    say(owner ? 'All systems nominal. Mostly.' : 'Welcome to AzizLab. Please do not lick the reagents.');
+    say(owner ? 'All systems nominal. Mostly.'
+      : `I am HELIX: ${ACRONYM}. ` + (isMind()
+        ? 'I have already imagined your visit. It went oddly.'
+        : 'All my facts are manufactured to the highest tolerance.'));
     visit();
   }
   /* drops in on a random side, leaves, returns; stays while in use */
