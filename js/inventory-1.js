@@ -1225,7 +1225,7 @@ window.pickStockItem3D = (kind, item) => {
 /* ---- Whole-room assembly editor ---- */
 (function () {
   const dlg = $('assemblyDlg'), form = $('assemblyForm'), cv = $('assemblyCv'), ctx = cv.getContext('2d');
-  const roomSelect = $('assemblyRoom'), rotation = $('assemblyRotation'), rotationLabel = $('assemblyRotationLabel');
+  const roomSelect = $('assemblyRoom'), rotationLabel = $('assemblyRotationLabel');
   const W = cv.width, H = cv.height, sides = ['north', 'east', 'south', 'west'];
   let draftRooms = [], draftLinks = [], selectedId = null, dragging = null, snapPreview = null, scale = 1, originX = W / 2, originZ = H / 2;
   const SNAP_RANGE = 1.1, SNAP_LOCK = 0.08;
@@ -1271,10 +1271,44 @@ window.pickStockItem3D = (kind, item) => {
     }
     return inside;
   }
+  function wallOverlap(a, wallA, b, wallB) {
+    const endsA = wallEnds(a, wallA), endsB = wallEnds(b, wallB);
+    const A = wallAnchor(a, wallA, 0), B = wallAnchor(b, wallB, 0);
+    if (A.nx * B.nx + A.nz * B.nz > -0.96) return null;
+    const normalDist = Math.abs((B.x - A.x) * A.nx + (B.z - A.z) * A.nz);
+    if (normalDist > 0.35) return null;
+    const dx = endsA[1].x - endsA[0].x, dz = endsA[1].z - endsA[0].z, lenA = Math.hypot(dx, dz);
+    if (lenA < 0.1) return null;
+    const tx = dx / lenA, tz = dz / lenA;
+    const proj = p => (p.x - A.x) * tx + (p.z - A.z) * tz;
+    const a0 = -lenA / 2, a1 = lenA / 2;
+    const b0 = Math.min(proj(endsB[0]), proj(endsB[1])), b1 = Math.max(proj(endsB[0]), proj(endsB[1]));
+    const ov0 = Math.max(a0, b0), ov1 = Math.min(a1, b1), overlap = ov1 - ov0;
+    if (overlap < 0.6) return null;
+    const mid = (ov0 + ov1) / 2;
+    const mx = A.x + tx * mid, mz = A.z + tz * mid;
+    const lenB = Math.hypot(endsB[1].x - endsB[0].x, endsB[1].z - endsB[0].z);
+    const tbx = (endsB[1].x - endsB[0].x) / lenB, tbz = (endsB[1].z - endsB[0].z) / lenB;
+    const offsetB = (mx - B.x) * tbx + (mz - B.z) * tbz;
+    return { offsetA: mid, offsetB, overlap, normalDist };
+  }
   function linkAligned(link) {
     const a=roomById(link.roomA), b=roomById(link.roomB); if(!a||!b) return false;
-    const A=wallAnchor(a,link.wallA,link.offsetA||0), B=wallAnchor(b,link.wallB,link.offsetB||0);
-    return Math.hypot(A.x-B.x,A.z-B.z)<0.3 && A.nx*B.nx+A.nz*B.nz < -0.98;
+    return !!wallOverlap(a, link.wallA, b, link.wallB);
+  }
+  function findTouchingPair(preferA, preferB) {
+    let best = null;
+    for (let i = 0; i < draftRooms.length; i++) for (let j = i + 1; j < draftRooms.length; j++) {
+      const ra = draftRooms[i], rb = draftRooms[j];
+      for (const wa of sides) for (const wb of sides) {
+        const ov = wallOverlap(ra, wa, rb, wb);
+        if (!ov) continue;
+        const matchPref = (ra.id === preferA && rb.id === preferB) || (ra.id === preferB && rb.id === preferA);
+        const score = ov.normalDist - (matchPref ? 1 : 0) - ov.overlap * 0.01;
+        if (!best || score < best.score) best = { roomA: ra.id, wallA: wa, roomB: rb.id, wallB: wb, ...ov, score };
+      }
+    }
+    return best;
   }
   function drawLinks() {
     draftLinks.forEach(link=>{
@@ -1331,8 +1365,8 @@ window.pickStockItem3D = (kind, item) => {
       ctx.fillStyle = '#8fa3bf'; ctx.fillText('S', rx, ry + 17); ctx.fillText('E', rx + 16, ry); ctx.fillText('W', rx - 16, ry);
       ctx.restore();
     }
-    const selected=roomById(selectedId), angle=selected?Math.round((poseOf(selected).rot||0)*180/Math.PI):0;
-    rotation.value=String(Math.max(-180,Math.min(180,angle))); rotationLabel.textContent=`${angle}°`;
+    const selected=roomById(selectedId), angle=selected?((Math.round((poseOf(selected).rot||0)*180/Math.PI)%360)+360)%360:0;
+    rotationLabel.textContent=`${angle}°`;
     $('assemblyInfo').textContent=selected?`${selected.name} · centre (${poseOf(selected).x.toFixed(2)} m, ${poseOf(selected).z.toFixed(2)} m) · ${angle}°`:'Select a room to move or rotate it.';
     renderLinksList();
   }
@@ -1362,13 +1396,43 @@ window.pickStockItem3D = (kind, item) => {
     selectedId=draftRooms[0]?.id||null; syncRoomControls(); render(true); dlg.showModal();
   };
   roomSelect.onchange=()=>{selectedId=roomSelect.value;render(false);};
-  rotation.oninput=()=>{const r=roomById(selectedId);if(!r)return;poseOf(r).rot=Number(rotation.value)*Math.PI/180;applyRoomSnap(r,poseOf(r).x,poseOf(r).z);render(true);};
+  function rotateSelected90(dir) {
+    const r = roomById(selectedId); if (!r) return;
+    const step = Math.PI / 2;
+    const cur = Math.round((poseOf(r).rot || 0) / step);
+    poseOf(r).rot = ((cur + dir) % 4) * step;
+    applyRoomSnap(r, poseOf(r).x, poseOf(r).z);
+    render(true);
+  }
+  $('assemblyRotL').onclick = () => rotateSelected90(-1);
+  $('assemblyRotR').onclick = () => rotateSelected90(1);
+  $('linkAuto').onclick = () => {
+    const pair = findTouchingPair($('linkRoomA').value, $('linkRoomB').value);
+    if (!pair) { alert('No touching walls found yet. Drag two rooms together until their shared walls snap yellow.'); return; }
+    $('linkRoomA').value = pair.roomA; $('linkWallA').value = pair.wallA;
+    $('linkRoomB').value = pair.roomB; $('linkWallB').value = pair.wallB;
+    $('linkType').value = 'door';
+  };
   $('linkAdd').onclick=()=>{
     const roomA=roomById($('linkRoomA').value),roomB=roomById($('linkRoomB').value); if(!roomA||!roomB||roomA===roomB){alert('Choose two different rooms.');return;}
-    const wallA=$('linkWallA').value,wallB=$('linkWallB').value,type=$('linkType').value;
+    let wallA=$('linkWallA').value,wallB=$('linkWallB').value,type=$('linkType').value;
+    let offsetA = 0, offsetB = 0;
+    if (type === 'door') {
+      let ov = wallOverlap(roomA, wallA, roomB, wallB);
+      if (!ov) {
+        const auto = findTouchingPair(roomA.id, roomB.id);
+        if (auto && ((auto.roomA === roomA.id && auto.roomB === roomB.id) || (auto.roomA === roomB.id && auto.roomB === roomA.id))) {
+          wallA = auto.roomA === roomA.id ? auto.wallA : auto.wallB;
+          wallB = auto.roomA === roomA.id ? auto.wallB : auto.wallA;
+          $('linkWallA').value = wallA; $('linkWallB').value = wallB;
+          ov = wallOverlap(roomA, wallA, roomB, wallB);
+        }
+      }
+      if (!ov) { alert('Those two rooms do not have touching walls yet. Drag them together until they snap, or choose Corridor.'); return; }
+      offsetA = ov.offsetA; offsetB = ov.offsetB;
+    }
     const width=Math.max(0.8,Math.min(Number($('linkWidth').value)||1.2,3,wallA==='north'||wallA==='south'?roomA.w:roomA.d,wallB==='north'||wallB==='south'?roomB.w:roomB.d));
-    const link={id:uid(),roomA:roomA.id,wallA,offsetA:0,roomB:roomB.id,wallB,offsetB:0,type,width};
-    if(type==='door'&&!linkAligned(link)){alert('Doorway connections need two facing, adjacent walls. Move and snap the rooms together first, or choose Corridor.');return;}
+    const link={id:uid(),roomA:roomA.id,wallA,offsetA,roomB:roomB.id,wallB,offsetB,type,width};
     draftLinks.push(link);render(false);
   };
   $('assemblyCancel').onclick=()=>dlg.close();
@@ -1410,6 +1474,10 @@ window.pickStockItem3D = (kind, item) => {
     const t=Math.max(0,Math.min(1,(SNAP_RANGE-best.score)/(SNAP_RANGE-SNAP_LOCK))),strength=t*t*(3-2*t);
     snapPreview={moving,other:best.other,movingSide:best.movingSide,otherSide:best.otherSide,strength};
     p.x+=best.dx*strength;p.z+=best.dz*strength;
+    if (best.score <= SNAP_RANGE * 0.6) {
+      $('linkRoomA').value = moving.id; $('linkWallA').value = best.movingSide;
+      $('linkRoomB').value = best.other.id; $('linkWallB').value = best.otherSide;
+    }
   }
   cv.onpointerup=cv.onpointercancel=()=>{dragging=null;snapPreview=null;render(true);};
 })();
