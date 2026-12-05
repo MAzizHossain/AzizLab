@@ -48,3 +48,12 @@
 .vl-inject{width:100%;color:#ffd2d2;border-color:rgba(255,120,120,.4);background:rgba(255,100,100,.08)}
 .vl-inject:hover:not(:disabled){background:rgba(255,100,100,.16);border-color:rgba(255,130,130,.6)}
 .vl-plasmid-note{min-height:6em}
+
+/* Promoter selection (zebrafish) */
+.vl-promoter-wrap{display:grid;gap:6px}
+.vl-promoter-wrap[hidden]{display:none}
+.vl-sublabel{color:rgba(116,190,224,.55);font:8px/1.4 ui-monospace,Consolas,monospace;letter-spacing:.12em;text-transform:uppercase}
+.vl-promoter{font-size:8px;letter-spacing:.08em}
+.vl-reporter em{font-style:normal;font-size:7px;opacity:.7;letter-spacing:.04em}
+.vl-reporter em:empty{display:none}
+.vl-plasmid-note{min-height:8em}
