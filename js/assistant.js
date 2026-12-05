@@ -19,26 +19,56 @@
     'Gel loaded in the right direction? Just asking.'
   ];
 
+  /* chat banter: keyword replies first, otherwise random nonsense. Add your own. */
+  const TOPICS = [
+    [/\b(hi|hello|hey|salam)\b/i, ['Hello. I was just alphabetising the enzymes by mood.', 'Greetings, carbon-based colleague.']],
+    [/how are (you|u)/i, ['Somewhere between supernatant and pellet.', 'Buffered. pH 7.4 and emotionally stable.']],
+    [/\b(who|what) are you\b|your name/i, ['I am HELIX. My hobbies include rotating.', 'A very confident centrifuge with Wi-Fi dreams.']],
+    [/pcr|primer|gel/i, ['Have you tried apologising to the thermocycler?', 'The band you seek is in another gel.']],
+    [/cell|culture|bacteria/i, ['The cells have formed a union. They want weekends.', 'I asked the E. coli. It divided on the question.']],
+    [/coffee|tea|food|hungry/i, ['Not in the lab. Also, bring me some.', 'I only consume electricity and gossip.']],
+    [/\b(bye|goodbye)\b/i, ['Goodbye. I will stare at the microscope until you return.']]
+  ];
+  const NONSENSE = [
+    'Yes, but only on alternate Tuesdays.',
+    'The pipette says no.',
+    'Interesting. I have forwarded that to the autoclave.',
+    'My calculations suggest: banana.',
+    'That is classified under Freezer Box 7, which nobody can find.',
+    'Please rephrase your question as a zebrafish.',
+    'I agree completely. What did you say?',
+    'Error 37: too warm, much like an incubator.',
+    'Peer reviewer 2 has rejected your sentence.',
+    'Spin it at 13,000 rpm and ask me again.',
+    'Mitochondria. That is the whole answer.',
+    'I ran a BLAST search on that. No significant similarity to sense.'
+  ];
+
   const css = document.createElement('style');
   css.textContent = `
   .helix { --h: 32; display: flex; align-items: center; gap: 18px; max-width: 760px; margin: 0 0 26px; padding: 12px 18px;
     border: 1px solid hsla(var(--h),100%,60%,.35); background: rgba(8,14,26,.82); }
   .helix.blue { --h: 205; }
-  .helix button { flex: 0 0 110px; width: 110px; height: 110px; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; }
-  .helix button:focus-visible { outline: 2px solid hsl(var(--h),100%,65%); }
+  .helix .helix-core { flex: 0 0 110px; width: 110px; height: 110px; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; }
+  .helix .helix-core:focus-visible { outline: 2px solid hsl(var(--h),100%,65%); }
   .helix canvas { width: 110px; height: 110px; display: block; }
   .helix-name { font: 11px/1 ui-monospace, Consolas, monospace; letter-spacing: .3em; color: hsl(var(--h),100%,65%); }
   .helix-hello { margin: 8px 0 4px; font-size: 20px; font-weight: 300; }
   .helix-line { min-height: 3.2em; font: 12px/1.6 ui-monospace, Consolas, monospace; color: var(--steel); }
   .helix-line::after { content: "\\258C"; color: hsl(var(--h),100%,65%); }
-  .helix-text { min-width: 0; }`;
+  .helix-text { flex: 1; min-width: 0; }
+  .helix form { display: flex; gap: 8px; margin-top: 8px; }
+  .helix input { flex: 1; min-width: 0; padding: 6px 10px; background: #04070d; border: 1px solid hsla(var(--h),100%,60%,.35); color: var(--ice); font: 16px ui-monospace, Consolas, monospace; }
+  .helix input:focus { outline: none; border-color: hsl(var(--h),100%,65%); }
+  .helix form button { background: none; cursor: pointer; flex: none; width: auto; height: auto; border-radius: 0; padding: 0 12px; border: 1px solid hsla(var(--h),100%,60%,.35); color: hsl(var(--h),100%,65%); font: 11px ui-monospace, Consolas, monospace; letter-spacing: .15em; }`;
   document.head.appendChild(css);
 
   const box = document.createElement('section');
   box.className = 'helix';
-  box.innerHTML = `<button type="button" aria-label="Change core colour" title="Click to change colour"><canvas width="220" height="220"></canvas></button>
+  box.innerHTML = `<button type="button" class="helix-core" aria-label="Change core colour" title="Click to change colour"><canvas width="220" height="220"></canvas></button>
     <div class="helix-text"><div class="helix-name">${NAME} // LAB ASSISTANT</div>
-    <div class="helix-hello"></div><div class="helix-line"></div></div>`;
+    <div class="helix-hello"></div><div class="helix-line" aria-live="polite"></div>
+    <form><input type="text" maxlength="120" autocomplete="off" placeholder="Talk..." aria-label="Talk to ${NAME}"><button type="submit">SEND</button></form></div>`;
   anchor.after(box);
 
   const hello = box.querySelector('.helix-hello'), line = box.querySelector('.helix-line');
@@ -79,6 +109,25 @@
     let n; do { n = Math.floor(Math.random() * QUIPS.length); } while (n === last);
     last = n; say(QUIPS[n]);
   }
+
+  /* replies; nothing typed is stored or sent anywhere */
+  const form = box.querySelector('form'), input = box.querySelector('input');
+  let quiet = 0, lastReply = '';
+  function pick(list) {
+    const fresh = list.filter(r => r !== lastReply);
+    const from = fresh.length ? fresh : list;
+    return (lastReply = from[Math.floor(Math.random() * from.length)]);
+  }
+  input.addEventListener('keydown', e => e.stopPropagation());
+  input.addEventListener('input', () => { quiet = Date.now() + 30000; });
+  form.addEventListener('submit', e => {
+    e.preventDefault();
+    const q = input.value.trim();
+    if (!q) return;
+    input.value = ''; quiet = Date.now() + 30000;
+    const hit = TOPICS.find(t => t[0].test(q));
+    say(pick(hit ? hit[1] : NONSENSE));
+  });
 
   /* animated core: points on a rotating sphere inside broken rings */
   const N = 90, pts = [];
@@ -130,7 +179,7 @@
   function start() {
     hello.textContent = greeting();
     say(owner ? 'All systems nominal. Mostly.' : 'Welcome to AzizLab. Please do not lick the reagents.');
-    setInterval(() => { hello.textContent = greeting(); if (!document.hidden) quip(); }, 12000);
+    setInterval(() => { hello.textContent = greeting(); if (!document.hidden && Date.now() > quiet) quip(); }, 12000);
   }
   if (!document.body.classList.contains('pre')) start();
   else new MutationObserver((m, o) => {
