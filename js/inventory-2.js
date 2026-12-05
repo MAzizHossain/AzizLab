@@ -16,7 +16,15 @@ try {
   const rimLight = new THREE.DirectionalLight(0x4cc9ff, 1.1); rimLight.position.set(-3, 2, -2); scene.add(rimLight);
 
   let root = new THREE.Group(), doors = [], lids = [], doorAngle = -1.55, open = true;
-  let yaw = 0.22, pitch = 0.2, zoom = 1, panX = 0, panY = 0, height = 2, spanX = 1.6, targets = [], hovered = null, mode = 'unit';
+  let yaw = 0.22, pitch = 0.2, zoom = 1, panX = 0, panY = 0, targetZ = 0, height = 2, spanX = 1.6, spanZ = 3, panMinX = -0.8, panMaxX = 0.8, panCenterX = 0, panCenterZ = 0, targets = [], hovered = null, mode = 'unit';
+  const baseSpan = 1.6;
+  const zoomLimits = () => {
+    const scale = Math.max(1, spanX / baseSpan, spanZ / baseSpan);
+    return { min: 0.4, max: 3 * scale };
+  };
+  function setZoom(value) { const limits = zoomLimits(); zoom = Math.max(limits.min, Math.min(limits.max, value)); }
+  function setPanSpan(width) { panMinX = -width / 2; panMaxX = width / 2; panCenterX = 0; panCenterZ = 0; }
+  function panLimits() { return { minX: panMinX, maxX: panMaxX, minY: -3, maxY: 3 }; }
 
   const matCache = new Map();
   function makeMesh(parent, geo, x, y, z, matOpts) {
@@ -37,10 +45,10 @@ try {
       new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c) }));
     m.position.set(x, y, z); parent.add(m); return m;
   }
-  function addPedestal(yFloor, width = 3.4) {
+  function addPedestal(yFloor, width = 3.4, centerX = 0, centerZ = 0) {
     const gridSize = Math.max(3.4, width + 1.4);
     const grid = new THREE.GridHelper(gridSize, Math.round(gridSize * 4), 0x2f6bff, 0x16263c);
-    grid.position.y = yFloor - 0.005; root.add(grid);
+    grid.position.set(centerX, yFloor - 0.005, centerZ); root.add(grid);
   }
   function addBeacon(parent, x, y, z) {
     const pin = makeMesh(parent, new THREE.OctahedronGeometry(0.11, 0), x, y, z, {
@@ -55,10 +63,26 @@ try {
     const w = view.clientWidth, h = view.clientHeight;
     if (!w || !h) { dirtyFlag = true; return; }
     if (w !== lastW || h !== lastH) { renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix(); lastW = w; lastH = h; }
+    const panBound = panLimits();
+    panX = Math.max(panBound.minX, Math.min(panBound.maxX, panX));
+    panY = Math.max(panBound.minY, Math.min(panBound.maxY, panY));
+    setZoom(zoom);
     const fitH = Math.max(height * 1.85, spanX * 0.72);
     const dist = fitH * Math.max(1, 0.85 / camera.aspect) / zoom;
-    camera.position.set(panX + dist * Math.sin(yaw) * Math.cos(pitch), panY + dist * Math.sin(pitch) + 0.12, dist * Math.cos(yaw) * Math.cos(pitch));
-    camera.lookAt(panX, panY, 0);
+    camera.position.set(panX + dist * Math.sin(yaw) * Math.cos(pitch), panY + dist * Math.sin(pitch) + 0.12, targetZ + dist * Math.cos(yaw) * Math.cos(pitch));
+    camera.lookAt(panX, panY, targetZ);
+    // Derive the far clip plane from the actual camera position and all scene bounds.
+    // Box3 includes each room's world-space offset, so side-by-side maps are covered.
+    root.updateMatrixWorld(true);
+    const bounds = new THREE.Box3().setFromObject(root);
+    let farthest = 0;
+    if (!bounds.isEmpty()) {
+      for (const x of [bounds.min.x, bounds.max.x]) for (const y of [bounds.min.y, bounds.max.y]) for (const z of [bounds.min.z, bounds.max.z]) {
+        farthest = Math.max(farthest, camera.position.distanceTo(new THREE.Vector3(x, y, z)));
+      }
+    }
+    const far = Math.max(60, farthest * 1.1 + 1);
+    if (Math.abs(camera.far - far) > 0.01) { camera.far = far; camera.updateProjectionMatrix(); }
     renderer.render(scene, camera);
   }
 
@@ -216,7 +240,7 @@ try {
 
   function drawUnit3D(unit, model, selected, hitPos, searchQ) {
     mode = 'unit';
-    height = model.h; spanX = model.w + 0.5;
+    height = model.h; spanX = model.w + 0.5; spanZ = model.d + 0.5; setPanSpan(spanX);
     addPedestal(-model.h / 2 - 0.05, model.w + 0.6);
     buildUnitGroup(root, unit, model, selected, hitPos, searchQ, true, false);
     if (hitPos !== null) open = true;
@@ -224,11 +248,11 @@ try {
 
   function drawLabMap3D(unitsList, activeUnitId, selected, hitPos, searchQ) {
     mode = 'map';
-    if (!unitsList.length) return;
+    if (!unitsList.length) { height = 2; spanX = 1.6; spanZ = 3; setPanSpan(spanX); return; }
     const gap = 0.55;
     const totalW = unitsList.reduce((sum, x) => sum + x.model.w, 0) + gap * (unitsList.length - 1);
     const maxH = Math.max(...unitsList.map(x => x.model.h));
-    height = maxH; spanX = totalW;
+    height = maxH; spanX = totalW; spanZ = Math.max(...unitsList.map(x => x.model.d)); setPanSpan(spanX);
     addPedestal(-maxH / 2 - 0.05, totalW);
 
     let cursorX = -totalW / 2;
@@ -353,7 +377,7 @@ try {
     mode = 'stock';
     const cw = 1.25, ch = 1.9, gap = 0.45;
     const totalW = cabNames.length * cw + Math.max(0, cabNames.length - 1) * gap;
-    height = ch; spanX = totalW;
+    height = ch; spanX = totalW; spanZ = 3.2; setPanSpan(spanX);
     addPedestal(-ch / 2 - 0.05, totalW);
     cabNames.forEach((name, idx) => {
       const cx = -totalW / 2 + idx * (cw + gap) + cw / 2;
@@ -447,69 +471,111 @@ try {
     return grp;
   }
 
-  function buildRoomShell(r, doors, fy) {
+  function roomPoint(r, x, z) {
+    const a=r.rot||0, c=Math.cos(a), s=Math.sin(a);
+    return {x:r.cx+c*x-s*z,z:r.cz+s*x+c*z};
+  }
+  function roomVector(r, x, z) {
+    const a=r.rot||0, c=Math.cos(a), s=Math.sin(a);
+    return {x:c*x-s*z,z:s*x+c*z};
+  }
+  function wallAnchor(r, side, offset=0) {
+    const p=side==='north'?roomPoint(r,offset,-r.d/2):side==='south'?roomPoint(r,offset,r.d/2):side==='west'?roomPoint(r,-r.w/2,offset):roomPoint(r,r.w/2,offset);
+    const n=side==='north'?roomVector(r,0,-1):side==='south'?roomVector(r,0,1):side==='west'?roomVector(r,-1,0):roomVector(r,1,0);
+    return {...p,nx:n.x,nz:n.z};
+  }
+  function linkIsAdjacent(link, roomById) {
+    const a=roomById.get(link.roomA),b=roomById.get(link.roomB); if(!a||!b)return false;
+    const A=wallAnchor(a,link.wallA,link.offsetA||0),B=wallAnchor(b,link.wallB,link.offsetB||0);
+    return Math.hypot(A.x-B.x,A.z-B.z)<0.3&&A.nx*B.nx+A.nz*B.nz< -0.98;
+  }
+  function buildRoomShell(parent, r, doors, openings, fy) {
     const wallM = { color: 0x2a3d58, metalness: 0.3, roughness: 0.6 };
     const trim = { color: 0x4cc9ff, emissive: 0x4cc9ff, emissiveIntensity: 0.5 };
     const H = 0.55, T = 0.12, nop = m => { m.userData.nopick = true; return m; };
-    const x0 = r.cx - r.w / 2, x1 = r.cx + r.w / 2, z0 = r.cz - r.d / 2, z1 = r.cz + r.d / 2;
-    nop(makeMesh(root, new THREE.BoxGeometry(r.w, 0.06, r.d), r.cx, fy - 0.04, r.cz, { color: 0x0d1626, metalness: 0.2, roughness: 0.8 }));
-    const wall = (a0, a1, fixed, alongX) => {
+    const x0 = -r.w / 2, x1 = r.w / 2, z0 = -r.d / 2, z1 = r.d / 2;
+    nop(makeMesh(parent, new THREE.BoxGeometry(r.w, 0.06, r.d), 0, fy - 0.04, 0, { color: 0x0d1626, metalness: 0.2, roughness: 0.8 }));
+    const wall = (a0, a1, fixed, alongX, side) => {
       const gaps = doors.filter(d => (alongX ? Math.abs(d.z - fixed) : Math.abs(d.x - fixed)) < 0.6)
         .map(d => { const c = alongX ? d.x : d.z, h = (alongX ? d.aw : d.az) / 2; return [c - h, c + h]; }).sort((a, b) => a[0] - b[0]);
+      openings.filter(o=>o.side===side).forEach(o=>gaps.push([o.offset-o.width/2,o.offset+o.width/2]));
+      gaps.sort((a,b)=>a[0]-b[0]);
       let cur = a0;
       const seg = (a, b) => {
         if (b - a < 0.05) return;
         const m = (a + b) / 2, l = b - a, px = alongX ? m : fixed, pz = alongX ? fixed : m;
-        nop(makeMesh(root, new THREE.BoxGeometry(alongX ? l : T, H, alongX ? T : l), px, fy + H / 2, pz, wallM));
-        nop(makeMesh(root, new THREE.BoxGeometry(alongX ? l : T + 0.02, 0.025, alongX ? T + 0.02 : l), px, fy + H + 0.012, pz, trim));
+        nop(makeMesh(parent, new THREE.BoxGeometry(alongX ? l : T, H, alongX ? T : l), px, fy + H / 2, pz, wallM));
+        nop(makeMesh(parent, new THREE.BoxGeometry(alongX ? l : T + 0.02, 0.025, alongX ? T + 0.02 : l), px, fy + H + 0.012, pz, trim));
       };
       gaps.forEach(([a, b]) => { seg(cur, Math.min(a, a1)); cur = Math.max(cur, Math.min(b, a1)); });
       seg(cur, a1);
     };
-    wall(x0, x1, z0, true); wall(x0, x1, z1, true); wall(z0, z1, x0, false); wall(z0, z1, x1, false);
-    if (r.name) nop(makeLabel(root, r.name, 2.4, x0 + 1.4, fy + 0.95, z0));
+    wall(x0, x1, z0, true,'north'); wall(x0, x1, z1, true,'south'); wall(z0, z1, x0, false,'west'); wall(z0, z1, x1, false,'east');
+    if (r.name) nop(makeLabel(parent, r.name, 2.4, x0 + 1.4, fy + 0.95, z0));
+  }
+  function buildCorridor(link, roomById, fy) {
+    const a=roomById.get(link.roomA),b=roomById.get(link.roomB); if(!a||!b)return;
+    const A=wallAnchor(a,link.wallA,link.offsetA||0),B=wallAnchor(b,link.wallB,link.offsetB||0),dx=B.x-A.x,dz=B.z-A.z;
+    const length=Math.max(0.35,Math.hypot(dx,dz)),width=Math.max(0.8,Math.min(3,Number(link.width)||1.2)),angle=Math.atan2(dx,dz),H=0.55,T=0.08;
+    const hall=new THREE.Group(); hall.position.set((A.x+B.x)/2,0,(A.z+B.z)/2); hall.rotation.y=angle; root.add(hall);
+    const mat={color:0x14243a,metalness:0.25,roughness:0.7}, trim={color:0x39ff88,emissive:0x39ff88,emissiveIntensity:0.35};
+    const floor=makeMesh(hall,new THREE.BoxGeometry(width,0.06,length),0,fy-0.04,0,mat); floor.userData.nopick=true;
+    for(const side of [-1,1]){
+      const wall=makeMesh(hall,new THREE.BoxGeometry(T,H,length),side*(width/2-T/2),fy+H/2,0,mat); wall.userData.nopick=true;
+      const cap=makeMesh(hall,new THREE.BoxGeometry(T+0.02,0.025,length),side*(width/2-T/2),fy+H+0.012,0,trim); cap.userData.nopick=true;
+    }
   }
 
   function drawFullMap(cfg) {
     mode = 'map';
     const { activeUnitId, selected, hitPos, searchQ } = cfg;
     const rooms = cfg.rooms || (cfg.nodes ? [{ id: 'r', name: '', w: 12, d: 7.6, cx: 0, cz: 0, nodes: cfg.nodes }] : []);
-    if (!rooms.length) return;
+    if (!rooms.length) { height = 2; spanX = 1.6; spanZ = 3; setPanSpan(spanX); return; }
     const maxH = 1.98, fy = -maxH / 2 - 0.05;
-    const minX = Math.min(...rooms.map(r => r.cx - r.w / 2)), maxX = Math.max(...rooms.map(r => r.cx + r.w / 2));
-    const maxD = Math.max(...rooms.map(r => r.d));
+    const bounds=rooms.flatMap(r=>[roomPoint(r,-r.w/2,-r.d/2),roomPoint(r,r.w/2,-r.d/2),roomPoint(r,r.w/2,r.d/2),roomPoint(r,-r.w/2,r.d/2)]);
+    const minX=Math.min(...bounds.map(p=>p.x)),maxX=Math.max(...bounds.map(p=>p.x)),minZ=Math.min(...bounds.map(p=>p.z)),maxZ=Math.max(...bounds.map(p=>p.z));
     height = maxH;
-    spanX = Math.max(maxX - minX, maxD * 1.5) + 0.8;
-    addPedestal(fy, spanX);
-    const doors = rooms.flatMap(r => r.nodes.filter(n => n.lmKind === 'door').map(n => {
+    spanX = Math.max(maxX - minX, (maxZ-minZ) * 1.5) + 0.8;
+    spanZ = maxZ - minZ;
+    panMinX = minX; panMaxX = maxX;
+    panCenterX = (minX + maxX) / 2;
+    panCenterZ = (minZ + maxZ) / 2;
+    addPedestal(fy, spanX, panCenterX, panCenterZ);
+    const roomById=new Map(rooms.map(r=>[r.id,r]));
+    const validSides=['north','east','south','west'];
+    const allLinks=(Array.isArray(cfg.roomLinks)?cfg.roomLinks:[]).filter(l=>l&&l.roomA!==l.roomB&&roomById.has(l.roomA)&&roomById.has(l.roomB)&&validSides.includes(l.wallA)&&validSides.includes(l.wallB)&&(l.type==='door'||l.type==='corridor'));
+    const activeLinks=allLinks.filter(l=>l.type==='corridor'||linkIsAdjacent(l,roomById));
+    const doorsFor = r => (r.nodes||[]).filter(n => n.lmKind === 'door').map(n => {
       const q = Math.abs(Math.sin(n.rot || 0)) > 0.7;
-      return { x: n.x + r.cx, z: n.z + r.cz, aw: q ? n.d : n.w, az: q ? n.w : n.d };
-    }));
+      return { x: n.x, z: n.z, aw: q ? n.d : n.w, az: q ? n.w : n.d };
+    });
 
     rooms.forEach(r => {
-      buildRoomShell(r, doors, fy);
-      r.nodes.forEach(n => {
-        const X = n.x + r.cx, Z = n.z + r.cz;
+      const roomGroup=new THREE.Group(); roomGroup.position.set(r.cx,0,r.cz); roomGroup.rotation.y=-(r.rot||0); root.add(roomGroup);
+      const openings=activeLinks.flatMap(l=>{const width=Math.max(0.8,Math.min(3,Number(l.width)||1.2));return l.roomA===r.id?[{side:l.wallA,offset:Number(l.offsetA)||0,width}]:l.roomB===r.id?[{side:l.wallB,offset:Number(l.offsetB)||0,width}]:[];});
+      buildRoomShell(roomGroup,r,doorsFor(r),openings,fy);
+      (r.nodes||[]).forEach(n => {
         let g;
         if (n.type === 'unit') {
           const isAct = n.unit.id === activeUnitId;
-          g = buildUnitGroup(root, n.unit, n.model, selected, hitPos, searchQ, isAct, true);
-          g.position.set(X, -(maxH - n.model.h) / 2, Z);
+          g = buildUnitGroup(roomGroup, n.unit, n.model, selected, hitPos, searchQ, isAct, true);
+          g.position.set(n.x, -(maxH - n.model.h) / 2, n.z);
           if (isAct) {
             const pad = new THREE.Mesh(new THREE.RingGeometry(n.w * 0.55, n.w * 0.62, 32),
               new THREE.MeshBasicMaterial({ color: 0x4cc9ff, side: THREE.DoubleSide, transparent: true, opacity: 0.55 }));
-            pad.rotation.x = -Math.PI / 2; pad.position.set(X, -maxH / 2 - 0.04, Z); root.add(pad);
+            pad.rotation.x = -Math.PI / 2; pad.position.set(n.x, -maxH / 2 - 0.04, n.z); roomGroup.add(pad);
           }
         } else if (n.type === 'landmark') {
-          g = buildLandmarkGroup(root, n);
-          g.position.set(X, 0, Z);
+          g = buildLandmarkGroup(roomGroup, n);
+          g.position.set(n.x, 0, n.z);
         } else {
-          g = buildCabinetGroup(root, n.type, n.cab.name, n.cab.items, searchQ);
-          g.position.set(X, -(maxH - 1.9) / 2, Z);
+          g = buildCabinetGroup(roomGroup, n.type, n.cab.name, n.cab.items, searchQ);
+          g.position.set(n.x, -(maxH - 1.9) / 2, n.z);
         }
         g.rotation.y = -(n.rot || 0);
       });
     });
+    activeLinks.filter(l=>l.type==='corridor').forEach(l=>buildCorridor(l,roomById,fy));
     if (hitPos !== null || searchQ) open = true;
   }
 
@@ -517,7 +583,7 @@ try {
     mode = 'box';
     const { b: box } = found;
     const n = box.size, trayW = 1.65, step = (trayW - 0.14) / n, tubeR = Math.min(0.065, step * 0.36);
-    height = 1.5; spanX = 1.8;
+    height = 1.5; spanX = 1.8; spanZ = 1.8; setPanSpan(spanX);
     addPedestal(-0.24, 2.2);
 
     makeMesh(root, new THREE.BoxGeometry(trayW, 0.18, trayW), 0, -0.1, 0, { color: 0x16243a, metalness: 0.45, roughness: 0.4 });
@@ -567,6 +633,7 @@ try {
 
   window.draw3D = cfg => {
     const prevMode = mode;
+    const prevPanCenterX = panCenterX;
     clearScene();
     if (cfg.foundBox) {
       drawBox3D({ ...cfg.foundBox, hitPos: cfg.hitPos });
@@ -578,14 +645,20 @@ try {
       drawUnit3D(cfg.unit, cfg.model, cfg.selected, cfg.hitPos, cfg.searchQ);
       if (prevMode !== 'unit') { yaw = 0.22; pitch = 0.16; zoom = 1; }
     }
+    if (prevMode !== mode) { panX = panCenterX; panY = 0; targetZ = panCenterZ; }
+    else if (mode === 'map') { panX += panCenterX - prevPanCenterX; targetZ = panCenterZ; }
     renderFrame();
   };
 
   window.drawFullMap3D = cfg => {
     const prevMode = mode;
+    const prevPanCenterX = panCenterX;
     clearScene();
     try { drawFullMap(cfg); } catch (err) { console.error(err); hud.textContent = '3D map error: ' + err.message; }
     if (prevMode !== 'map') { yaw = 0.25; pitch = 0.46; zoom = 0.95; }
+    panX = prevMode === 'map' ? panX + panCenterX - prevPanCenterX : panCenterX;
+    targetZ = panCenterZ;
+    if (prevMode !== 'map') panY = 0;
     renderFrame();
   };
 
@@ -594,6 +667,7 @@ try {
     clearScene();
     drawCabinets3D(kind, cabNames, items, searchQ);
     if (prevMode !== 'stock') { yaw = 0.08; pitch = 0.18; zoom = 1; }
+    if (prevMode !== 'stock') { panX = panCenterX; panY = 0; targetZ = 0; }
     renderFrame();
   };
 
@@ -614,7 +688,7 @@ try {
   view.oncontextmenu = e => e.preventDefault();
   view.addEventListener('wheel', e => {
     e.preventDefault();
-    zoom = Math.max(0.4, Math.min(3.0, zoom * (e.deltaY < 0 ? 1.12 : 0.89)));
+    setZoom(zoom * (e.deltaY < 0 ? 1.12 : 0.89));
     renderFrame();
   }, { passive: false });
 
@@ -633,12 +707,18 @@ try {
     if (ptrs.has(e.pointerId)) ptrs.set(e.pointerId, [e.clientX, e.clientY]);
     if (ptrs.size === 2) {
       const [a, b] = [...ptrs.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]);
-      if (pinchDist) { zoom = Math.max(0.4, Math.min(3.0, zoom * (d / pinchDist))); renderFrame(); }
+      if (pinchDist) { setZoom(zoom * (d / pinchDist)); renderFrame(); }
       pinchDist = d; return;
     }
     if (last) {
       const dx = e.clientX - last[0], dy = e.clientY - last[1];
-      if (panning) { panX = Math.max(-5, Math.min(5, panX - dx * 0.008 / zoom)); panY = Math.max(-3, Math.min(3, panY + dy * 0.008 / zoom)); }
+      if (panning) {
+        const limits = panLimits();
+        const fitH = Math.max(height * 1.85, spanX * 0.72);
+        const panSpeed = fitH * Math.max(1, 0.85 / camera.aspect) / zoom / Math.max(1, view.clientHeight);
+        panX = Math.max(limits.minX, Math.min(limits.maxX, panX - dx * panSpeed));
+        panY = Math.max(limits.minY, Math.min(limits.maxY, panY + dy * panSpeed));
+      }
       else { yaw = Math.max(-1.6, Math.min(1.6, yaw - dx * 0.008)); pitch = Math.max(-0.4, Math.min(1.15, pitch + dy * 0.006)); }
       last = [e.clientX, e.clientY]; renderFrame();
       return;
@@ -668,10 +748,10 @@ try {
   };
   view.onpointercancel = e => { ptrs.delete(e.pointerId); pinchDist = null; start = last = null; panning = false; };
   view.ondblclick = () => document.getElementById('front').click();
-  document.getElementById('front').onclick = () => { yaw = mode === 'box' ? 0 : mode === 'map' || mode === 'stock' ? 0.08 : 0.22; pitch = mode === 'box' ? 0.55 : 0.18; zoom = 1; panX = 0; panY = 0; renderFrame(); };
+  document.getElementById('front').onclick = () => { yaw = mode === 'box' ? 0 : mode === 'map' || mode === 'stock' ? 0.08 : 0.22; pitch = mode === 'box' ? 0.55 : 0.18; zoom = 1; panX = mode === 'map' ? panCenterX : 0; panY = 0; targetZ = mode === 'map' ? panCenterZ : 0; renderFrame(); };
   document.getElementById('door').onclick = () => { open = !open; };
-  document.getElementById('zoomIn').onclick = () => { zoom = Math.min(2.6, zoom * 1.2); renderFrame(); };
-  document.getElementById('zoomOut').onclick = () => { zoom = Math.max(0.45, zoom / 1.2); renderFrame(); };
+  document.getElementById('zoomIn').onclick = () => { setZoom(zoom * 1.2); renderFrame(); };
+  document.getElementById('zoomOut').onclick = () => { setZoom(zoom / 1.2); renderFrame(); };
   addEventListener('resize', renderFrame);
   window.update3D();
 } catch (err) {
