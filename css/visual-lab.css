@@ -42,3 +42,9 @@
 .vl-reporter-clear{width:100%;color:#6f8399}
 .vl-plasmid-note{margin:0;min-height:4.5em;color:#6b8096;font-size:9px;line-height:1.5}
 @media(max-width:760px){.vl-plasmid-group{grid-column:1/-1}}
+
+/* Multi-plasmid + zebrafish additions */
+.vl-reporter[hidden]{display:none}
+.vl-inject{width:100%;color:#ffd2d2;border-color:rgba(255,120,120,.4);background:rgba(255,100,100,.08)}
+.vl-inject:hover:not(:disabled){background:rgba(255,100,100,.16);border-color:rgba(255,130,130,.6)}
+.vl-plasmid-note{min-height:6em}
