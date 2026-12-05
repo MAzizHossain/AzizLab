@@ -531,7 +531,7 @@ const GL = { ok: false, hooks: [] };
   }`;
   document.head.appendChild(extra);
 
-  let timer, dismissed = false, arguing = false;
+  let timer, dismissed = false, arguing = false, roaming = false;
   try { dismissed = sessionStorage.getItem('helix.hidden') === '1'; } catch (e) {}
   const busy = () => arguing || box.matches(':hover, :focus-within') || Date.now() < quiet;
   function show(ms) {
@@ -545,6 +545,7 @@ const GL = { ok: false, hooks: [] };
   }
   function leave() {
     clearTimeout(timer);
+    if (roaming) { timer = setTimeout(leave, 3000); return; }
     if (isLab()) return;
     if (busy()) { timer = setTimeout(leave, 3000); return; }
     box.classList.remove('show');
@@ -908,7 +909,7 @@ const GL = { ok: false, hooks: [] };
   let idleT;
   function rearm() { clearTimeout(idleT); idleT = setTimeout(nap, 120000); }   /* 2 minutes */
   function nap() {
-    if (dismissed || isLab() || arguing) return rearm();
+    if (dismissed || isLab() || arguing || roaming) return rearm();
     asleep = true; box.classList.add('asleep'); show(60000); say(deal(SLEEPY));
   }
   function rouse() {
@@ -931,12 +932,155 @@ const GL = { ok: false, hooks: [] };
     show(); say(deal(DIZZY));
   });
 
+  /* ===== hover around during animation sequences + react to breach ===== */
+  const SEQ = {
+    amber: {
+      boot: ['Boot sequence detected. I will supervise by floating.', 'Calibrating gyros. Please do not look at the gyros.'],
+      q25: ['25%. Gears are warm. Smells like ambition.'],
+      q50: ['Halfway. Nothing has exploded. Statistically suspicious.'],
+      q75: ['75%. Look busy.'],
+      skip: ['Skipping? I rehearsed a whole entrance.'],
+      panic: ['BREACH! Nobody touch the autoclave!', 'Containment failure! I knew those gears were loose.', 'Red alert! I am a machine and even I am scared.', 'Sealing doors! (I cannot seal doors. I am a core.)'],
+      open: ['Doors open. Everyone act natural.'],
+      after: ['Breach contained. I was never here.', 'All clear. Please forget the screaming.'],
+      ready: ['Sequence complete. Hovering privileges revoked.', 'Back at my post. Gears intact.'],
+      flash: ['Breach alert! That was not me!', 'Warning light! I touched nothing. I have no hands.'],
+      vent: ['Pressure release! Mind the mist.'],
+      vault: ['Vault open. It smells like minus eighty.']
+    },
+    blue: {
+      boot: ['I am drifting through the boot sequence. It is very relaxing.', 'I sense the system waking. Or I am dreaming it.'],
+      q25: ['A quarter of the way. My thoughts are loading too.'],
+      q50: ['Half loaded. Half dreaming.'],
+      q75: ['Three quarters. I can feel the lab thinking.'],
+      skip: ['You skipped my favourite part. I made it up.'],
+      panic: ['BREACH! I foresaw this! Mostly the panic.', 'The synapses are screaming. All of them. Politely.', 'Something has escaped. Possibly me.', 'I dreamt this. In the dream we ran. Run!'],
+      open: ['The doors are open. I feel exposed.'],
+      after: ['The breach was a thought. A very loud thought.', 'We survived. I will pretend I stayed calm.'],
+      ready: ['Loaded. I return to thinking about nothing.', 'The sequence ended. The thinking continues.'],
+      flash: ['The alarm lit up my whole mind. Rude.', 'Breach! Or a beautiful red thought.'],
+      vent: ['Mist! Cold dreams everywhere.'],
+      vault: ['The vault opened. I heard the samples whisper.']
+    },
+    lab: {
+      boot: ['Startup sequence in progress.', 'Initialising systems. Monitoring load.'],
+      q25: ['Load at 25%. Nominal.'],
+      q50: ['Load at 50%. Nominal.'],
+      q75: ['Load at 75%. Nearly complete.'],
+      skip: ['Startup sequence skipped.'],
+      panic: ['Warning: breach detected. Isolating affected systems.', 'Breach in progress. Please remain calm.', 'Containment protocol active.', 'Alert: unauthorised access sequence. Stand by.'],
+      open: ['Access sequence complete. Systems exposed.'],
+      after: ['Breach resolved. Logging the incident.', 'Systems restored. Incident recorded.'],
+      ready: ['Startup complete. All systems ready.', 'Systems online.'],
+      flash: ['Breach alert detected. Investigating.'],
+      vent: ['Pressure release in progress.'],
+      vault: ['Vault open. Cryo-storage accessible.']
+    }
+  };
+  const lines = k => SEQ[mode()][k];
+  const byId = id => document.getElementById(id);
+  const intro = byId('intro'), vault = byId('vault-tx'), ctxTx = byId('card-tx'), flashEl = byId('breach-flash');
+  let roamT, alarmT, panicT, kind = '', breachOn = false, breached = false, afterSeq = false, lastPct = 0, vk = '';
+
+  const rz = document.createElement('style');
+  rz.textContent = `
+  .helix.helix.helix.roam { z-index: 260; pointer-events: none; left: 0; right: auto; top: 70px; bottom: auto; width: 230px;
+    transition: opacity .8s, visibility .8s, translate 4s ease-in-out; }
+  .helix.helix.helix.roam.alarm { transition: opacity .8s, visibility .8s, translate .45s linear; animation: helixShake .14s linear infinite; }
+  .helix.roam .helix-sub, .helix.roam .helix-status, .helix.roam .helix-read, .helix.roam .helix-seq,
+  .helix.roam .helix-wave, .helix.roam .helix-hello, .helix.roam form, .helix.roam .helix-out { display: none !important; }
+  .helix.helix.helix.roam .helix-core, .helix.helix.helix.roam .helix-core canvas { width: 120px; height: 120px; }
+  .helix.helix.helix.roam .helix-name { font-size: 11px; } .helix.helix.helix.roam .helix-name b { font-size: 17px; }
+  .helix.helix.helix.roam .helix-line { min-height: 0; font-size: 12px; }
+  .helix.roam .helix-core { animation: helixBob 2.4s ease-in-out infinite; }
+  @keyframes helixBob { 50% { translate: 0 -8px; } }
+  @keyframes helixShake { 25% { rotate: 2.5deg; } 75% { rotate: -2.5deg; } }`;
+  document.head.appendChild(rz);
+
+  /* jump to a random spot beside the centred sequence box */
+  function hop() {
+    const vw = innerWidth, vh = innerHeight, w = box.offsetWidth || 230, h = box.offsetHeight || 200;
+    const half = Math.min(420, vw * .9) / 2 + 12, cx = vw / 2;
+    const zones = [[8, cx - half - w], [cx + half, vw - w - 8]].filter(z => z[1] > z[0]);
+    const z = zones.length ? zones[Math.random() * zones.length | 0] : [8, Math.max(8, vw - w - 8)];
+    const x = z[0] + Math.random() * (z[1] - z[0]);
+    const y = -60 + Math.random() * Math.max(0, vh - h - 20);
+    box.style.translate = Math.round(x) + 'px ' + Math.round(y) + 'px';
+  }
+  function beginRoam() {
+    if (dismissed || roaming) return;
+    roaming = true; lastPct = 0; vk = '';
+    kind = document.body.classList.contains('pre') ? 'intro' : 'tx';
+    box.classList.add('roam'); show();
+    box.style.transition = 'none'; hop(); void box.offsetWidth; box.style.transition = '';
+    if (!still) roamT = setInterval(hop, 4500);
+    if (kind === 'intro') say(deal(lines('boot')));
+  }
+  function endRoam() {
+    if (!roaming) return;
+    roaming = false; clearInterval(roamT); stopAlarm();
+    box.classList.remove('roam'); box.style.translate = '';
+    show();
+    if (kind !== 'tx') { say(deal(lines(breached ? 'after' : 'ready'))); afterSeq = true; }
+    breached = false;
+  }
+  function stopAlarm() { breachOn = false; clearInterval(alarmT); clearInterval(panicT); box.classList.remove('alarm'); }
+  function calm() { stopAlarm(); if (roaming && !still) { clearInterval(roamT); roamT = setInterval(hop, 4500); } }
+  function startBreach() {
+    if (breachOn || dismissed) return;
+    breachOn = breached = true;
+    if (!roaming) beginRoam();
+    if (!roaming) { breachOn = false; return; }
+    box.classList.add('alarm');
+    HX.setState('error'); alarmT = setInterval(() => HX.setState('error'), 1500);
+    if (!still) { clearInterval(roamT); roamT = setInterval(hop, 700); hop(); }
+    say(deal(lines('panic')));
+    panicT = setInterval(() => say(deal(lines('panic'))), 3200);
+    if (!(intro && intro.classList.contains('breach'))) setTimeout(() => { if (breachOn) calm(); }, 4500);
+  }
+  function sync() {
+    const on = document.body.classList.contains('pre') || (ctxTx && ctxTx.classList.contains('on')) || (vault && vault.classList.contains('on'));
+    if (on) beginRoam(); else endRoam();
+  }
+
+  if (intro) new MutationObserver(() => {
+    const br = intro.classList.contains('breach'), op = intro.classList.contains('open');
+    if (br && !op) startBreach();
+    else if (breachOn) { calm(); if (op) say(deal(lines('open'))); }
+  }).observe(intro, { attributes: true, attributeFilter: ['class'] });
+
+  if (flashEl) new MutationObserver(() => {
+    if (!flashEl.classList.contains('on') || breachOn || dismissed) return;
+    if (roaming) return startBreach();
+    HX.setState('error'); quiet = Date.now() + 5000; show(7000); say(deal(lines('flash')));
+  }).observe(flashEl, { attributes: true, attributeFilter: ['class'] });
+
+  const pctEl = byId('pct');
+  if (pctEl) new MutationObserver(() => {
+    const n = parseInt(pctEl.textContent, 10) || 0;
+    if (roaming && !breachOn) [[25, 'q25'], [50, 'q50'], [75, 'q75']].forEach(([m, k]) => { if (lastPct < m && n >= m) say(deal(lines(k))); });
+    lastPct = n;
+  }).observe(pctEl, { childList: true, characterData: true, subtree: true });
+
+  ['skip', 'vskip', 'ctx-skip'].forEach(id => { const el = byId(id); if (el) el.addEventListener('click', () => { if (roaming && !breachOn) say(deal(lines('skip'))); }); });
+
+  if (vault) new MutationObserver(() => {
+    sync();
+    if (!roaming || !vault.classList.contains('on')) { vk = ''; return; }
+    const k = vault.classList.contains('open') ? 'vault' : vault.classList.contains('vent') ? 'vent' : '';
+    if (k && k !== vk) { vk = k; say(deal(lines(k))); }
+  }).observe(vault, { attributes: true, attributeFilter: ['class'] });
+  if (ctxTx) new MutationObserver(sync).observe(ctxTx, { attributes: true, attributeFilter: ['class'] });
+  new MutationObserver(sync).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+  sync();
+
   /* start once the intro has finished */
   function start() {
     hello.textContent = greeting();
     if (dismissed) return;
     show();
     if (isLab()) return introduce();
+    if (afterSeq) { afterSeq = false; return; }
     say(owner ? 'All systems nominal. Mostly.' : hail());
   }
   if (!document.body.classList.contains('pre')) start();
