@@ -1,7 +1,7 @@
 
 /* AzizLab 3D layer
    WebGL molecular depth field + biological structures + 3D card tilt.
-   Includes HELIX exclusion zone to prevent visual overlap.
+   Dynamic HELIX text exclusion zone with responsive boundary tracking.
 */
 (function () {
   'use strict';
@@ -304,69 +304,139 @@
   var helixZone = {
     x: 0,
     y: 0,
-    radiusX: 4.5,
-    radiusY: 2.0,
+    radiusX: 1,
+    radiusY: 1,
     active: false
   };
 
-  function findHelixElement() {
-    return document.querySelector(
-      '.assistant-label, #assistant-label, .helix-label'
+  // Find visible text and output inside the floating assistant.
+  function findHelixTextBounds() {
+    var roots = document.querySelectorAll(
+      '.helix .helix-text, .helix .helix-out'
     );
+
+    var elements = [];
+
+    roots.forEach(function (root) {
+      elements.push(root);
+
+      root.querySelectorAll('*').forEach(function (child) {
+        elements.push(child);
+      });
+    });
+
+    var bounds = null;
+
+    elements.forEach(function (el) {
+      var style = getComputedStyle(el);
+
+      if (
+        style.display === 'none' ||
+        style.visibility === 'hidden'
+      ) return;
+
+      var r = el.getBoundingClientRect();
+
+      if (!r.width || !r.height) return;
+
+      if (
+        r.bottom <= 0 ||
+        r.top >= innerHeight ||
+        r.right <= 0 ||
+        r.left >= innerWidth
+      ) return;
+
+      if (!bounds) {
+        bounds = {
+          left: r.left,
+          right: r.right,
+          top: r.top,
+          bottom: r.bottom
+        };
+      } else {
+        bounds.left = Math.min(bounds.left, r.left);
+        bounds.right = Math.max(bounds.right, r.right);
+        bounds.top = Math.min(bounds.top, r.top);
+        bounds.bottom = Math.max(bounds.bottom, r.bottom);
+      }
+    });
+
+    return bounds;
   }
 
-  function updateHelixZone() {
-    var el = findHelixElement();
-
-    if (!el) {
-      helixZone.active = false;
-      return;
-    }
-
-    var r = el.getBoundingClientRect();
-
-    if (!r.width || !r.height ||
-        r.bottom < 0 || r.top > innerHeight ||
-        r.right < 0 || r.left > innerWidth) {
-      helixZone.active = false;
-      return;
-    }
-
-    var v = new THREE.Vector3(
-      ((r.left + r.width / 2) / innerWidth) * 2 - 1,
-      -((r.top + r.height / 2) / innerHeight) * 2 + 1,
-      0.5
+  // Convert screen coordinates to molecular-world coordinates.
+  function screenToWorld(x, y) {
+    var ndc = new THREE.Vector3(
+      (x / innerWidth) * 2 - 1,
+      -(y / innerHeight) * 2 + 1,
+      .5
     );
 
-    v.unproject(cam);
+    ndc.unproject(cam);
 
-    var dir = v.sub(cam.position).normalize();
+    var dir = ndc.sub(cam.position).normalize();
+    var planeZ = -4;
 
-    if (Math.abs(dir.z) < 0.0001) return;
+    if (Math.abs(dir.z) < .0001) return null;
 
-    var distance = -cam.position.z / dir.z;
+    var distance = (planeZ - cam.position.z) / dir.z;
 
-    var p = cam.position.clone().add(
+    if (distance <= 0) return null;
+
+    var point = cam.position.clone().add(
       dir.multiplyScalar(distance)
     );
 
-    helixZone.x = p.x;
-    helixZone.y = p.y;
+    world.updateMatrixWorld(true);
 
-    // Scale the protected region to the actual text dimensions.
-    var worldHeight =
-      2 * Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)) * distance;
+    return world.worldToLocal(point);
+  }
 
-    var worldWidth = worldHeight * cam.aspect;
+  function updateHelixZone() {
+    var r = findHelixTextBounds();
+
+    if (!r) {
+      helixZone.active = false;
+      return;
+    }
+
+    var corners = [
+      screenToWorld(r.left, r.top),
+      screenToWorld(r.right, r.top),
+      screenToWorld(r.left, r.bottom),
+      screenToWorld(r.right, r.bottom)
+    ];
+
+    if (corners.some(function (p) { return !p; })) {
+      helixZone.active = false;
+      return;
+    }
+
+    var minX = Infinity;
+    var maxX = -Infinity;
+    var minY = Infinity;
+    var maxY = -Infinity;
+
+    corners.forEach(function (p) {
+      minX = Math.min(minX, p.x);
+      maxX = Math.max(maxX, p.x);
+      minY = Math.min(minY, p.y);
+      maxY = Math.max(maxY, p.y);
+    });
+
+    helixZone.x = (minX + maxX) / 2;
+    helixZone.y = (minY + maxY) / 2;
+
+    var padding = .55;
 
     helixZone.radiusX = Math.max(
-      2.0,
-      (r.width / innerWidth) * worldWidth * .75
+      .7,
+      (maxX - minX) / 2 + padding
     );
 
     helixZone.radiusY = Math.max(
-      1.2,
-      (r.height / innerHeight) * worldHeight * 1.8
+      .55,
+      (maxY - minY) / 2 + padding
     );
 
     helixZone.active = true;
@@ -374,8 +444,10 @@
 
   /* ---------- Smooth particle avoidance ---------- */
 
-  function repelParticle(x, y, vx, vy) {
-    if (!helixZone.active) return [vx, vy];
+  function repelParticle(x, y, vx, vy, dt) {
+    if (!helixZone.active || dt <= 0) {
+      return [vx, vy];
+    }
 
     var dx = x - helixZone.x;
     var dy = y - helixZone.y;
@@ -389,8 +461,8 @@
       var len = Math.max(d, .01);
       var force = (1.2 - d) * 1.8;
 
-      vx += (nx / len) * force;
-      vy += (ny / len) * force;
+      vx += (nx / len) * force * dt;
+      vy += (ny / len) * force * dt;
     }
 
     return [vx, vy];
@@ -443,6 +515,10 @@
     cam.aspect = w / h;
     cam.updateProjectionMatrix();
 
+    cam.position.set(cx, cy, 12);
+    cam.lookAt(0, cy * .3, -4);
+    cam.updateMatrixWorld(true);
+
     updateHelixZone();
 
     if (reduce) render(0);
@@ -460,12 +536,26 @@
 
     if (reduce) dt = 0;
 
+    // Update camera before calculating the exclusion zone.
+    var sy = window.scrollY || 0;
+
+    world.rotation.y =
+      Math.sin(t / 9000) * .12 + sy * .0004;
+
+    cx += (px * 3.2 - cx) * .05;
+    cy += (-py * 2.2 - sy * .004 - cy) * .05;
+
+    cam.position.set(cx, cy, 12);
+    cam.lookAt(0, cy * .3, -4);
+    cam.updateMatrixWorld(true);
+
     updateHelixZone();
 
     var seg = 0;
     var i, j;
 
-    // Update molecular nodes
+    /* ---------- Update molecular nodes ---------- */
+
     for (i = 0; i < N; i++) {
       var v = vel[i];
       var k = i * 3;
@@ -474,13 +564,13 @@
         pos[k],
         pos[k + 1],
         v[0],
-        v[1]
+        v[1],
+        dt
       );
 
       v[0] = avoidance[0];
       v[1] = avoidance[1];
 
-      // Limit particle speed
       var speed = Math.sqrt(
         v[0] * v[0] + v[1] * v[1]
       );
@@ -505,7 +595,8 @@
       }
     }
 
-    // Rebuild molecular bonds
+    /* ---------- Rebuild molecular bonds ---------- */
+
     for (i = 0; i < N && seg < MAXSEG; i++) {
       for (j = i + 1; j < N && seg < MAXSEG; j++) {
         var dx = pos[i * 3] - pos[j * 3];
@@ -533,7 +624,8 @@
     lg.attributes.position.needsUpdate = true;
     pg.attributes.position.needsUpdate = true;
 
-    // Animate capsids and bacteriophages
+    /* ---------- Animate capsids and bacteriophages ---------- */
+
     bodies.forEach(function (b) {
       var u = b.userData;
 
@@ -542,7 +634,6 @@
 
       var targetX = u.homeX;
 
-      // Smoothly steer structures around HELIX
       if (helixZone.active) {
         var dx = targetX - helixZone.x;
         var dy = targetY - helixZone.y;
@@ -568,18 +659,6 @@
       b.rotation.y += u.ry * dt;
       b.rotation.z += u.rz * dt;
     });
-
-    // Camera parallax
-    var sy = window.scrollY || 0;
-
-    world.rotation.y =
-      Math.sin(t / 9000) * .12 + sy * .0004;
-
-    cx += (px * 3.2 - cx) * .05;
-    cy += (-py * 2.2 - sy * .004 - cy) * .05;
-
-    cam.position.set(cx, cy, 12);
-    cam.lookAt(0, cy * .3, -4);
 
     rd.render(scene, cam);
 
