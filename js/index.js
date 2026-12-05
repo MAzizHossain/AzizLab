@@ -780,7 +780,9 @@ const LAB = { fluoro: false };
 /* ===== Intro sequence ===== */
 (function () {
   const intro = document.getElementById('intro'), body = document.body;
-  const finishPage = () => body.classList.remove('pre');
+  const shell = document.querySelectorAll('header.top, main');
+  const finishPage = () => { body.classList.remove('pre'); shell.forEach(el => { el.inert = false; }); };
+
   let seen = false; try { seen = localStorage.getItem('introSeen.v2'); } catch (e) {}
   if (/[?&]intro(?:=1)?(?:&|$)/.test(location.search)) {
     seen = false;
@@ -789,6 +791,9 @@ const LAB = { fluoro: false };
   if (seen || matchMedia('(prefers-reduced-motion: reduce)').matches) { intro.remove(); finishPage(); return; }
   try { localStorage.setItem('introSeen.v2', '1'); } catch (e) {}
 
+  /* keep keyboard / screen-reader focus inside the intro while it plays */
+  shell.forEach(el => { el.inert = true; });
+
   let h = '';
   for (let k = 0; k < 12; k++) { const y = 14 + k * 18;
     h += `<g style="--i:${k}"><line x1="20" x2="100" y1="${y}" y2="${y}"/><circle class="a" cx="60" cy="${y}" r="6"/><circle class="b" cx="60" cy="${y}" r="6"/></g>`; }
@@ -796,11 +801,14 @@ const LAB = { fluoro: false };
 
   const title = document.getElementById('ititle'), strand = document.getElementById('strand'), log = document.getElementById('log');
   const ring = document.getElementById('ringp'), bar = document.getElementById('pbar'), pct = document.getElementById('pct');
-  const hint = document.getElementById('hint'), badge = document.getElementById('badge');
+  const hint = document.getElementById('hint'), badge = document.getElementById('badge'), skipBtn = document.getElementById('skip');
   const timers = []; const later = (fn, ms) => timers.push(setTimeout(fn, ms));
   const GL = 'ATGC<>/#%01', clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 
-  const DURATION = 18, HOLD_SPEED = 6;           // seconds at normal speed / override multiplier
+  if (matchMedia('(pointer: coarse)').matches) hint.textContent = 'Press and hold to override';
+
+  const DURATION = 6, HOLD_SPEED = 3;                 // seconds at normal speed / override multiplier
+  const pace = p => p < .3 ? 1.6 : p < .7 ? .7 : 1.4; // fast start, short stall, quick finish
   const STEPS = [
     [.04, 'Initializing genomic core'], [.16, 'Calibrating sequencer array'], [.28, 'Culturing cell lines'],
     [.40, 'Sterilizing pipettes'], [.52, 'Feeding the zebrafish'], [.64, 'Counting reagents (twice)'],
@@ -833,9 +841,16 @@ const LAB = { fluoro: false };
   }
   const progress = v => { ring.style.strokeDashoffset = 553 * (1 - v / 100); bar.style.width = v + '%'; pct.textContent = v + '%'; };
 
-  /* heartbeat trace: draws with progress, flatlines at the end; red in breach mode */
+  /* heartbeat trace: sharp on high-DPI screens, redrawn on resize */
   const ecg = document.getElementById('ecg'), ex = ecg.getContext('2d');
-  ecg.width = innerWidth; ecg.height = 90;
+  let cw = innerWidth;
+  function sizeEcg() {
+    const dpr = Math.min(devicePixelRatio || 1, 2);
+    cw = innerWidth;
+    ecg.width = cw * dpr; ecg.height = 90 * dpr;
+    ex.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  sizeEcg(); addEventListener('resize', sizeEcg);
   const bump = (u, c, w, hh) => hh * Math.exp(-(((u - c) / w) ** 2));
   const wave = x => { const u = (x % 220) / 220; return bump(u, .2, .04, 7) - bump(u, .37, .012, 8) + bump(u, .4, .014, 38) - bump(u, .43, .012, 14) + bump(u, .65, .06, 11); };
 
@@ -860,14 +875,17 @@ const LAB = { fluoro: false };
     } else {
       title.classList.add('ok'); scramble('ACCESS GRANTED', 500); SFX.chime();
       addLine('Verifying researcher credentials', 'GRANTED');
+      /* "ready" beat: brief white flash on the ring */
+      ring.style.stroke = '#fff';
+      later(() => { ring.style.stroke = ''; }, 150);
     }
-    later(() => { badge.classList.add('on'); SFX.blip(); }, 500);
+    later(() => { badge.classList.add('on'); SFX.blip(); }, 400);
   }
 
   function loop(now) {
     if (!loopOn || !intro.isConnected) return;
     const dt = Math.min(.1, (now - last) / 1000); last = now;
-    p = Math.min(1, p + dt * (held && !granted ? HOLD_SPEED : 1) / DURATION);
+    p = Math.min(1, p + dt * (held && !granted ? HOLD_SPEED : pace(p)) / DURATION);
 
     if (held && !granted) { nextMsg -= dt; if (nextMsg <= 0) { const m = BREACH[bi++ % BREACH.length]; addLine(m[0], m[1], true); nextMsg = .45; } }
     while (stepIdx < STEPS.length - 1 && p >= STEPS[stepIdx][0]) {
@@ -877,11 +895,12 @@ const LAB = { fluoro: false };
     progress(Math.round(p * 100));
 
     const s = clamp(p / .5), flat = clamp((p - .88) / .04);
-    ex.clearRect(0, 0, ecg.width, 90); ex.strokeStyle = col(); ex.lineWidth = 2; ex.shadowColor = col(); ex.shadowBlur = 8 + 18 * flat;
-    ex.beginPath(); for (let x = 0; x <= s * ecg.width; x += 2) ex.lineTo(x, 52 - wave(x) * (1 - flat)); ex.stroke();
+    ex.clearRect(0, 0, cw, 90); ex.strokeStyle = col(); ex.lineWidth = 2;
+    ex.shadowColor = col(); ex.shadowBlur = p < .05 ? 0 : 8 + 18 * flat;   // blur is the costliest part of this loop
+    ex.beginPath(); for (let x = 0; x <= s * cw; x += 2) ex.lineTo(x, 52 - wave(x) * (1 - flat)); ex.stroke();
 
     if (p >= .9 && !granted) grant();
-    if (p >= 1 && !ended) { ended = true; later(reveal, 1500); }
+    if (p >= 1 && !ended) { ended = true; later(reveal, 700); }
     requestAnimationFrame(loop);
   }
 
@@ -889,10 +908,22 @@ const LAB = { fluoro: false };
   function reveal(skipped) {
     if (done) return; done = true; loopOn = false;
     timers.forEach(clearTimeout); clearInterval(strandIv); clearInterval(scrIv);
+    removeEventListener('keydown', onKey); removeEventListener('resize', sizeEcg);
     intro.classList.add('open');
-    if (skipped === true) finishPage(); else { window.playTransition(wasForced || intro.classList.contains('breach')); setTimeout(finishPage, 2200); }
+    if (skipped === true) finishPage();
+    else {
+      window.playTransition(wasForced || intro.classList.contains('breach'));
+      setTimeout(finishPage, 350);            // page rises in as the doors open
+    }
     setTimeout(() => intro.remove(), 1200);
   }
+
+  /* keyboard skip (Esc / Enter / Space) */
+  function onKey(e) {
+    if (done) return;
+    if (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ') { e.preventDefault(); reveal(true); }
+  }
+  addEventListener('keydown', onKey);
 
   /* hold left click (or press and hold on touch) to override */
   intro.addEventListener('pointerdown', e => {
@@ -902,9 +933,11 @@ const LAB = { fluoro: false };
   const release = () => { if (!held) return; held = false; if (!granted && !done) setBreach(false); };
   addEventListener('pointerup', release); addEventListener('pointercancel', release); addEventListener('blur', release);
 
-  scramble('AzizLab', 1200);
-  later(() => hint.classList.add('on'), 1800);
-  document.getElementById('skip').addEventListener('click', () => reveal(true));
+  scramble('AzizLab', 1000);
+  later(() => hint.classList.add('on'), 1200);
+  skipBtn.addEventListener('click', () => reveal(true));
+  skipBtn.focus({ preventScroll: true });
+  later(() => reveal(true), 15000);           // failsafe: never trap a visitor on the intro
   requestAnimationFrame(loop);
 })();
 
