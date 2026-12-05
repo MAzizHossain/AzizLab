@@ -788,7 +788,12 @@ const LAB = { fluoro: false };
     seen = false;
     try { history.replaceState(null, '', location.pathname + location.hash); } catch (e) {}
   }
-  if (seen || matchMedia('(prefers-reduced-motion: reduce)').matches) { intro.remove(); finishPage(); return; }
+  if (seen || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    intro.remove();
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) finishPage();
+    else requestAnimationFrame(() => requestAnimationFrame(finishPage));
+    return;
+  }
   try { localStorage.setItem('introSeen.v2', '1'); } catch (e) {}
 
   /* keep keyboard / screen-reader focus inside the intro while it plays */
@@ -839,7 +844,11 @@ const LAB = { fluoro: false };
     while (log.children.length > 5) log.removeChild(log.firstChild);
     SFX.blip();
   }
-  const progress = v => { ring.style.strokeDashoffset = 553 * (1 - v / 100); bar.style.width = v + '%'; pct.textContent = v + '%'; };
+  const progress = v => {
+    ring.style.strokeDashoffset = (553 * (1 - v / 100)).toFixed(2);
+    bar.style.width = v.toFixed(2) + '%';
+    pct.textContent = Math.round(v) + '%';
+  };
 
   /* heartbeat trace: sharp on high-DPI screens, redrawn on resize */
   const ecg = document.getElementById('ecg'), ex = ecg.getContext('2d');
@@ -892,7 +901,7 @@ const LAB = { fluoro: false };
       const breach = intro.classList.contains('breach');
       addLine(STEPS[stepIdx][1], breach ? 'BYPASSED' : 'OK', breach); stepIdx++;
     }
-    progress(Math.round(p * 100));
+    progress(p * 100);
 
     const s = clamp(p / .5), flat = clamp((p - .88) / .04);
     ex.clearRect(0, 0, cw, 90); ex.strokeStyle = col(); ex.lineWidth = 2;
