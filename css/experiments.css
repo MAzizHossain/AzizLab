@@ -59,3 +59,7 @@
   /* Specimen Chamber inside a tab panel */
   #tab-specimen { padding: 0; background: none; border: 0; }
   #tab-specimen .visual-lab { width: 100%; margin: 0; }
+
+  /* Slider rows (phage MOI/burst, PCR cycles) */
+  .lbl { font: 11px/1 ui-monospace, Consolas, monospace; letter-spacing: .12em; color: var(--steel); text-transform: uppercase; }
+  input[type="range"] { accent-color: var(--cyan); }
