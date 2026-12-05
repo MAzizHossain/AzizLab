@@ -798,10 +798,10 @@ const GL = { ok: false, hooks: [] };
   }`;
   panel2.textContent += `
   .helix.lab .helix-wave, .helix.lab .helix-hello, .helix.lab .helix-status { display: none; }
-  .helix.helix.lab .helix-core, .helix.helix.lab .helix-core canvas { width: min(180px, 22vh); height: min(180px, 22vh); }
+  .helix.helix.lab .helix-core, .helix.helix.lab .helix-core canvas { width: min(250px, 30vh); height: min(250px, 30vh); }
   .helix.lab .helix-line { min-height: 0; }
   @media (max-width: 640px) { .helix.helix.helix { background: rgba(4,7,13,.93); padding: 8px; box-shadow: 0 0 16px 6px rgba(4,7,13,.93); }
-    .helix.helix.lab .helix-core, .helix.helix.lab .helix-core canvas { width: 100px; height: 100px; } .helix .helix-line { background: #07101f; } }`;
+    .helix.helix.lab .helix-core, .helix.helix.lab .helix-core canvas { width: 120px; height: 120px; } .helix .helix-line { background: #07101f; } }`;
   document.head.appendChild(panel2);
   new MutationObserver(label).observe(box, { attributes: true, attributeFilter: ['class'] });
   label();
