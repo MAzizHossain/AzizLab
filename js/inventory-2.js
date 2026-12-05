@@ -17,6 +17,7 @@ try {
 
   let root = new THREE.Group(), doors = [], lids = [], doorAngle = -1.55, open = true;
   let yaw = 0.22, pitch = 0.2, zoom = 1, panX = 0, panY = 0, targetZ = 0, height = 2, spanX = 1.6, spanZ = 3, panMinX = -0.8, panMaxX = 0.8, panCenterX = 0, panCenterZ = 0, targets = [], hovered = null, mode = 'unit';
+  let curYaw = yaw, curPitch = pitch, curZoom = zoom, curPanX = panX, curPanY = panY, curTargetZ = targetZ;
   const baseSpan = 1.6;
   const zoomLimits = () => {
     const scale = Math.max(1, spanX / baseSpan, spanZ / baseSpan);
@@ -55,9 +56,24 @@ try {
       color: 0xff2bd6, emissive: 0xff2bd6, emissiveIntensity: 0.9
     });
     pin.scale.set(0.8, 1.4, 0.8);
+    pin.userData.baseY = y;
+    beacons.push(pin);
   }
 
-  let dirtyFlag = true, lastW = 0, lastH = 0;
+  /* Lightweight ambient cryo-mist particles */
+  const mistCount = 85, mistPos = new Float32Array(mistCount * 3);
+  for (let i = 0; i < mistCount; i++) {
+    mistPos[i * 3] = (Math.random() - 0.5) * 9;
+    mistPos[i * 3 + 1] = (Math.random() - 0.5) * 5;
+    mistPos[i * 3 + 2] = (Math.random() - 0.5) * 9;
+  }
+  const mistGeo = new THREE.BufferGeometry();
+  mistGeo.setAttribute('position', new THREE.BufferAttribute(mistPos, 3));
+  const mistMat = new THREE.PointsMaterial({ color: 0x7fd8ff, size: 0.045, transparent: true, opacity: 0.35, depthWrite: false });
+  const mist = new THREE.Points(mistGeo, mistMat);
+  scene.add(mist);
+
+  let dirtyFlag = true, lastW = 0, lastH = 0, beacons = [], lastMist = 0;
   function renderFrame() { dirtyFlag = true; }
   function doRender() {
     const w = view.clientWidth, h = view.clientHeight;
@@ -68,9 +84,9 @@ try {
     panY = Math.max(panBound.minY, Math.min(panBound.maxY, panY));
     setZoom(zoom);
     const fitH = Math.max(height * 1.85, spanX * 0.72);
-    const dist = fitH * Math.max(1, 0.85 / camera.aspect) / zoom;
-    camera.position.set(panX + dist * Math.sin(yaw) * Math.cos(pitch), panY + dist * Math.sin(pitch) + 0.12, targetZ + dist * Math.cos(yaw) * Math.cos(pitch));
-    camera.lookAt(panX, panY, targetZ);
+    const dist = fitH * Math.max(1, 0.85 / camera.aspect) / curZoom;
+    camera.position.set(curPanX + dist * Math.sin(curYaw) * Math.cos(curPitch), curPanY + dist * Math.sin(curPitch) + 0.12, curTargetZ + dist * Math.cos(curYaw) * Math.cos(curPitch));
+    camera.lookAt(curPanX, curPanY, curTargetZ);
     // Derive the far clip plane from the actual camera position and all scene bounds.
     // Box3 includes each room's world-space offset, so side-by-side maps are covered.
     root.updateMatrixWorld(true);
@@ -86,9 +102,33 @@ try {
     renderer.render(scene, camera);
   }
 
-  /* Smooth door & chest-lid swing loop */
-  function tick() {
+  /* Smooth door, chest-lid, camera damping & cryo-mist loop */
+  function tick(now = 0) {
     let dirty = false;
+    const damp = 0.18;
+    for (const [cur, tgt] of [[curYaw, yaw], [curPitch, pitch], [curZoom, zoom], [curPanX, panX], [curPanY, panY], [curTargetZ, targetZ]]) {
+      if (Math.abs(cur - tgt) > 0.0008) { dirty = true; break; }
+    }
+    if (dirty) {
+      curYaw += (yaw - curYaw) * damp;
+      curPitch += (pitch - curPitch) * damp;
+      curZoom += (zoom - curZoom) * damp;
+      curPanX += (panX - curPanX) * damp;
+      curPanY += (panY - curPanY) * damp;
+      curTargetZ += (targetZ - curTargetZ) * damp;
+    } else {
+      curYaw = yaw; curPitch = pitch; curZoom = zoom; curPanX = panX; curPanY = panY; curTargetZ = targetZ;
+    }
+    if (!document.hidden && now - lastMist > 65) {
+      mist.rotation.y = now * 0.00004;
+      lastMist = now;
+      dirty = true;
+    }
+    if (beacons.length) {
+      const bob = Math.sin(now * 0.005) * 0.05;
+      beacons.forEach(b => { b.position.y = b.userData.baseY + bob; b.rotation.y = now * 0.0025; });
+      dirty = true;
+    }
     const targetDoor = open ? -1.55 : 0;
     const targetLid = open ? -1.15 : 0;
     if (doors.length || lids.length) {
@@ -628,7 +668,7 @@ try {
   function clearScene() {
     root.traverse(o => { o.geometry?.dispose(); if (o.material && !o.material.userData.shared) { o.material.map?.dispose(); o.material.dispose(); } });
     scene.remove(root); root = new THREE.Group(); scene.add(root);
-    targets = []; doors = []; lids = []; hovered = null; hud.textContent = '';
+    targets = []; doors = []; lids = []; beacons = []; hovered = null; hud.textContent = '';
   }
 
   window.draw3D = cfg => {
