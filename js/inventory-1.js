@@ -262,9 +262,9 @@ function renderContent() {
   });
 }
 
-let selecting = false, selBox = null, anchor = null;
+let selBox = null, anchor = null;
 const picked = new Set();
-function resetSelection() { selecting = false; picked.clear(); anchor = null; }
+function resetSelection() { picked.clear(); anchor = null; }
 const allPositions = box => Array.from({ length: box.size * box.size },
   (_, i) => `${Math.floor(i / box.size)}-${i % box.size}`);
 function pick(box, pos, range) {
@@ -277,33 +277,22 @@ function pick(box, pos, range) {
   anchor = pos; render();
 }
 function selectionBar(box) {
-  if (!selecting) return el('div', { className: 'row' }, btn('Select multiple', () => { selecting = true; render(); }, 'primary'));
+  if (!picked.size) return el('div');
   const fill = btn(`Fill ${picked.size} selected`, () => openForm(box, [...picked]), 'primary');
   const empty = btn('Empty selected', () => {
     if (!confirm(`Remove the contents of ${picked.size} selected positions?`)) return;
     picked.forEach(p => delete box.items[p]); resetSelection(); save(); render();
   }, 'danger');
-  fill.disabled = empty.disabled = !picked.size;
-  return el('div', {},
-    el('p', { textContent: 'Tap positions to select or unselect them. On a computer, Shift-click selects everything in between.', style: 'color:var(--steel);font-size:12px' }),
-    el('div', { className: 'row' },
-      btn('Pick next empty...', () => {
-        const free = allPositions(box).filter(p => !box.items[p] && !picked.has(p));
-        const n = Number(ask(`How many empty positions? (${free.length} available)`));
-        if (!Number.isInteger(n) || n < 1) return;
-        if (n > free.length) { alert(`Only ${free.length} empty positions are available in this box.`); return; }
-        free.slice(0, n).forEach(p => picked.add(p)); render();
-      }),
-      btn('Clear', () => { picked.clear(); anchor = null; render(); }),
-      fill, empty,
-      btn('Done', () => { resetSelection(); render(); })));
+  return el('div', { className: 'row', style: 'margin-bottom:10px' },
+    fill, empty,
+    btn('Clear selection', () => { resetSelection(); render(); }));
 }
 
 const KNOWN_TYPES = ['Enzyme', 'Primer', 'gRNA', 'Antibody', 'Plasmid', 'Chemical', 'Buffer', 'Cells', 'Other'];
 function renderBox(section, box) {
   if (selBox !== box.id) { resetSelection(); selBox = box.id; }
   const inspector = el('div', { className: 'inspector' },
-    el('span', { textContent: 'Hover a slot to inspect metadata · Drag filled slots to swap positions.' }));
+    el('span', { textContent: 'Hover to inspect · Hold left-click & drag to select multiple · Alt+drag filled slot to swap.' }));
 
   const typesPresent = [...new Set(Object.values(box.items).map(it => KNOWN_TYPES.includes(it.type) ? it.type : 'Other'))];
   const featPresent = [...new Set(Object.values(box.items).flatMap(it => String(it.features || '').split(/[,;\s]+/).map(s => s.trim()).filter(Boolean)))];
@@ -322,14 +311,71 @@ function renderBox(section, box) {
   grid.append(el('div', { className: 'coord-hdr' }));
   for (let c = 0; c < box.size; c++) grid.append(el('div', { className: 'coord-hdr', textContent: String(c + 1) }));
 
+  let dragSel = null, swapFrom = null;
+  grid.onpointerdown = e => {
+    if (e.button !== 0) return;
+    const cell = e.target.closest('.cell');
+    if (!cell) return;
+    const r = Number(cell.dataset.r), c = Number(cell.dataset.c), pos = `${r}-${c}`;
+    if (e.altKey && box.items[pos] && !viewer) {
+      swapFrom = pos;
+      cell.classList.add('picked');
+      grid.setPointerCapture(e.pointerId);
+      return;
+    }
+    const base = (e.ctrlKey || e.metaKey) ? new Set(picked) : new Set();
+    dragSel = { startR: r, startC: c, curR: r, curC: c, moved: false, base, shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey };
+    grid.setPointerCapture(e.pointerId);
+  };
+  grid.onpointermove = e => {
+    if (!dragSel) return;
+    const elUnder = document.elementFromPoint(e.clientX, e.clientY)?.closest?.('.cell');
+    if (!elUnder || !grid.contains(elUnder)) return;
+    const nr = Number(elUnder.dataset.r), nc = Number(elUnder.dataset.c);
+    if (nr === dragSel.curR && nc === dragSel.curC) return;
+    dragSel.curR = nr; dragSel.curC = nc;
+    if (nr !== dragSel.startR || nc !== dragSel.startC) dragSel.moved = true;
+    picked.clear();
+    dragSel.base.forEach(p => picked.add(p));
+    const r0 = Math.min(dragSel.startR, nr), r1 = Math.max(dragSel.startR, nr);
+    const c0 = Math.min(dragSel.startC, nc), c1 = Math.max(dragSel.startC, nc);
+    for (let rr = r0; rr <= r1; rr++) for (let cc = c0; cc <= c1; cc++) picked.add(`${rr}-${cc}`);
+    grid.querySelectorAll('.cell').forEach(btnEl => {
+      const p = `${btnEl.dataset.r}-${btnEl.dataset.c}`;
+      btnEl.classList.toggle('picked', picked.has(p));
+    });
+  };
+  grid.onpointerup = e => {
+    if (swapFrom) {
+      const elUnder = document.elementFromPoint(e.clientX, e.clientY)?.closest?.('.cell');
+      const toPos = elUnder && grid.contains(elUnder) ? `${elUnder.dataset.r}-${elUnder.dataset.c}` : null;
+      const from = swapFrom; swapFrom = null;
+      if (toPos && toPos !== from && box.items[from]) {
+        const moving = box.items[from];
+        if (box.items[toPos]) box.items[from] = box.items[toPos]; else delete box.items[from];
+        box.items[toPos] = moving; save();
+      }
+      render(); return;
+    }
+    if (!dragSel) return;
+    const d = dragSel; dragSel = null;
+    const pos = `${d.startR}-${d.startC}`;
+    if (d.moved) { anchor = `${d.curR}-${d.curC}`; render(); return; }
+    if (d.shift && anchor) { pick(box, pos, true); return; }
+    if (d.ctrl) { pick(box, pos, false); return; }
+    if (picked.size) { resetSelection(); render(); return; }
+    openForm(box, [pos]);
+  };
+  grid.onpointercancel = () => { dragSel = null; swapFrom = null; };
+
   for (let r = 0; r < box.size; r++) {
     grid.append(el('div', { className: 'coord-hdr', textContent: String.fromCharCode(65 + r) }));
     for (let c = 0; c < box.size; c++) {
       const pos = `${r}-${c}`, item = box.items[pos];
-      const cell = el('button', { type: 'button', className: 'cell',
-        onclick: e => selecting ? pick(box, pos, e.shiftKey) : openForm(box, [pos]) });
+      const cell = el('button', { type: 'button', className: 'cell' });
       cell.dataset.r = r; cell.dataset.c = c;
       cell.onkeydown = e => {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openForm(box, [pos]); return; }
         let nr = r, nc = c;
         if (e.key === 'ArrowRight') nc = Math.min(box.size - 1, c + 1);
         else if (e.key === 'ArrowLeft') nc = Math.max(0, c - 1);
@@ -346,7 +392,6 @@ function renderBox(section, box) {
         grid.querySelector(`[data-r="${nr}"][data-c="${nc}"]`)?.focus();
       };
       if (picked.has(pos)) cell.classList.add('picked');
-      if (selecting) cell.setAttribute('aria-pressed', picked.has(pos));
       if (item) {
         const tCls = KNOWN_TYPES.includes(item.type) ? item.type : 'Other';
         cell.classList.add(tCls);
@@ -365,8 +410,6 @@ function renderBox(section, box) {
           el('span', { className: 'cmeta', textContent: metaParts.join(' · ') || '—' })
         );
         cell.title = [item.name, item.type, item.conc, item.aliquot, st].filter(Boolean).join(' | ');
-        cell.draggable = !selecting && !viewer;
-        cell.ondragstart = e => e.dataTransfer.setData('text/plain', pos);
         cell.onmouseenter = () => {
           inspector.replaceChildren(
             el('span', {}, el('b', { textContent: `${label(pos)} — ${item.name}` }), ` (${tCls})`),
@@ -382,15 +425,6 @@ function renderBox(section, box) {
         };
       }
       if (pos === hit) cell.classList.add('hit');
-      cell.ondragover = e => e.preventDefault();
-      cell.ondrop = e => {
-        e.preventDefault();
-        const from = e.dataTransfer.getData('text/plain');
-        if (viewer || selecting || !box.items[from] || from === pos) return;
-        const moving = box.items[from];
-        if (box.items[pos]) box.items[from] = box.items[pos]; else delete box.items[from];
-        box.items[pos] = moving; save(); render();
-      };
       grid.append(cell);
     }
   }
@@ -1002,12 +1036,17 @@ window.pickStockItem3D = (kind, item) => {
 
 /* ---- Custom 2D Room Floorplan & Landmarks Editor ---- */
 (function () {
-  const cv = $('floorCv'), ctx = cv.getContext('2d'), info = $('floorSelInfo'), delBtn = $('lmDel');
+  const cv = $('floorCv'), ctx = cv.getContext('2d'), info = $('floorSelInfo'), delBtn = $('lmDel'), dupBtn = $('lmDup'), renBtn = $('lmRen'), snapChk = $('floorSnap');
   let draft = [], selKey = null, dragging = null;
   const vis = () => draft.filter(n => n.room === roomId);
   const W = cv.width, H = cv.height; let SCALE = 46;
   const toPx = (x, z) => [W / 2 + x * SCALE, H / 2 + z * SCALE];
   const toWorld = (px, py) => [(px - W / 2) / SCALE, (py - H / 2) / SCALE];
+  function hitRotated(n, wx, wz) {
+    const dx = wx - n.x, dz = wz - n.z, c = Math.cos(-(n.rot || 0)), s = Math.sin(-(n.rot || 0));
+    const lx = c * dx - s * dz, lz = s * dx + c * dz;
+    return Math.abs(lx) <= Math.max(n.w / 2, 0.22) && Math.abs(lz) <= Math.max(n.d / 2, 0.22);
+  }
 
   /* Movement limits: a fixture's centre may go as far as keeps its whole (rotated) footprint inside its room.
      Coordinates are room-local metres with the room centred on 0,0 (same convention as the 3D map). */
@@ -1026,31 +1065,54 @@ window.pickStockItem3D = (kind, item) => {
 
   function drawPlan() {
     ctx.fillStyle = '#040812'; ctx.fillRect(0, 0, W, H);
-    ctx.strokeStyle = 'rgba(76,201,255,.12)'; ctx.lineWidth = 1;
-    for (let x = W / 2 % (SCALE / 2); x < W; x += SCALE / 2) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
-    for (let y = H / 2 % (SCALE / 2); y < H; y += SCALE / 2) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
-    ctx.strokeStyle = 'rgba(76,201,255,.35)'; ctx.strokeRect(12, 12, W - 24, H - 24);
-    { const R = roomDims(), [rx, ry] = toPx(-R.w / 2, -R.d / 2); ctx.strokeStyle = 'rgba(76,201,255,.7)'; ctx.setLineDash([6, 4]); ctx.strokeRect(rx, ry, R.w * SCALE, R.d * SCALE); ctx.setLineDash([]); }
+    const R = roomDims(), [rx, ry] = toPx(-R.w / 2, -R.d / 2), rw = R.w * SCALE, rd = R.d * SCALE;
+    ctx.fillStyle = 'rgba(12,22,38,.55)'; ctx.fillRect(rx, ry, rw, rd);
+    /* 0.5m minor + 1m major architectural grid */
+    for (let x = -R.w / 2; x <= R.w / 2 + 1e-4; x += 0.5) {
+      const [px] = toPx(x, 0), major = Math.abs(x % 1) < 1e-4;
+      ctx.strokeStyle = major ? 'rgba(76,201,255,.16)' : 'rgba(76,201,255,.06)';
+      ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(px, ry); ctx.lineTo(px, ry + rd); ctx.stroke();
+    }
+    for (let z = -R.d / 2; z <= R.d / 2 + 1e-4; z += 0.5) {
+      const [, py] = toPx(0, z), major = Math.abs(z % 1) < 1e-4;
+      ctx.strokeStyle = major ? 'rgba(76,201,255,.16)' : 'rgba(76,201,255,.06)';
+      ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(rx, py); ctx.lineTo(rx + rw, py); ctx.stroke();
+    }
+    ctx.strokeStyle = 'rgba(76,201,255,.78)'; ctx.lineWidth = 1.5; ctx.setLineDash([6, 4]); ctx.strokeRect(rx, ry, rw, rd); ctx.setLineDash([]);
+    ctx.fillStyle = 'rgba(76,201,255,.7)'; ctx.font = '10px ui-monospace, Consolas, monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
+    ctx.fillText(`${R.w} m`, rx + rw / 2, Math.max(12, ry - 3));
+    ctx.save(); ctx.translate(Math.max(12, rx - 5), ry + rd / 2); ctx.rotate(-Math.PI / 2);
+    ctx.fillText(`${R.d} m`, 0, 0); ctx.restore();
 
     vis().forEach(n => {
       const [px, py] = toPx(n.x, n.z);
       const pw = n.w * SCALE, pd = n.d * SCALE;
       const col = n.type === 'unit' ? '#4cc9ff' : n.type === 'chemicals' ? '#ffc46b' : n.type === 'equipment' ? '#7f8cff' : '#39ff88';
       ctx.save(); ctx.translate(px, py); ctx.rotate(n.rot);
-      ctx.fillStyle = n.key === selKey ? 'rgba(255,43,214,.26)' : n.type === 'landmark' ? 'rgba(18,38,32,.8)' : 'rgba(20,34,58,.85)';
+      ctx.fillStyle = n.key === selKey ? 'rgba(255,43,214,.26)' : n.type === 'landmark' ? 'rgba(18,38,32,.84)' : 'rgba(20,34,58,.88)';
       ctx.strokeStyle = n.key === selKey ? '#ff2bd6' : col;
       ctx.lineWidth = n.key === selKey ? 2.5 : 1.5;
       if (n.type === 'landmark') ctx.setLineDash([4, 3]);
       ctx.fillRect(-pw / 2, -pd / 2, pw, pd); ctx.strokeRect(-pw / 2, -pd / 2, pw, pd);
       ctx.setLineDash([]);
-      ctx.fillStyle = col; ctx.fillRect(-pw / 2 + 4, pd / 2 - 4, pw - 8, 3);
-      ctx.fillStyle = '#e6f0ff'; ctx.font = '11px ui-monospace, Consolas, monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText(n.label.slice(0, 14), 0, 0, pw - 8);
+      /* Front-facing edge + directional chevron */
+      ctx.fillStyle = n.key === selKey ? '#ff2bd6' : col;
+      ctx.fillRect(-pw / 2 + 3, pd / 2 - 3.5, Math.max(4, pw - 6), 3);
+      ctx.beginPath(); ctx.moveTo(0, pd / 2 + 5); ctx.lineTo(-4, pd / 2); ctx.lineTo(4, pd / 2); ctx.closePath(); ctx.fill();
+      if (n.lmKind === 'door') {
+        ctx.strokeStyle = 'rgba(57,255,136,.5)'; ctx.lineWidth = 1; ctx.beginPath();
+        ctx.arc(-pw / 2, pd / 2, pw * 0.75, 0, Math.PI / 2); ctx.stroke();
+      }
+      ctx.fillStyle = '#e6f0ff'; ctx.font = '10.5px ui-monospace, Consolas, monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(n.label.slice(0, 14), 0, 0, Math.max(12, pw - 8));
       ctx.restore();
     });
     const sel = draft.find(n => n.key === selKey);
-    delBtn.disabled = !(sel && sel.type === 'landmark');
-    info.textContent = sel ? `${sel.label} · (${sel.x}m, ${sel.z}m) · ${Math.round(sel.rot * 180 / Math.PI)}°` : 'Drag fixtures to arrange · Click to select & rotate';
+    const isLm = !!(sel && sel.type === 'landmark');
+    delBtn.disabled = !isLm;
+    if (dupBtn) dupBtn.disabled = !isLm;
+    if (renBtn) renBtn.disabled = !isLm;
+    info.textContent = sel ? `${sel.label} (${sel.w}×${sel.d}m) · (${sel.x.toFixed(2)}m, ${sel.z.toFixed(2)}m) · ${Math.round(sel.rot * 180 / Math.PI)}°` : 'Drag fixtures · R rotate · Arrows nudge · Dbl-click landmark to rename';
   }
 
   $('floorBtn').onclick = () => {
@@ -1068,6 +1130,19 @@ window.pickStockItem3D = (kind, item) => {
     draft.push({ key, type: 'landmark', lmKind: kind, id, label: sp.label, w: sp.w, d: sp.d, x: 0, z: 0, rot: 0, room: roomId });
     selKey = key;
     drawPlan();
+  };
+  if (dupBtn) dupBtn.onclick = () => {
+    const s = draft.find(n => n.key === selKey && n.type === 'landmark');
+    if (!s) return;
+    const id = uid(), key = 'lm:' + id, copy = { ...s, id, key, x: s.x + 0.4, z: s.z + 0.4 };
+    clampToRoom(copy, dimsOf(copy.room));
+    draft.push(copy); selKey = key; drawPlan();
+  };
+  if (renBtn) renBtn.onclick = () => {
+    const s = draft.find(n => n.key === selKey && n.type === 'landmark');
+    if (!s) return;
+    const n = ask('Landmark label', s.label);
+    if (n) { s.label = n; drawPlan(); }
   };
   $('lmDel').onclick = () => {
     const idx = draft.findIndex(n => n.key === selKey && n.type === 'landmark');
@@ -1113,7 +1188,7 @@ window.pickStockItem3D = (kind, item) => {
     const r = cv.getBoundingClientRect();
     const px = (e.clientX - r.left) * (W / r.width), py = (e.clientY - r.top) * (H / r.height);
     const [wx, wz] = toWorld(px, py);
-    const hitNode = [...vis()].reverse().find(n => Math.abs(wx - n.x) <= Math.max(n.w, n.d) * 0.65 && Math.abs(wz - n.z) <= Math.max(n.w, n.d) * 0.65);
+    const hitNode = [...vis()].reverse().find(n => hitRotated(n, wx, wz));
     if (hitNode) {
       selKey = hitNode.key;
       dragging = { node: hitNode, dx: hitNode.x - wx, dz: hitNode.z - wz };
@@ -1121,17 +1196,30 @@ window.pickStockItem3D = (kind, item) => {
       drawPlan();
     }
   };
+  cv.ondblclick = () => { if (renBtn && !renBtn.disabled) renBtn.click(); };
   cv.onpointermove = e => {
     if (!dragging) return;
     const r = cv.getBoundingClientRect();
     const [wx, wz] = toWorld((e.clientX - r.left) * (W / r.width), (e.clientY - r.top) * (H / r.height));
-    const snap = v => Math.round(v * 4) / 4;
+    const snap = v => snapChk?.checked ? Math.round(v * 4) / 4 : Math.round(v * 100) / 100;
     dragging.node.x = snap(wx + dragging.dx);
     dragging.node.z = snap(wz + dragging.dz);
     clampToRoom(dragging.node);
     drawPlan();
   };
   cv.onpointerup = cv.onpointercancel = () => { dragging = null; };
+  $('floorDlg').addEventListener('keydown', e => {
+    if (e.target?.closest?.('input, select, textarea')) return;
+    const s = draft.find(n => n.key === selKey);
+    if (!s) return;
+    const step = e.shiftKey ? 0.5 : 0.1;
+    if (e.key === 'r' || e.key === 'R') { e.preventDefault(); $('floorRot').click(); }
+    else if ((e.key === 'Delete' || e.key === 'Backspace') && s.type === 'landmark') { e.preventDefault(); delBtn.click(); }
+    else if (e.key === 'ArrowLeft') { e.preventDefault(); s.x -= step; clampToRoom(s, dimsOf(s.room)); drawPlan(); }
+    else if (e.key === 'ArrowRight') { e.preventDefault(); s.x += step; clampToRoom(s, dimsOf(s.room)); drawPlan(); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); s.z -= step; clampToRoom(s, dimsOf(s.room)); drawPlan(); }
+    else if (e.key === 'ArrowDown') { e.preventDefault(); s.z += step; clampToRoom(s, dimsOf(s.room)); drawPlan(); }
+  });
 })();
 
 /* ---- Whole-room assembly editor ---- */
