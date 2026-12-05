@@ -981,3 +981,28 @@ document.querySelectorAll('.tab').forEach(t => {
   fbtn.addEventListener('click', draw);
   reset();
 })();
+
+/* ===== 10. Theme & accessibility ===== */
+/* Bright Lab toggle (saved as localStorage "azl.theme"; paused while Fluorescence mode is on), tab keyboard support, ARIA roles/labels. */
+(function () {
+  const KEY = 'azl.theme', btn = document.getElementById('theme-btn');
+  let theme; try { theme = localStorage.getItem(KEY); } catch (e) {}
+  if (!theme) theme = matchMedia('(prefers-color-scheme: light)').matches ? 'bright' : 'dark';
+  const apply = () => {
+    document.body.classList.toggle('bright', theme === 'bright' && !fluoro);
+    btn.setAttribute('aria-pressed', theme === 'bright'); btn.textContent = 'Bright Lab: ' + (theme === 'bright' ? 'On' : 'Off');
+    btn.title = fluoro && theme === 'bright' ? 'Bright Lab pauses while Fluorescence mode is on' : '';
+  };
+  btn.addEventListener('click', () => { theme = theme === 'bright' ? 'dark' : 'bright'; try { localStorage.setItem(KEY, theme); } catch (e) {} apply(); });
+  fbtn.addEventListener('click', apply); apply();
+  const tabs = [...document.querySelectorAll('.tab')], sync = () => tabs.forEach(t => { t.tabIndex = t.classList.contains('active') ? 0 : -1; });
+  tabs.forEach((t, i) => {
+    t.id = 'tabbtn-' + t.dataset.tab; t.setAttribute('aria-controls', 'tab-' + t.dataset.tab);
+    const p = document.getElementById('tab-' + t.dataset.tab); p.setAttribute('role', 'tabpanel'); p.setAttribute('aria-labelledby', t.id);
+    t.addEventListener('click', sync);
+    t.addEventListener('keydown', e => { const k = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: tabs.length - 1 }[e.key]; if (k === undefined) return; e.preventDefault(); const n = tabs[(k + tabs.length) % tabs.length]; n.click(); n.focus(); });
+  }); sync();
+  ['expr-out', 'cr-out', 'petri-out', 'pcr-out', 'rd-out', 'cl-out', 'sd-out'].forEach(id => document.getElementById(id).setAttribute('role', 'status')); /* announced to screen readers; fast-updating tank/phage readouts are left silent on purpose */
+  const L = { 'expr-cv': 'Transcription and translation diagram of the current DNA sequence', 'cr-cv': 'CRISPR locus showing the Cas9 target and cut site', petri: 'Petri dish simulation. Use the buttons beside it for keyboard control', 'fish-cv': 'Zebrafish tank simulation. Use the buttons above it for keyboard control', 'phage-cv': 'Phage and bacteria micro-arena. Use the buttons above it for keyboard control', 'cl-plate': 'Transformation plate with colonies', 'sd-cv': 'Serial dilution tubes and agar plates' };
+  Object.entries(L).forEach(([id, t]) => { const c = document.getElementById(id); if (c && !c.getAttribute('aria-label')) { c.setAttribute('role', 'img'); c.setAttribute('aria-label', t); } });
+})();
