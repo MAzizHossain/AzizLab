@@ -258,11 +258,13 @@
 <dialog id="assemblyDlg" class="editonly" style="width:min(900px,96vw)">
   <form id="assemblyForm" method="dialog">
     <h3 style="margin-top:0">Assemble Laboratory Rooms</h3>
-    <p style="font-size:12px;color:var(--steel);margin:0 0 10px">Drag rooms to move them. Select a room and adjust its angle freely. Enable snapping to align adjacent walls. Fixture positions remain local to each room.</p>
+    <p style="font-size:12px;color:var(--steel);margin:0 0 10px">Drag rooms to move them. Use the 90° buttons to rotate. Enable snapping to align adjacent walls, then click <b>Auto-detect touching walls</b> to add a doorway effortlessly.</p>
     <div class="row">
       <label style="display:flex;align-items:center;gap:6px"><input id="assemblySnap" type="checkbox" checked style="width:auto"> Snap adjacent walls</label>
       <label style="margin-left:auto">Selected room <select id="assemblyRoom" style="width:auto"></select></label>
-      <label>Rotation <input id="assemblyRotation" type="range" min="-180" max="180" step="1" value="0" style="width:150px"> <span id="assemblyRotationLabel">0°</span></label>
+      <button type="button" id="assemblyRotL" title="Rotate 90° counter-clockwise">↺ −90°</button>
+      <span id="assemblyRotationLabel" style="min-width:36px;text-align:center;font:12px ui-monospace,Consolas,monospace;color:var(--cyan)">0°</span>
+      <button type="button" id="assemblyRotR" title="Rotate 90° clockwise">↻ +90°</button>
     </div>
     <canvas id="assemblyCv" width="760" height="460" style="width:100%;background:#040812;border:1px solid var(--line);cursor:grab;display:block;margin-bottom:8px;touch-action:none"></canvas>
     <small id="assemblyInfo" style="display:block;margin-bottom:10px;color:var(--cyan);font:11px ui-monospace,Consolas,monospace"></small>
@@ -275,7 +277,8 @@
         <label>Wall <select id="linkWallB" style="width:auto"><option value="south">South</option><option value="west">West</option><option value="north">North</option><option value="east">East</option></select></label>
         <label>Type <select id="linkType" style="width:auto"><option value="door">Doorway</option><option value="corridor">Corridor</option></select></label>
         <label>Width <input id="linkWidth" type="number" min="0.8" max="3" step="0.1" value="1.2" style="width:68px"></label>
-        <button type="button" id="linkAdd">Add connection</button>
+        <button type="button" id="linkAuto" title="Find touching walls automatically">Auto-detect walls</button>
+        <button type="button" id="linkAdd" class="primary">Add connection</button>
       </div>
       <div id="roomLinksList" style="display:grid;gap:4px"></div>
     </fieldset>
