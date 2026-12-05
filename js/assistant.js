@@ -1,6 +1,5 @@
 /* AzizLab assistant: time-based greeting, typed quips, animated core. Not a real AI. */
 (function () {
-  if (window.HELIX && window.HELIX.box) { console.warn('HELIX: script loaded twice, replacing the earlier copy.'); window.HELIX.box.remove(); }
   const NAME = 'HELIX';
   const HX = window.HELIX = {
     state: 'idle', GL: null, box: null, wake: null, talking: () => false,
@@ -679,22 +678,18 @@ const GL = { ok: false, hooks: [] };
     }, 15000);
   }).observe(out, { childList: true, characterData: true, subtree: true });
 
-  /* help text: a lines array so plugins can append; toString keeps old string uses working */
-  const HELP = {
-    lines: [
-      'calc 2.5*(40+8)/3',
-      'dilute 10 1 50      (stock, final, final volume)',
-      'molar 58.44 1 500   (g/mol, mol/L, mL)',
-      'rcf 13000 8         (rpm, radius cm)',
-      'rpm 12000 8         (x g, radius cm)',
-      'dna ATGGCTAGC       (GC%, Tm, reverse complement)',
-      'papers zebrafish    (Europe PMC)',
-      'define apoptosis    (Wikipedia)',
-      'protein TP53        (UniProt, human)',
-      'weather Dhaka       (Open-Meteo)'
-    ],
-    toString() { return this.lines.join('\n'); }
-  };
+  const HELP = [
+    'calc 2.5*(40+8)/3',
+    'dilute 10 1 50      (stock, final, final volume)',
+    'molar 58.44 1 500   (g/mol, mol/L, mL)',
+    'rcf 13000 8         (rpm, radius cm)',
+    'rpm 12000 8         (x g, radius cm)',
+    'dna ATGGCTAGC       (GC%, Tm, reverse complement)',
+    'papers zebrafish    (Europe PMC)',
+    'define apoptosis    (Wikipedia)',
+    'protein TP53        (UniProt, human)',
+    'weather Dhaka       (Open-Meteo)'
+  ].join('\n');
 
   function write(text) { out.appendChild(document.createTextNode(text + '\n')); }
   function link(label, url) {
@@ -1079,33 +1074,6 @@ const GL = { ok: false, hooks: [] };
   new MutationObserver(sync).observe(document.body, { attributes: true, attributeFilter: ['class'] });
   sync();
 
-  /* ===== Plugin API: everything new goes through HELIX.use() at the end of the file ===== */
-  HX.api = {
-    box, input, out, say, show, react, deal, quip, argue, wake, mode,
-    write, link, get, nums, fmt, calc, GL,
-    addQuip(text, which = 'both') {            /* which: 'amber' | 'blue' | 'both' */
-      if (which !== 'blue') QUIPS.push(text);
-      if (which !== 'amber') MIND_QUIPS.push(text);
-    },
-    addTopic(re, amber, blue = amber) {        /* chat keyword replies; newest wins */
-      TOPICS.unshift([re, amber]); MIND_TOPICS.unshift([re, blue]);
-    },
-    addNonsense(text, which = 'both') {
-      if (which !== 'blue') NONSENSE.push(text);
-      if (which !== 'amber') MIND_NONSENSE.push(text);
-    },
-    addCommand(name, helpLine, fn) {           /* lab-mode command: fn(argString) */
-      TOOLS[name] = fn; HELP.lines.push(helpLine);
-    },
-    addClick(selector, list) {                 /* react when an element is clicked */
-      document.querySelectorAll(selector).forEach(el => el.addEventListener('click', () => react(selector, list)));
-    },
-    addArgument(script) { ARGUMENTS.push(script); },   /* [[0|1, 'line'], ...] 0 = amber, 1 = blue */
-    addStyle(cssText) { const s = document.createElement('style'); s.textContent = cssText; document.head.appendChild(s); },
-    onFrame(fn) { if (GL.ok) GL.hooks.push(fn); }      /* fn(t, mode, dt, act, ph) */
-  };
-  HX.use = (name, fn) => { try { fn(HX.api, HX); } catch (e) { console.warn('HELIX plugin "' + name + '" failed:', e); } };
-
   /* start once the intro has finished */
   function start() {
     hello.textContent = greeting();
@@ -1396,111 +1364,3 @@ const GL = { ok: false, hooks: [] };
     }
   });
 })();
-
-/* ===== PLUGINS: paste new features below this line ===== */
-
-HELIX.use('example-tools', (H) => {
-  H.addCommand('ph', 'ph 7.4            (pH to [H+] mol/L)', a => {
-    const [ph] = H.nums(a, 1);
-    H.write(`[H+] = ${H.fmt(10 ** -ph)} mol/L`);
-  });
-  H.addQuip('I have seen your lab notebook. We do not speak of it.', 'amber');
-  H.addTopic(/plasmid|cloning/i, ['Insert goes in the vector. Hope goes in the incubator.']);
-  H.addClick('#fluoro-btn', ['Glow, little protein, glow.']);
-});
-
-HELIX.use('sequence-cores', (H, HX) => {
-  /* HELIX stays parked during intro/vault/card sequences, cycles orange -> blue -> green, and each core
-     emerges from a seed (inside out) or converges from separate blocks. Breach reactions still work.
-     Change live from the console: HELIX.seqCfg.style = 'converge'  (or 'seed') */
-  const CFG = HX.seqCfg = { style: 'seed', interval: 3500, emerge: 1.6 };
-  const ORDER = ['amber', 'blue', 'lab'], box = H.box, GL = H.GL;
-
-  /* no hopping around: cancel the roam movement and bobbing, park at the left edge (shake on breach stays) */
-  H.addStyle(`
-  .helix.helix.helix.roam { translate: none !important; left: 12px; transition: opacity .8s, visibility .8s !important; }
-  .helix.roam .helix-core { animation: none !important; }`);
-
-  /* a second copy of this script shows up as merged or duplicate HELIX boxes: keep only this one */
-  const dedupe = () => {
-    if (window.HELIX !== HX) return;                      /* a newer copy took over; this one is stale */
-    const extra = [...document.querySelectorAll('.helix')].filter(el => el !== box);
-    if (extra.length) { console.warn('HELIX: removed ' + extra.length + ' duplicate box(es). Include the script only once.'); extra.forEach(el => el.remove()); }
-  };
-  dedupe(); setTimeout(dedupe, 1500);
-
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;   /* parked only, no cycling */
-
-  let active = false, saved = 'amber', idx = 0, timer = 0, fx = null;
-
-  if (GL.ok) try {
-    const { T, S, COL, eng, brain, dna } = GL.refs;
-    const groups = { amber: eng, blue: brain, lab: dna };
-    const gyro = eng.children.find(c => c.isGroup);
-    const lists = { amber: gyro ? gyro.children : [], blue: brain.children, lab: dna.children };
-    const base = new Map();
-    Object.values(lists).forEach(l => l.forEach(o => base.set(o, o.position.clone())));
-
-    const c = document.createElement('canvas'); c.width = c.height = 64;
-    const x = c.getContext('2d'), gr = x.createRadialGradient(32, 32, 0, 32, 32, 32);
-    gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(.3, 'rgba(255,255,255,.5)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
-    x.fillStyle = gr; x.fillRect(0, 0, 64, 64);
-    const seed = new T.Sprite(new T.SpriteMaterial({ map: new T.CanvasTexture(c), transparent: true, blending: T.AdditiveBlending, depthWrite: false, depthTest: false }));
-    seed.visible = false; S.add(seed);
-
-    let off = [], t0 = 0, lastMode = null, dead = false;
-    fx = {
-      restart() { lastMode = null; },
-      settle() { Object.values(lists).forEach(l => l.forEach(o => o.position.copy(base.get(o)))); seed.visible = false; lastMode = null; }
-    };
-    GL.hooks.push((t, mode) => {
-      if (!active || dead) return;
-      try {
-      const now = performance.now() / 1000;
-      if (mode !== lastMode) {
-        lastMode = mode; t0 = now;
-        off = lists[mode].map(() => {
-          const a = Math.random() * 6.283, b = Math.random() * 2 - 1, s = Math.sqrt(1 - b * b), len = 2.2 + Math.random() * 1.4;
-          return new T.Vector3(Math.cos(a) * s * len, b * len, Math.sin(a) * s * len);
-        });
-      }
-      const p = Math.min(1, (now - t0) / CFG.emerge), e = 1 - (1 - p) ** 3, conv = CFG.style === 'converge', g = groups[mode];
-      g.visible = true;
-      g.scale.setScalar(conv ? 1 : Math.max(.001, e));            /* seed: grow from the centre; converge: full size, blocks fly in */
-      lists[mode].forEach((o, i) => o.position.copy(base.get(o)).addScaledVector(off[i], conv ? 1 - e : 0));
-      const k = Math.sin(Math.PI * p);
-      seed.visible = !conv && p < 1;
-      seed.scale.setScalar(.3 + 2.2 * k); seed.material.opacity = k; seed.material.color.copy(COL[mode]);
-      } catch (e) {                                   /* never let this stop the render loop */
-        dead = true; fx.settle(); console.warn('HELIX sequence effect crashed and was switched off:', e);
-      }
-    });
-  } catch (e) { console.warn('HELIX sequence effects disabled:', e); fx = null; }
-
-  function applyMode(m) {
-    box.classList.toggle('blue', m === 'blue'); box.classList.toggle('lab', m === 'lab');
-    H.wake();
-  }
-  function begin() {
-    saved = H.mode(); idx = ORDER.indexOf(saved); active = true;
-    if (fx) fx.restart();
-    clearInterval(timer);
-    timer = setInterval(() => {
-      if (!active || box.classList.contains('alarm')) return;     /* hold the current core during a breach */
-      idx = (idx + 1) % ORDER.length; applyMode(ORDER[idx]);
-    }, CFG.interval);
-  }
-  function end() {
-    active = false; clearInterval(timer);
-    applyMode(saved);
-    if (fx) fx.settle();
-  }
-
-  let was = box.classList.contains('roam');
-  new MutationObserver(() => {
-    const now = box.classList.contains('roam');
-    if (now === was) return;
-    was = now; now ? begin() : end();
-  }).observe(box, { attributes: true, attributeFilter: ['class'] });
-  if (was) begin();
-});
