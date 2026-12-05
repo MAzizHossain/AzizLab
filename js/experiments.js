@@ -1,7 +1,7 @@
 /* NOTES FOR AI AGENTS / FUTURE EDITORS
    - Do NOT rewrite or regenerate this whole file. Search for the section you need and change only those lines.
    - Sections are marked "/* ===== name ===== *\/": shared helpers (top, unmarked), Tabs,
-     1. DNA Expression, 2. CRISPR-Cas9, 3. Petri Dish, 4. Zebrafish, 5. Phage (host growth, MOI, resistant mutants, live plot), 6. PCR & Gel (reads window.AZL.locus / locusOrig published by section 2).
+     1. DNA Expression, 2. CRISPR-Cas9, 3. Petri Dish, 4. Zebrafish, 5. Phage (host growth, MOI, resistant mutants, live plot), 6. PCR & Gel (reads window.AZL.locus / locusOrig published by section 2). 7. Restriction Digest, 8. Cloning Bench (drives the Specimen Chamber buttons), 9. Serial Dilution.
    - Each numbered section is its own IIFE; shared globals are `fluoro`, `aa()`, `translate()`, `revcomp()`, `findSites()`.
    - Element IDs are defined in experiments.html; keep both files in sync.
    - Specimen Chamber lives in visual-lab.js / visual-lab.css, not here.
@@ -788,4 +788,196 @@ document.querySelectorAll('.tab').forEach(t => {
   $('pcr-auto').addEventListener('click', () => { autoDesign(); run(); });
   fbtn.addEventListener('click', run); /* recolour the gel with the fluorescence toggle */
   run();
+})();
+
+/* ===== 7. Restriction Digest & Gel ===== */
+/* Real sites: EcoRI G^AATTC, BamHI G^GATCC, HindIII A^AGCTT. Substrates: simulated 3,000 bp plasmid pAzL-1 (circular: n cuts = n fragments) or the
+   CRISPR locus from window.AZL inside the PCR tab's simulated flanks (linear: n cuts = n+1 fragments). Log-scale gel, brightness ~ DNA mass. */
+(function () {
+  const $ = id => document.getElementById(id);
+  const ENZ = { EcoRI: 'GAATTC', BamHI: 'GGATCC', HindIII: 'AAGCTT' };
+  const mk = seed => { let s = seed; return n => Array.from({ length: n }, () => { s = (s * 1103515245 + 12345) & 0x7fffffff; return 'ACGT'[(s >> 16) & 3]; }).join(''); };
+  const fl = mk(12345), FL = fl(150), FR = fl(150); /* same flanks as the PCR tab */
+  let PLAS = mk(777)(3000);
+  for (let again = true; again;) { again = false; for (const s of Object.values(ENZ)) { const i = PLAS.indexOf(s); if (i >= 0) { PLAS = PLAS.slice(0, i + 2) + 'ACGT'[('ACGT'.indexOf(PLAS[i + 2]) + 1) % 4] + PLAS.slice(i + 3); again = true; } } }
+  [['GAATTC', 500], ['GGATCC', 1100], ['AAGCTT', 1900], ['GGATCC', 2300]].forEach(([s, p]) => { PLAS = PLAS.slice(0, p) + s + PLAS.slice(p + 6); });
+  const cv = $('rd-gel'), ctx = cv.getContext('2d'), out = $('rd-out'), sub = $('rd-sub'), LAD = [100, 200, 300, 500, 750, 1000, 1500, 2000, 3000];
+  const cuts = (seq, names) => names.flatMap(n => { const r = []; let i = seq.indexOf(ENZ[n]); while (i >= 0) { r.push(i + 1); i = seq.indexOf(ENZ[n], i + 1); } return r; }).sort((a, b) => a - b);
+  const frags = (L, c, circ) => !c.length ? [L] : circ ? c.map((x, i) => i < c.length - 1 ? c[i + 1] - x : L - x + c[0]) : [c[0], ...c.slice(1).map((x, i) => x - c[i]), L - c[c.length - 1]];
+  const picked = () => [...document.querySelectorAll('[data-enz]')].filter(b => b.getAttribute('aria-pressed') === 'true').map(b => b.dataset.enz);
+  function substrate() {
+    const v = sub.value, A = window.AZL || {};
+    if (v === 'plasmid') return { seq: PLAS, circ: true };
+    return { seq: FL + ((v === 'edit' ? (A.locus || A.locusOrig) : A.locusOrig) || '') + FR, circ: false };
+  }
+  function draw(lanes) {
+    const W = cv.width, H = cv.height, yTop = 76, yBot = H - 24, lo = LAD[0] * .9, hi = LAD[LAD.length - 1] * 1.1;
+    const yOf = sz => yTop + (Math.log(hi) - Math.log(Math.min(hi, Math.max(lo, sz)))) / (Math.log(hi) - Math.log(lo)) * (yBot - yTop);
+    const ink = fluoro ? '57,255,136' : '159,216,255';
+    ctx.clearRect(0, 0, W, H);
+    const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#07111f'); g.addColorStop(1, '#030710');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    ctx.font = '11px ui-monospace, Consolas, monospace'; ctx.textAlign = 'center';
+    lanes.forEach((l, i) => {
+      const x = 110 + i * 165;
+      ctx.fillStyle = '#020509'; ctx.strokeStyle = 'rgba(120,170,230,.35)'; ctx.fillRect(x - 40, 52, 80, 14); ctx.strokeRect(x - 40, 52, 80, 14);
+      ctx.fillStyle = '#8fa3bf'; ctx.fillText(l.name, x, 40);
+      (l.ladder ? LAD.map(s => [s, s, .7, '']) : l.bands).forEach(([sz, ap, a, lab]) => {
+        const y = yOf(ap);
+        ctx.save(); ctx.shadowColor = `rgb(${ink})`; ctx.shadowBlur = 10 * a; ctx.fillStyle = `rgba(${ink},${a})`; ctx.fillRect(x - 34, y - 2, 68, 4); ctx.restore();
+        ctx.fillStyle = l.ladder ? '#8fa3bf' : '#e6f0ff'; ctx.textAlign = l.ladder ? 'right' : 'left';
+        ctx.fillText(lab || sz + ' bp', l.ladder ? x - 42 : x + 40, y + 4); ctx.textAlign = 'center';
+      });
+    });
+  }
+  function run() {
+    const { seq, circ } = substrate(), L = seq.length, E = picked();
+    const lane = (name, names) => { const c = cuts(seq, names), f = frags(L, c, circ).sort((a, b) => b - a), unc = circ && !c.length;
+      return { name, f, c, bands: f.map(s => [s, unc ? s * .65 : s, Math.max(.2, Math.min(1, .25 + .75 * s / L)), unc ? s + ' bp sc' : '']) }; };
+    const lanes = [{ name: 'LADDER', ladder: true }, lane('UNCUT', [])];
+    if (E.length > 1) E.forEach(n => lanes.push(lane(n.toUpperCase(), [n])));
+    if (E.length) lanes.push(lane(E.length === 1 ? E[0].toUpperCase() : E.length === 2 ? E.join('+') : 'ALL 3', E));
+    draw(lanes);
+    let h = `<div><b>Substrate:</b> ${circ ? 'circular plasmid pAzL-1' : 'linear CRISPR locus + simulated flanks'} · ${L} bp</div>`;
+    Object.keys(ENZ).forEach(n => { const c = cuts(seq, [n]); h += `<div><b>${n}</b> (${ENZ[n][0]}^${ENZ[n].slice(1)}): ${c.length ? `<span class="hl">${c.length} site${c.length > 1 ? 's' : ''}</span>, cuts after nt ${c.join(', ')}` : '<span class="warn">no site</span>'}</div>`; });
+    if (E.length) { const l = lanes[lanes.length - 1]; h += `<div><b>${E.join(' + ')}:</b> ${l.c.length ? `<span class="ok">${l.f.join(' + ')} bp</span> (${l.f.length} fragment${l.f.length > 1 ? 's' : ''}; ${circ ? 'circular: n cuts → n fragments' : 'linear: n cuts → n + 1 fragments'})` : '<span class="warn">no cuts, DNA stays intact</span>'}</div>`; }
+    else h += '<div class="warn">Select one or more enzymes to digest.</div>';
+    if (!circ && !Object.keys(ENZ).some(n => cuts(seq, [n]).length)) h += '<div class="warn">None of these enzymes cuts this locus. Real labs pick an enzyme whose site overlaps the Cas9 cut site, so an edit destroys the site and the band pattern changes (an RFLP assay). Try the plasmid instead.</div>';
+    h += '<div style="opacity:.8">Smaller fragments run farther; brightness tracks DNA mass, so big fragments look brighter. Uncut circular plasmid is supercoiled (sc) and runs faster than its length suggests. Predict the bands before you run it! The edited locus comes from tab 2.</div>';
+    out.innerHTML = h;
+  }
+  document.querySelectorAll('[data-enz]').forEach(b => b.addEventListener('click', () => { b.setAttribute('aria-pressed', b.getAttribute('aria-pressed') !== 'true'); run(); }));
+  sub.addEventListener('change', run); $('rd-run').addEventListener('click', run); fbtn.addEventListener('click', run);
+  document.querySelector('.tab[data-tab="digest"]').addEventListener('click', run); /* pick up edits made in tab 2 */
+  run();
+})();
+
+/* ===== 8. Cloning Bench ===== */
+/* Insert = reporter flanked by EcoRI (5') + BamHI (3'). pAzL-Amp MCS = EcoRI, BamHI; pAzL-Kan MCS = EcoRI, HindIII.
+   Two shared enzymes = directional (mostly correct); one shared = insert can go either way and the vector can re-close (CIP prevents that); none = no insert.
+   Glow needs: correct orientation + working reporter + promoter (inducible also needs IPTG). Colony mix is random per run. "Send" drives the Specimen Chamber's own buttons. */
+(function () {
+  const $ = id => document.getElementById(id);
+  const cv = $('cl-plate'), ctx = cv.getContext('2d'), out = $('cl-out'), R = 220;
+  const RGB = { gfp: '60,255,120', yfp: '255,230,60', rfp: '255,80,70', cfp: '70,225,255', bfp: '100,130,255' };
+  const MCS = { amp: ['EcoRI', 'BamHI'], kan: ['EcoRI', 'HindIII'] }, ENDS = ['EcoRI', 'BamHI'];
+  let colonies = [], picked = -1, ind = false, cip = false, built = null, note = '';
+  const glows = c => built && c.kind === 'ok' && built.rep !== 'broken' && (built.prom === 'con' || (built.prom === 'ind' && ind));
+  function plan() {
+    const E = $('cl-enz').value.split(','), cutV = E.filter(e => MCS[$('cl-vec').value].includes(e)), sh = cutV.filter(e => ENDS.includes(e));
+    if (!cutV.length) return { n: 8, p: { empty: 1 }, why: 'No chosen enzyme cuts this vector, so it never opens. Only a few uncut empty plasmids transform.' };
+    if (cutV.length === 2 && sh.length < 2) return { n: 6, p: { empty: 1 }, why: 'The vector has two different sticky ends but the insert matches only one, so nothing can close the circle. A few leftover uncut empties grow.' };
+    if (sh.length === 2) return { n: 40, p: { ok: .95, empty: .05 }, why: 'Double digest: two different compatible ends force the insert in one direction, so most clones are correct.' };
+    if (!sh.length) return cip ? { n: 0, p: {}, why: 'The cut vector cannot re-close (CIP) and the insert has no matching ends: no colonies.' } : { n: 30, p: { empty: 1 }, why: 'The insert has no matching ends, so the cut vector just re-closes: all empty vector.' };
+    return cip ? { n: 40, p: { ok: .475, rev: .475, empty: .05 }, why: 'Single enzyme + CIP: the vector cannot re-close, so nearly every colony has an insert, but it goes in either direction (about half reversed).' }
+      : { n: 40, p: { ok: .275, rev: .275, empty: .45 }, why: 'Single enzyme: the vector re-closes without insert (empty), and the insert can go in either direction. Expect many failures. Try a double digest or CIP.' };
+  }
+  function go() {
+    const { n, p, why } = plan(); colonies = []; picked = -1; $('cl-send').disabled = true;
+    built = { rep: $('cl-rep').value, prom: $('cl-prom').value, ab: $('cl-vec').value === 'amp' ? 'ampicillin' : 'kanamycin' };
+    for (let i = 0, t = 0; i < n && t < 4000; t++) {
+      const a = Math.random() * 6.283, d = Math.sqrt(Math.random()) * (R - 40), x = R + Math.cos(a) * d, y = R + Math.sin(a) * d;
+      if (colonies.some(c => (c.x - x) ** 2 + (c.y - y) ** 2 < 400)) continue;
+      let u = Math.random(), kind = 'empty'; for (const k of ['ok', 'rev', 'empty']) { if (p[k] && u < p[k]) { kind = k; break; } u -= p[k] || 0; }
+      colonies.push({ x, y, r: 6 + Math.random() * 2, kind }); i++;
+    }
+    note = why; render(); draw();
+  }
+  function render() {
+    if (!built) { out.innerHTML = 'Choose a vector, promoter, reporter and enzymes. The reporter insert is flanked by <b>EcoRI</b> and <b>BamHI</b>; check each vector&rsquo;s MCS. Then digest, ligate and transform, switch on <b>Fluorescence</b> to screen colonies, and click one to pick it.'; return; }
+    const k = x => colonies.filter(c => c.kind === x).length;
+    let h = `<div><b>Strategy:</b> ${note}</div>`;
+    h += colonies.length ? `<div><b>Plate (${built.ab} agar):</b> ${colonies.length} colonies · <span class="ok">${k('ok')} correct</span> · <span class="warn">${k('rev')} reversed insert</span> · ${k('empty')} empty vector</div>` : '<div class="warn">No colonies grew.</div>';
+    if (picked >= 0) {
+      const c = colonies[picked];
+      h += `<div><b>Picked clone:</b> ` + (c.kind === 'empty' ? 'empty vector (no insert). Not fluorescent.' : c.kind === 'rev' ? '<span class="warn">insert is backwards: the promoter points away from the reporter, so no expression.</span>'
+        : built.rep === 'broken' ? '<span class="warn">correct construct, but the reporter has a frameshift: protein is non-fluorescent.</span>'
+        : built.prom === 'none' ? '<span class="warn">promoterless: nothing drives transcription, so no signal.</span>'
+        : built.prom === 'ind' && !ind ? '<span class="warn">inducible promoter is OFF. Add IPTG to switch it on.</span>' : '<span class="ok">correct clone, expressing the reporter.</span>') + '</div>';
+    } else if (colonies.length) h += '<div>Click a colony to pick it (white ring). Toggle Fluorescence in the header to screen them.</div>';
+    out.innerHTML = h;
+  }
+  function draw() {
+    ctx.clearRect(0, 0, 440, 440); ctx.fillStyle = fluoro ? '#02070a' : '#7a6a3a'; ctx.fillRect(0, 0, 440, 440);
+    colonies.forEach((c, i) => {
+      const g = glows(c); ctx.save();
+      if (fluoro) { ctx.fillStyle = g ? `rgb(${RGB[built.rep]})` : '#12201c'; if (g) { ctx.shadowColor = `rgb(${RGB[built.rep]})`; ctx.shadowBlur = 14; } } else ctx.fillStyle = '#f0e6c8';
+      ctx.beginPath(); ctx.arc(c.x, c.y, c.r, 0, 6.283); ctx.fill(); ctx.restore();
+      if (i === picked) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(c.x, c.y, c.r + 5, 0, 6.283); ctx.stroke(); }
+    });
+    if (!built) { ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.font = '13px ui-monospace, Consolas, monospace'; ctx.textAlign = 'center'; ctx.fillText('Design your construct, then transform', 220, 220); }
+  }
+  cv.addEventListener('click', e => {
+    const r = cv.getBoundingClientRect(), x = (e.clientX - r.left) * 440 / r.width, y = (e.clientY - r.top) * 440 / r.height; let b = -1, bd = 196;
+    colonies.forEach((c, i) => { const d = (c.x - x) ** 2 + (c.y - y) ** 2; if (d < bd) { bd = d; b = i; } });
+    picked = b; $('cl-send').disabled = b < 0; render(); draw();
+  });
+  $('cl-go').addEventListener('click', go);
+  $('cl-cip').addEventListener('click', e => { cip = !cip; e.target.setAttribute('aria-pressed', cip); e.target.textContent = 'Dephosphorylate vector (CIP): ' + (cip ? 'On' : 'Off'); });
+  $('cl-ind').addEventListener('click', e => { ind = !ind; e.target.setAttribute('aria-pressed', ind); e.target.textContent = 'IPTG inducer: ' + (ind ? 'On' : 'Off'); render(); draw(); });
+  $('cl-send').addEventListener('click', () => {
+    if (picked < 0) return;
+    const c = colonies[picked], q = s => document.querySelector(s), key = c.kind === 'empty' ? null : glows(c) ? built.rep : 'broken';
+    q('.tab[data-tab="specimen"]').click(); q('[data-specimen="bacteria"]').click(); q('[data-action="clear"]').click();
+    if (key) q(`[data-reporter="${key}"]`).click(); /* non-glowing inserts show as the chamber's non-fluorescent reporter */
+  });
+  fbtn.addEventListener('click', draw);
+  render(); draw();
+})();
+
+/* ===== 9. Serial Dilution & CFU Counting ===== */
+/* Hidden stock 2e8-5e9 CFU/mL. 1 mL into 9 mL (10-fold) steps; 0.1 mL plated; counts are Poisson. Countable range 30-300 colonies. Illustrative. */
+(function () {
+  const $ = id => document.getElementById(id);
+  const cv = $('sd-cv'), ctx = cv.getContext('2d'), out = $('sd-out'), N = 7, VOL = .1, SUP = ['⁻¹', '⁻²', '⁻³', '⁻⁴', '⁻⁵', '⁻⁶', '⁻⁷'];
+  let stock, made, plates, sel;
+  const colX = k => 70 + k * 130, f = x => x.toExponential(2);
+  const gauss = () => Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(6.2832 * Math.random());
+  const pois = l => { if (l > 30) return Math.max(0, Math.round(l + Math.sqrt(l) * gauss())); const L = Math.exp(-l); let k = 0, p = 1; do { k++; p *= Math.random(); } while (p > L); return k - 1; };
+  const info = h => { out.innerHTML = h; };
+  function reset() {
+    stock = Math.pow(10, 8.3 + Math.random() * 1.4); made = 0; plates = Array(N).fill(null); sel = -1; $('sd-ans').value = '';
+    draw(); info('<b>Unknown culture ready.</b> 1) Press <b>Transfer</b> to make tubes (1 mL into 9 mL each, a 10-fold step). 2) Click a tube to plate 0.1 mL on agar. 3) Pick a dish with 30–300 colonies, then work out <b>CFU/mL = colonies ÷ (dilution × mL plated)</b>.');
+  }
+  function draw() {
+    ctx.clearRect(0, 0, 1040, 330); ctx.fillStyle = '#04080f'; ctx.fillRect(0, 0, 1040, 330);
+    ctx.font = '11px ui-monospace, Consolas, monospace'; ctx.textAlign = 'center';
+    for (let k = 0; k <= N; k++) {
+      const x = colX(k), conc = stock * Math.pow(10, -k);
+      ctx.strokeStyle = 'rgba(143,163,191,.8)'; ctx.lineWidth = 1; ctx.strokeRect(x - 16, 30, 32, 80);
+      if (k <= made) { ctx.fillStyle = `rgba(230,225,170,${Math.min(.8, Math.max(.06, (Math.log10(conc) - 1) / 10))})`; ctx.fillRect(x - 15, 52, 30, 57); }
+      ctx.fillStyle = '#8fa3bf'; ctx.fillText(k ? '10' + SUP[k - 1] : 'STOCK', x, 22);
+      if (!k) continue;
+      const p = plates[k - 1], y = 215; ctx.beginPath(); ctx.arc(x, y, 52, 0, 6.283);
+      if (!p) { ctx.setLineDash([4, 4]); ctx.strokeStyle = '#26364f'; ctx.stroke(); ctx.setLineDash([]); continue; }
+      ctx.fillStyle = '#5d5230'; ctx.fill(); ctx.strokeStyle = k - 1 === sel ? '#4cc9ff' : '#16243d'; ctx.lineWidth = k - 1 === sel ? 3 : 2; ctx.stroke();
+      ctx.fillStyle = '#f0e6c8'; p.pts.forEach(([a, b]) => { ctx.beginPath(); ctx.arc(x + a, y + b, 1.7, 0, 6.283); ctx.fill(); });
+      ctx.fillStyle = '#e6f0ff'; ctx.fillText(p.c > 300 ? 'TNTC' : String(p.c), x, 288);
+      ctx.fillStyle = p.c > 300 ? '#ffc46b' : p.c < 30 ? '#ff4d6d' : '#39ff88'; ctx.fillText(p.c > 300 ? 'too many' : p.c < 30 ? 'too few' : 'countable', x, 304);
+    }
+  }
+  cv.addEventListener('click', e => {
+    const r = cv.getBoundingClientRect(), x = (e.clientX - r.left) * 1040 / r.width, k = Math.round((x - 70) / 130);
+    if (k < 0 || k > N || Math.abs(x - colX(k)) > 56) return;
+    if (!k) return info('Plating undiluted stock gives a solid lawn you cannot count. Dilute first.');
+    if (plates[k - 1]) { sel = k - 1; draw(); return info(`Selected the 10${SUP[k - 1]} dish: <b>${plates[k - 1].c > 300 ? 'TNTC (>300)' : plates[k - 1].c + ' colonies'}</b>. Dilution factor = 10${SUP[k - 1]}, volume plated = 0.1 mL.`); }
+    if (k > made) return info('Make that tube first with the Transfer button.');
+    const c = pois(stock * Math.pow(10, -k) * VOL), n = Math.min(c, 380);
+    plates[k - 1] = { c, pts: Array.from({ length: n }, () => { const a = Math.random() * 6.283, d = Math.sqrt(Math.random()) * 46; return [Math.cos(a) * d, Math.sin(a) * d]; }) };
+    sel = k - 1; draw(); info(`Plated 0.1 mL from tube 10${SUP[k - 1]}: ${c > 300 ? '<span class="warn">too numerous to count (TNTC)</span>' : c < 30 ? `<span class="warn">only ${c} colonies, too few for a reliable count</span>` : `<span class="ok">${c} colonies, countable</span>`}.`);
+  });
+  $('sd-dil').addEventListener('click', () => { if (made >= N) return info('All 7 tubes are made.'); made++; draw(); info(`Tube ${made}: 1 mL moved into 9 mL diluent, so it is 10${SUP[made - 1]} of the stock. Click it to plate.`); });
+  $('sd-new').addEventListener('click', reset);
+  $('sd-check').addEventListener('click', () => {
+    const v = parseFloat($('sd-ans').value);
+    if (sel < 0) return info('Select a plated dish first (click it).');
+    if (!(v > 0)) return info('Enter your CFU/mL estimate, e.g. 2.4e9.');
+    const p = plates[sel], est = p.c / (Math.pow(10, -(sel + 1)) * VOL), r = v / est, ok = p.c >= 30 && p.c <= 300;
+    let h = r > .95 && r < 1.05 ? '<div class="ok">✓ Your arithmetic matches this dish.</div>' : r > .09 && r < .11 ? '<div class="warn">10× too low: did you divide by the 0.1 mL plated?</div>' : r > 9 && r < 11 ? '<div class="warn">10× too high: check the dilution factor.</div>' : '<div class="warn">Not matching this dish. CFU/mL = colonies ÷ (dilution × mL plated).</div>';
+    h += `<div><b>This dish gives:</b> ${f(est)} CFU/mL · ${ok ? '<span class="ok">within the 30–300 countable range</span>' : '<span class="warn">outside 30–300, statistically unreliable</span>'}</div>`;
+    h += `<div><b>Actual stock:</b> ${f(stock)} CFU/mL · counting noise on ${p.c} colonies is about ±${p.c ? (100 / Math.sqrt(p.c)).toFixed(0) : '–'}%, so small differences are normal.</div>`;
+    info(h);
+  });
+  fbtn.addEventListener('click', draw);
+  reset();
 })();
