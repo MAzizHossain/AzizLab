@@ -388,7 +388,7 @@ const GL = { ok: false, hooks: [] };
   let ph = 0, last = 0, act = 0, sy = 0, sx = 0;
 
   GL.ok = true; HX.GL = GL;
-  GL.refs = { S, T, COL, pm, disc, lamp, coreM, metal, eng, brain, dna, plat, pr, rings, scan, pg, sph, rung, mol };
+  GL.refs = { R, S, T, COL, pm, disc, lamp, coreM, metal, eng, brain, dna, plat, pr, rings, scan, pg, sph, rung, mol };
   GL.render = (t, mode) => {
     const dt = Math.min(.05, Math.max(0, t - last)); last = t;
     act += ((talking ? 1 : 0) - act) * .08;             /* 0 idle, 1 responding */
@@ -839,7 +839,7 @@ const GL = { ok: false, hooks: [] };
 (function () {
   const HX = window.HELIX, GL = HX && HX.GL;
   if (!GL || !GL.ok || !GL.refs) return;
-  const { S, T, COL, pm, disc, lamp, coreM, metal, eng, brain, dna, plat, rings, scan, pg, sph, rung, mol } = GL.refs;
+  const { R, S, T, COL, pm, disc, lamp, coreM, metal, eng, brain, dna, plat, rings, scan, pg, sph, rung, mol } = GL.refs;
   const box = HX.box, still = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const add = T.AdditiveBlending, RED = new T.Color(0xff3b3b);
   const cur = new T.Color(COL.amber), tc = new T.Color();
@@ -864,16 +864,15 @@ const GL = { ok: false, hooks: [] };
     });
     const mesh = new T.Mesh(geo, m); mesh.position.y = y; parent.add(mesh); beams.push([m, amp]);
   }
-  beam(new T.CylinderGeometry(.05, .05, 3.2, 16, 1, true), -.1, eng, 1.6);
-  beam(new T.CylinderGeometry(.28, .28, 3.2, 24, 1, true), -.1, eng, .35);
+  beam(new T.CylinderGeometry(.022, .022, 3.9, 8, 1, true), .15, eng, 2.2);
   beam(new T.ConeGeometry(.95, .9, 40, 1, true), -1.25, brain, 1);
   beam(new T.CylinderGeometry(.55, .9, .9, 32, 1, true), -1.25, dna, 1);
 
   /* ---------- independent 3D HUD rings, tick rings, scan ring, ripples ---------- */
-  const dash = [[2.15, .28, .12, .22, .10, .35], [2.45, -.4, -.2, .35, .14, -.25], [1.95, .95, .5, .08, .08, .5]].map(([r, tx, tz, d, gp, sp]) => {
+  const dash = [[2.15, .28, .12, 1.4, .45, .35], [2.45, -.4, -.2, 2.2, .5, -.25], [1.95, .95, .5, .9, .35, .5]].map(([r, tx, tz, d, gp, sp]) => {
     const pts = [];
     for (let i = 0; i <= 128; i++) { const a = i / 128 * Math.PI * 2; pts.push(new T.Vector3(Math.cos(a) * r, 0, Math.sin(a) * r)); }
-    const line = new T.Line(new T.BufferGeometry().setFromPoints(pts), new T.LineDashedMaterial({ color: 0xffffff, dashSize: d, gapSize: gp, transparent: true, opacity: .55, blending: add, depthWrite: false }));
+    const line = new T.Line(new T.BufferGeometry().setFromPoints(pts), new T.LineDashedMaterial({ color: 0xffffff, dashSize: d, gapSize: gp, transparent: true, opacity: .85, blending: add, depthWrite: false }));
     line.computeLineDistances(); glowMats.push(line.material);
     const g = new T.Group(); g.rotation.set(tx, 0, tz); g.add(line); S.add(g);
     return [g, sp];
@@ -888,7 +887,49 @@ const GL = { ok: false, hooks: [] };
     return new T.LineSegments(flat(v), lineMat(op));
   }
   const platTicks = tickRing(1.75, .07, 96, .5); plat.add(platTicks);
-  const engTicks = tickRing(1.72, .08, 120, .55); engTicks.rotation.x = .6; eng.add(engTicks);
+  
+  /* ---------- ENGINEERED: segmented gunmetal bands, orange core, halo (reference look) ---------- */
+  function makeEnv() {                       /* small studio so the metal has something to reflect */
+    if (!R || !T.PMREMGenerator) return null;
+    try {
+      const sc = new T.Scene(); sc.background = new T.Color(0x06080c);
+      const panel = (w, h, hex, k, x, y, z) => { const m = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ color: new T.Color(hex).multiplyScalar(k), side: T.DoubleSide })); m.position.set(x, y, z); m.lookAt(0, 0, 0); sc.add(m); };
+      panel(6, 2, 0xffc070, 5, 5, 2, 3); panel(4, 4, 0xff9a30, 4, -5, 0, 2); panel(8, 1.2, 0xffd9a0, 1.6, 0, 5, -2); panel(5, 2, 0x8a5a30, .8, 0, -3, 5); panel(3, 3, 0xffc888, 1.5, 3, -1, -5);
+      const gen = new T.PMREMGenerator(R), tex = gen.fromScene(sc, .02).texture; gen.dispose(); return tex;
+    } catch (e) { return null; }
+  }
+  const env = makeEnv();
+  const steel = new T.MeshStandardMaterial({ color: 0x3a3f4a, metalness: .95, roughness: .38, side: T.DoubleSide, envMap: env, envMapIntensity: 1.1, emissive: 0xffa02e, emissiveIntensity: .05 });
+  const edgeMat = new T.LineBasicMaterial({ color: 0xffb02e, transparent: true, opacity: .95, blending: add, depthWrite: false }); glowMats.push(edgeMat);
+  const stripMat = new T.MeshBasicMaterial({ color: 0xffb02e, transparent: true, opacity: .95, blending: add, side: T.DoubleSide, depthWrite: false }); glowMats.push(stripMat);
+  rings.forEach(m => { m.visible = false; });
+  const gyro = new T.Group(); eng.add(gyro);
+  const bands = [
+    [1.55, .46, .9, .2, .35, [[0, 1.7], [1.9, 1.5], [3.6, 1.2], [5.0, 1.1]]],
+    [1.25, .36, -.5, .9, -.5, [[0, 2.2], [2.4, 1.8], [4.4, 1.7]]],
+    [.98, .5, 1.2, -.4, .6, [[0, 1.4], [1.6, 1.6], [3.4, 1.4], [5.0, 1.1]]],
+    [1.8, .16, .2, -.7, .25, [[0, 2.9], [3.1, 3.0]]]
+  ].map(([r, h, tx, tz, sp, segs]) => {
+    const tilt = new T.Group(), spin = new T.Group(); tilt.add(spin); gyro.add(tilt);
+    segs.forEach(([a0, len]) => {
+      const geo = new T.CylinderGeometry(r, r, h, Math.max(2, Math.round(len / .28)), 1, true, a0, len);
+      spin.add(new T.Mesh(geo, steel), new T.LineSegments(new T.EdgesGeometry(geo, 1), edgeMat));
+      const strip = new T.Mesh(new T.CylinderGeometry(r + .006, r + .006, .035, Math.max(2, Math.round(len / .28)), 1, true, a0 + .06, len - .12), stripMat);
+      strip.position.y = h * .26; spin.add(strip);
+    });
+    return { tilt, spin, tx, tz, sp };
+  });
+  coreM.color.set(0xff9a2e); coreM.emissive.set(0xff7a10);
+  const shell = new T.Mesh(new T.SphereGeometry(.52, 24, 16), new T.MeshBasicMaterial({ color: 0xffb02e, transparent: true, opacity: .16, blending: add, depthWrite: false })); glowMats.push(shell.material);
+  const lattice = new T.Mesh(new T.SphereGeometry(.5, 12, 8), new T.MeshBasicMaterial({ color: 0xffb02e, wireframe: true, transparent: true, opacity: .3, blending: add, depthWrite: false })); glowMats.push(lattice.material);
+  eng.add(shell, lattice);
+  const glowTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'), g2 = x.createRadialGradient(64, 64, 0, 64, 64, 64);
+    g2.addColorStop(0, 'rgba(255,255,255,1)'); g2.addColorStop(.25, 'rgba(255,255,255,.5)'); g2.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g2; x.fillRect(0, 0, 128, 128); return new T.CanvasTexture(c); })();
+  const halo = (parent, size, op, y) => { const sp = new T.Sprite(new T.SpriteMaterial({ map: glowTex, color: 0xffffff, transparent: true, opacity: op, blending: add, depthWrite: false })); sp.scale.setScalar(size); sp.position.y = y || 0; parent.add(sp); glowMats.push(sp.material); return sp; };
+  halo(eng, 2.6, .85); halo(eng, 2.4, .55, -1.62); halo(brain, 3.4, .3); halo(dna, 2.6, .28);
+  const baseDisc = new T.Mesh(new T.CylinderGeometry(1.8, 1.95, .12, 64), new T.MeshStandardMaterial({ color: 0x14171d, metalness: .9, roughness: .5, envMap: env, envMapIntensity: .5 }));
+  baseDisc.position.y = -.09; plat.add(baseDisc);
+
 
   const ringMat = op => { const m = new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: op, blending: add, side: T.DoubleSide, depthWrite: false }); glowMats.push(m); return m; };
   const sweep = new T.Mesh(new T.RingGeometry(1.15, 1.2, 64), ringMat(0)); sweep.rotation.x = -Math.PI / 2; sweep.visible = false; S.add(sweep);
@@ -991,10 +1032,13 @@ const GL = { ok: false, hooks: [] };
     lamp.intensity += think * 1.5 + resp * .8 + flash * 3;
 
     /* ENGINEERED: rings race when thinking, stutter on error, scanners swell while responding */
-    coreM.emissiveIntensity += think * 1.2 + flash * 2;
-    rings.forEach((m, i) => { m.rotation.x += dt * think * (1.5 + i) + Math.sin(t * 40 + i) * .04 * err; m.rotation.z -= dt * think; });
+    coreM.emissiveIntensity = 1.0 + act * .5 + think * 1.2 + flash * 2;
+    bands.forEach((b, i) => {
+      b.spin.rotation.y += dt * b.sp * (1 + think * 2.5);
+      b.tilt.rotation.x = b.tx + Math.sin(ph * .35 + i * 1.7) * .22 + Math.sin(t * 40 + i) * .05 * err;
+      b.tilt.rotation.z = b.tz + Math.cos(ph * .28 + i) * .2;
+    });
     scan.forEach((m, i) => m.scale.setScalar(1 + resp * (.8 + .5 * Math.sin(t * 12 + i * 2))));
-    engTicks.rotation.y += dt * (.3 + think * 2);
 
     /* NEURAL: brighter tissue, more pulses, strobing wire on error */
     brain.rotation.y += dt * think * .9;
