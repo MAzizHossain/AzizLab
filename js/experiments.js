@@ -2,7 +2,7 @@
    - Do NOT rewrite or regenerate this whole file. Search for the section you need and change only those lines.
    - Sections are marked "/* ===== name ===== *\/": shared helpers (top, unmarked), Tabs,
      1. DNA Expression, 2. CRISPR-Cas9, 3. Petri Dish, 4. Zebrafish, 5. Phage.
-   - Each numbered section is its own IIFE; shared globals are `fluoro`, `aa()`, `translate()`.
+   - Each numbered section is its own IIFE; shared globals are `fluoro`, `aa()`, `translate()`, `revcomp()`, `findSites()`.
    - Element IDs are defined in experiments.html; keep both files in sync.
    - Specimen Chamber lives in visual-lab.js / visual-lab.css, not here.
 */
@@ -15,6 +15,20 @@ const translate = seq => {
   for (let i = 0; i < maxC && aa(seq, i) !== 'Stop'; i++) out.push(aa(seq, i));
   return out;
 };
+
+/* ---- Shared CRISPR helpers (used by sections 1 and 2) ---- */
+const COMP = { A:'T', T:'A', G:'C', C:'G' };
+const revcomp = x => [...x].reverse().map(c => COMP[c]).join('');
+/* Find Cas9 (SpCas9, NGG) target sites on both strands. All indices are on the TOP strand.
+   '+' : PAM = top[pam..pam+3) is NGG, guide = top[gs..ge) directly 5' of it.
+   '-' : PAM on the bottom strand appears as CCN on top at [pam..pam+3), guide = revcomp(top[gs..ge)).
+   cut = top index where the break falls (between cut-1 and cut), 3 bp from the PAM. */
+function findSites(x) {
+  const res = [];
+  for (let i = 20; i <= x.length - 3; i++) if (x[i+1] === 'G' && x[i+2] === 'G') res.push({ strand:'+', pam:i, gs:i-20, ge:i, cut:i-3 });
+  for (let i = 0; i <= x.length - 23; i++) if (x[i] === 'C' && x[i+1] === 'C') res.push({ strand:'-', pam:i, gs:i+3, ge:i+23, cut:i+6 });
+  return res.sort((a, b) => a.pam - b.pam);
+}
 
 let fluoro = false;
 const fbtn = document.getElementById('fluoro-btn');
@@ -37,13 +51,15 @@ document.querySelectorAll('.tab').forEach(t => {
 
 /* ===== 1. DNA Expression & Base Editing ===== */
 (function () {
-  let ref = 'ATGGCTAAAGGTGAACTGTTCACCTGGTAA', seq = ref, editMode = 'cycle', animT = 0;
+  let ref = 'ATGGCTAAAGGTGAACTGTTCACCTGGTAA', seq = ref, editMode = 'cycle', animT = 0, edStatus = '';
+  const WIN = [4, 8]; /* base-editor activity window, protospacer positions (1 = PAM-distal end) */
+  const HINT = { cycle: '', cbe: 'CBE: click a C. It is edited only if an NGG PAM (either strand) puts it in protospacer positions 4-8; every C in that window is edited (bystanders).', abe: 'ABE: click an A. It is edited only if an NGG PAM (either strand) puts it in protospacer positions 4-8; every A in that window is edited (bystanders).' };
   const inp = document.getElementById('dna-in'), box = document.getElementById('expr-codons'), out = document.getElementById('expr-out');
   const cv = document.getElementById('expr-cv'), ctx = cv.getContext('2d');
 
   document.querySelectorAll('[data-edit]').forEach(b => b.addEventListener('click', () => {
     document.querySelectorAll('[data-edit]').forEach(x => x.classList.remove('active'));
-    b.classList.add('active'); editMode = b.dataset.edit;
+    b.classList.add('active'); editMode = b.dataset.edit; edStatus = HINT[editMode]; render();
   }));
 
   function render() {
@@ -56,7 +72,8 @@ document.querySelectorAll('.tab').forEach(t => {
     const mrna = seq.replace(/T/g, 'U'), pep = translate(seq);
     out.innerHTML = `<div><b>Coding (sense) DNA (5′→3′):</b> <span class="hl">${seq}</span> (${seq.length} nt)</div>` +
       `<div><b>mRNA Transcript:</b> <span class="warn">5′-${mrna}-3′</span></div>` +
-      `<div><b>Polypeptide:</b> <span class="ok">${pep.length ? pep.join(' – ') + ` (${pep.length} aa)` : 'No valid Met start codon'}</span></div>`;
+      `<div><b>Polypeptide:</b> <span class="ok">${pep.length ? pep.join(' – ') + ` (${pep.length} aa)` : 'No valid Met start codon'}</span></div>` +
+      (edStatus ? `<div>${edStatus}</div>` : '');
   }
 
   function applySeq(s, setRef) {
@@ -69,16 +86,44 @@ document.querySelectorAll('.tab').forEach(t => {
   box.addEventListener('click', e => {
     const k = e.target.dataset.k; if (k === undefined) return;
     const cur = seq[+k];
-    let nxt = cur;
-    if (editMode === 'cycle') nxt = 'ATGC'[('ATGC'.indexOf(cur) + 1) % 4];
-    else if (editMode === 'cbe') nxt = cur === 'C' ? 'T' : cur;
-    else if (editMode === 'abe') nxt = cur === 'A' ? 'G' : cur;
-    if (nxt !== cur) applySeq(seq.slice(0, +k) + nxt + seq.slice(+k + 1), false);
+    if (editMode === 'cycle') {
+      edStatus = '';
+      applySeq(seq.slice(0, +k) + 'ATGC'[('ATGC'.indexOf(cur) + 1) % 4] + seq.slice(+k + 1), false);
+    } else {
+      const r = baseEdit(+k, editMode);
+      edStatus = r.status;
+      if (r.seq) applySeq(r.seq, false); else render();
+    }
   });
 
-  document.getElementById('dna-run').addEventListener('click', () => applySeq(inp.value, true));
-  document.getElementById('dna-preset').addEventListener('change', e => applySeq(e.target.value, true));
-  document.getElementById('dna-reset').addEventListener('click', () => applySeq(ref, true));
+  /* Base editing with a real activity window. Returns { seq?, status }. */
+  function baseEdit(k, mode) {
+    const from = mode === 'cbe' ? 'C' : 'A', to = mode === 'cbe' ? 'T' : 'G';
+    for (const st of findSites(seq)) {
+      const pos = i => st.strand === '+' ? i - st.gs + 1 : st.ge - i;        /* protospacer position of top index i */
+      const gb = i => st.strand === '+' ? seq[i] : COMP[seq[i]];            /* base as read on the guide strand */
+      if (k < st.gs || k >= st.ge || pos(k) < WIN[0] || pos(k) > WIN[1] || gb(k) !== from) continue;
+      const hits = [];
+      for (let i = st.gs; i < st.ge; i++) if (pos(i) >= WIN[0] && pos(i) <= WIN[1] && gb(i) === from) hits.push(i);
+      let ns = seq;
+      for (const i of hits) ns = ns.slice(0, i) + (st.strand === '+' ? to : COMP[to]) + ns.slice(i + 1);
+      const guide = st.strand === '+' ? seq.slice(st.gs, st.ge) : revcomp(seq.slice(st.gs, st.ge));
+      const pam = st.strand === '+' ? seq.slice(st.pam, st.pam + 3) : revcomp(seq.slice(st.pam, st.pam + 3));
+      const edits = hits.map(i => `${from}${pos(i)}\u2192${to}${i === k ? '' : ' (bystander)'}`).join(', ');
+      const codons = [...new Set(hits.map(i => Math.floor(i / 3)))].map(c => {
+        const o = aa(seq, c), n = aa(ns, c);
+        if (!o || !n) return '';
+        const kind = o === n ? 'silent' : n === 'Stop' ? 'nonsense' : o === 'Stop' ? 'stop-loss' : c === 0 ? 'start loss' : 'missense';
+        return `codon ${c + 1}: ${o}\u2192${n} (${kind})`;
+      }).filter(Boolean).join('; ');
+      return { seq: ns, status: `<b>${mode.toUpperCase()}</b> guide 5\u2032-${guide.replace(/T/g, 'U')}-3\u2032 (${st.strand} strand), PAM ${pam}. Window ${WIN[0]}-${WIN[1]} edited: ${edits}. ${codons}` };
+    }
+    return { status: `No NGG PAM (either strand) places this base in the editing window (positions ${WIN[0]}-${WIN[1]}), or it is not a ${from}. Try another base or a longer sequence.` };
+  }
+
+  document.getElementById('dna-run').addEventListener('click', () => { edStatus = ''; applySeq(inp.value, true); });
+  document.getElementById('dna-preset').addEventListener('change', e => { edStatus = ''; applySeq(e.target.value, true); });
+  document.getElementById('dna-reset').addEventListener('click', () => { edStatus = ''; applySeq(ref, true); });
 
   const BCOL = { A:'#5ee6a8', T:'#ff8f8f', U:'#ffc46b', G:'#b69cff', C:'#4cc9ff' };
   function loop() {
@@ -133,29 +178,33 @@ document.querySelectorAll('.tab').forEach(t => {
 (function () {
   const inp = document.getElementById('cr-seq'), pamList = document.getElementById('pam-list'), out = document.getElementById('cr-out');
   const cv = document.getElementById('cr-cv'), ctx = cv.getContext('2d');
-  const orig = inp.value;
+  const orig = inp.value, origPep = translate(orig).length;
   const LOCUS_MAX = 120; /* keep equal to maxlength of #cr-seq in the HTML */
-  let seq = orig, pams = [], sel = 0, cleaved = false, cutPos = -1, statusTxt = 'Select a PAM site and cleave with Cas9 RNP.';
+  const IDLE = 'Select a PAM site and cleave with Cas9 RNP.';
+  let seq = orig, sites = [], sel = -1, cleaved = false, cutPos = -1, statusTxt = IDLE;
+
+  const guideOf = st => st.strand === '+' ? seq.slice(st.gs, st.ge) : revcomp(seq.slice(st.gs, st.ge));
+  const pamOf = st => st.strand === '+' ? seq.slice(st.pam, st.pam + 3) : revcomp(seq.slice(st.pam, st.pam + 3));
 
   function scan() {
     seq = inp.value.toUpperCase().replace(/[^ATGC]/g, '').slice(0, LOCUS_MAX);
-    inp.value = seq; pams = []; cleaved = false; cutPos = -1;
-    for (let i = 20; i <= seq.length - 3; i++) {
-      if (seq[i + 1] === 'G' && seq[i + 2] === 'G') pams.push(i);
-    }
-    sel = pams.length ? 0 : -1;
+    inp.value = seq; cleaved = false; cutPos = -1;
+    sites = findSites(seq); sel = sites.length ? 0 : -1;
     renderPams(); draw();
   }
 
   function renderPams() {
-    pamList.innerHTML = pams.length
-      ? pams.map((p, idx) => `<button type="button" class="pam-chip ${idx === sel ? 'active' : ''}" data-i="${idx}">PAM @ ${p + 1} (${seq.slice(p, p + 3)})</button>`).join('')
-      : '<span style="color:var(--warn);font:12px monospace">No 5′-NGG-3′ PAM found after pos 20.</span>';
-    out.innerHTML = `<div>${statusTxt}</div>`;
+    pamList.innerHTML = sites.length
+      ? sites.map((st, idx) => `<button type="button" class="pam-chip ${idx === sel ? 'active' : ''}" data-i="${idx}">PAM @ ${st.pam + 1} (${pamOf(st)}) ${st.strand} strand</button>`).join('')
+      : '<span style="color:var(--warn);font:12px monospace">No 5′-NGG-3′ PAM found on either strand (needs 20 nt of guide).</span>';
+    const pep = translate(seq);
+    let html = '';
     if (sel >= 0) {
-      const p = pams[sel], sgrna = seq.slice(p - 20, p).replace(/T/g, 'U');
-      out.innerHTML = `<div><b>Target sgRNA (20 nt):</b> <span class="hl">5′-${sgrna}-3′</span> | <b>PAM:</b> <span class="ok">${seq.slice(p, p + 3)}</span></div><div>${statusTxt}</div>`;
+      const st = sites[sel];
+      html += `<div><b>Target sgRNA (20 nt, ${st.strand} strand):</b> <span class="hl">5′-${guideOf(st).replace(/T/g, 'U')}-3′</span> | <b>PAM:</b> <span class="ok">${pamOf(st)}</span></div>`;
     }
+    html += `<div>${statusTxt}</div><div><b>Encoded peptide:</b> ${pep.length ? pep.length + ' aa' : 'no valid Met start'} (original: ${origPep} aa)</div>`;
+    out.innerHTML = html;
   }
 
   pamList.addEventListener('click', e => {
@@ -163,20 +212,26 @@ document.querySelectorAll('.tab').forEach(t => {
     sel = +i; cleaved = false; cutPos = -1; statusTxt = 'Cas9-sgRNA complex armed.'; renderPams(); draw();
   });
 
-  document.getElementById('cr-scan').addEventListener('click', scan);
+  document.getElementById('cr-scan').addEventListener('click', () => { statusTxt = IDLE; scan(); });
   document.getElementById('cr-cut').addEventListener('click', () => {
     if (sel < 0) return;
-    cutPos = pams[sel] - 3; cleaved = true;
-    statusTxt = `Double-strand break induced 3 bp upstream of PAM (between nt ${cutPos} & ${cutPos + 1}). Choose NHEJ or HDR repair.`;
+    cutPos = sites[sel].cut; cleaved = true;
+    statusTxt = `Double-strand break 3 bp from the PAM (between nt ${cutPos} & ${cutPos + 1}). Choose NHEJ or HDR repair.`;
     renderPams(); draw();
   });
   document.getElementById('cr-nhej').addEventListener('click', () => {
     if (!cleaved) return;
-    const del = 1 + Math.floor(Math.random() * 3);
-    seq = seq.slice(0, cutPos) + seq.slice(cutPos + del);
+    let what, delta;
+    if (Math.random() < .4 && seq.length + 2 <= LOCUS_MAX) {
+      delta = 1 + Math.floor(Math.random() * 2);
+      const ins = Array.from({ length: delta }, () => 'ATGC'[Math.floor(Math.random() * 4)]).join('');
+      seq = seq.slice(0, cutPos) + ins + seq.slice(cutPos); what = `${delta}-bp insertion (${ins})`;
+    } else {
+      delta = Math.min(1 + Math.floor(Math.random() * 6), seq.length - cutPos);
+      seq = seq.slice(0, cutPos) + seq.slice(cutPos + delta); what = `${delta}-bp deletion`;
+    }
     inp.value = seq; cleaved = false;
-    const effect = del % 3 ? 'frameshift, likely knockout' : 'in-frame deletion, protein may keep some function';
-    statusTxt = `NHEJ repair introduced a ${del}-bp deletion (${effect}).`;
+    statusTxt = `NHEJ repair introduced a ${what} (${delta % 3 ? 'frameshift, likely knockout' : 'in-frame change, protein may keep some function'}).`;
     scan();
   });
   document.getElementById('cr-hdr').addEventListener('click', () => {
@@ -193,21 +248,21 @@ document.querySelectorAll('.tab').forEach(t => {
   function draw() {
     ctx.clearRect(0, 0, cv.width, cv.height);
     const n = seq.length, x0 = 30, x1 = cv.width - 30, step = (x1 - x0) / Math.max(1, n - 1);
-    const p = sel >= 0 ? pams[sel] : -1;
-    const COMP = { A:'T', T:'A', G:'C', C:'G' };
+    const st = sel >= 0 ? sites[sel] : null;
     ctx.font = '11px ui-monospace, Consolas, monospace'; ctx.textAlign = 'center';
-    if (p >= 0) {
-      const gx1 = x0 + (p - 20) * step - 6, gx2 = x0 + (p + 3) * step + 6;
+    if (st) {
+      const a = Math.min(st.pam, st.gs), b = Math.max(st.pam + 3, st.ge);
+      const gx1 = x0 + a * step - 6, gx2 = x0 + (b - 1) * step + 6;
       ctx.fillStyle = cleaved ? 'rgba(255,77,109,.15)' : 'rgba(76,201,255,.12)';
       ctx.strokeStyle = cleaved ? '#ff4d6d' : '#4cc9ff';
       ctx.fillRect(gx1, 56, gx2 - gx1, 118); ctx.strokeRect(gx1, 56, gx2 - gx1, 118);
-      ctx.fillStyle = '#e6f0ff'; ctx.fillText(cleaved ? 'Cas9 DSB Cleavage' : 'Cas9-sgRNA RNP', (gx1 + gx2) / 2, 44);
+      ctx.fillStyle = '#e6f0ff';
+      ctx.fillText((cleaved ? 'Cas9 DSB Cleavage' : 'Cas9-sgRNA RNP') + (st.strand === '-' ? ' (guide on bottom strand)' : ''), (gx1 + gx2) / 2, 44);
     }
     for (let i = 0; i < n; i++) {
-      const gap = cleaved && i >= cutPos ? 14 : 0;
-      const x = x0 + i * step + gap;
-      const isPam = p >= 0 && i >= p && i < p + 3;
-      const isGuide = p >= 0 && i >= p - 20 && i < p;
+      const x = x0 + i * step + (cleaved && i >= cutPos ? 14 : 0);
+      const isPam = st && i >= st.pam && i < st.pam + 3;
+      const isGuide = st && i >= st.gs && i < st.ge;
       ctx.fillStyle = isPam ? '#39ff88' : isGuide ? '#4cc9ff' : '#8fa3bf';
       ctx.fillText(seq[i], x, 92);
       ctx.fillText(COMP[seq[i]] || 'N', x, 152);
@@ -215,7 +270,7 @@ document.querySelectorAll('.tab').forEach(t => {
       ctx.beginPath(); ctx.moveTo(x, 98); ctx.lineTo(x, 140); ctx.stroke();
     }
     if (cleaved) {
-      const cx = x0 + (cutPos - 0.3) * step + 7;
+      const cx = x0 + (cutPos - 0.5) * step + 7;
       ctx.strokeStyle = '#ff4d6d'; ctx.lineWidth = 2; ctx.setLineDash([4, 4]);
       ctx.beginPath(); ctx.moveTo(cx, 66); ctx.lineTo(cx, 170); ctx.stroke();
       ctx.setLineDash([]); ctx.lineWidth = 1;
