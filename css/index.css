@@ -81,7 +81,7 @@
 
   /* ---------- intro sequence ---------- */
   body.pre { overflow: hidden; }
-  .top, main { transition: opacity .9s ease .5s, transform .9s ease .5s; }
+  .top, main { transition: opacity .5s ease, transform .5s ease; }
   body.pre .top { opacity: 0; }
   body.pre main { opacity: 0; transform: translateY(24px); }
   #intro { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; font-family: ui-monospace, Consolas, monospace; }
@@ -254,3 +254,14 @@
   .vchamber span { display: block; margin-top: 8px; font-size: 12px; letter-spacing: .28em; color: var(--cyan); text-transform: uppercase; }
   #vskip { position: absolute; z-index: 6; right: 22px; bottom: 20px; background: rgba(4,9,18,.75); border: 1px solid var(--line); color: var(--steel); padding: 7px 13px; font: 11px ui-monospace, Consolas, monospace; letter-spacing: .2em; text-transform: uppercase; cursor: pointer; }
   #vskip:hover { color: var(--cyan); border-color: var(--cyan); }
+
+  /* ---------- intro polish (added) ---------- */
+  #intro .half { will-change: transform; }
+  @keyframes rise { from { opacity: 0; transform: translateY(26px); } }
+  body:not(.pre) .card,
+  body:not(.pre) aside > * { animation: rise .7s cubic-bezier(.2,.8,.2,1) backwards; }
+  body:not(.pre) .card:nth-child(1) { animation-delay: .10s; }
+  body:not(.pre) .card:nth-child(2) { animation-delay: .20s; }
+  body:not(.pre) .card:nth-child(3) { animation-delay: .30s; }
+  body:not(.pre) .card:nth-child(4) { animation-delay: .40s; }
+  body:not(.pre) aside > * { animation-delay: .50s; }
