@@ -24,7 +24,7 @@
   // bacteria / cell: any number of plasmids at once, each with its own uptake clock
   const plasmids = { bacteria: [], cell: [] };
   // zebrafish: pick an injection mix, then microinject it into the one-cell embryo
-  const zf = { mix: [], items: [], injected: false, t0: 0 };
+  const zf = { mix: [], items: [], injected: false, t0: 0, prom: 'ubi' }; // mix/items: [{ type, prom }]
   const names = { bacteria: 'ACTIVE · MOTILE', phage: 'ACTIVE · VIRION', cell: 'ACTIVE · VIABLE', zebrafish: 'ACTIVE · EMBRYO' };
   const UPTAKE = 2, RAMP = 3; // animation time units (~1 unit = 1 second)
   const clamp = v => Math.max(0, Math.min(1, v));
@@ -161,36 +161,74 @@
     ctx.restore();
   }
 
-  /* ---------- zebrafish: microinjection -> cleavage -> gastrula -> ectopic expression ---------- */
+  /* ---------- zebrafish: microinjection -> cleavage -> gastrula -> larva, with promoter-driven expression ---------- */
   // [start (dev. seconds after injection), name, real-time label, cells in cap (0 = no discrete cap)]
   const ZF_STAGES = [[0,'1-CELL','0.2 HPF',1],[1.1,'2-CELL','0.75 HPF',2],[2.2,'4-CELL','1 HPF',4],[3.3,'8-CELL','1.25 HPF',8],
     [4.4,'16-CELL','1.5 HPF',16],[5.5,'64-CELL','2 HPF',64],[6.6,'SPHERE','4 HPF',0],[8.6,'GASTRULA','6 HPF',0],
-    [12,'24 HPF','24 HPF',0],[15,'48 HPF','48 HPF',0]];
-  const ZF_NEEDLE = 3.2, ZF_EXPR_START = 7.5;
+    [12,'24 HPF','24 HPF',0],[15,'48 HPF','48 HPF',0],[18,'72 HPF','72 HPF',0],[21,'5 DPF','5 DPF',0]];
+  const ZF_NEEDLE = 3.2, ZF_EXPR_START = 7.5, ZF_TISSUE_START = 12.2;
+  // Promoters that can be paired with a reporter. Ubiquitous = expressed everywhere (ectopic); the rest restrict it to one tissue.
+  const PROMOTERS = {
+    ubi:  { chip: 'UBIQ',   label: 'Ubiquitous', short: 'UBI', blurb: 'every cell, including places it normally would not be (ectopic)' },
+    neu:  { chip: 'NEURAL', label: 'Neural',     short: 'NEU', blurb: 'neurons of the brain and spinal cord' },
+    mus:  { chip: 'MUSCLE', label: 'Muscle',     short: 'MUS', blurb: 'skeletal muscle blocks along the trunk' },
+    hrt:  { chip: 'HEART',  label: 'Heart',      short: 'HRT', blurb: 'the beating heart' },
+    ves:  { chip: 'VESSEL', label: 'Vessel',     short: 'VES', blurb: 'blood vessels (trunk vessels and intersegmental vessels)' },
+    lens: { chip: 'LENS',   label: 'Lens',       short: 'LNS', blurb: 'the lens of the eye' }
+  };
   const zfStage = dt => { let s = ZF_STAGES[0]; for (const st of ZF_STAGES) if (dt >= st[0]) s = st; return s; };
-  const zExpr = dt => clamp((dt - ZF_EXPR_START) / 5);
+  // Ubiquitous promoters start reading out at the sphere stage; tissue promoters wait until their tissue forms.
+  const zExpr = (prom, dt) => prom === 'ubi' ? clamp((dt - ZF_EXPR_START) / 5) : clamp((dt - ZF_TISSUE_START) / 3);
   function zfInfo() {
     if (!zf.injected) return { injected: false, age: 0, dt: -9 };
     const age = state.t - zf.t0; return { injected: true, age, dt: age - ZF_NEEDLE };
   }
   // Mosaic clones: injected plasmid DNA is inherited unevenly, so only some cells express (and not always every plasmid).
   const rng = (s => () => (s = (s * 16807) % 2147483647) / 2147483647)(20261205);
-  const PATCHES = Array.from({ length: 80 }, () => ({ u: rng(), off: rng() * 2 - 1, size: 2 + rng() * 3.4,
+  const PATCHES = Array.from({ length: 90 }, () => ({ u: rng(), off: rng() * 2 - 1, size: 2 + rng() * 3.4,
     rw: Array.from({ length: 6 }, () => .55 + rng() * .45), rd: Array.from({ length: 6 }, () => rng() < .14), ph: rng() * 6.28 }));
-  function patchLook(p, e) {
-    const defs = [], ws = []; let broken = false;
-    zf.items.forEach((t, j) => {
-      if (p.rd[j % 6]) return;
-      if (REPORTERS[t].glows) { defs.push(REPORTERS[t]); ws.push(p.rw[j % 6]); } else broken = true;
-    });
-    if (!defs.length) return broken ? { grey: true } : null;
-    return { col: `rgb(${mixRgb(defs, ws)})`, a: clamp((.35 + .65 * e) * (.85 + .15 * Math.sin(state.t * 2 + p.ph))) };
+  function bodyPoint(u, m, s) {
+    const R = (58 + 37 * m) * s, ang = (200 + 25 * m + (190 - 70 * m) * u) * Math.PI / 180;
+    const rr = R + Math.sin(state.t * 3 - u * 6) * u * 5 * s * m;
+    return { x: Math.cos(ang) * rr, y: 8 * s + Math.sin(ang) * rr, nx: Math.cos(ang), ny: Math.sin(ang), w: (1.4 + 9.6 * Math.pow(1 - u, 1.1)) * s };
   }
-  function drawPatch(x, y, size, look, e) {
-    ctx.beginPath(); ctx.arc(x, y, size, 0, Math.PI * 2);
-    const keep = ctx.globalAlpha;
-    if (look.grey) { ctx.globalAlpha = keep * .5 * e; ctx.fillStyle = 'rgba(125,130,140,.8)'; ctx.fill(); ctx.globalAlpha = keep; return; }
-    ctx.globalAlpha = keep * look.a; glow(look.col, 6 + 12 * e); ctx.fillStyle = look.col; ctx.fill(); resetGlow(); ctx.globalAlpha = keep;
+  // Where the heart sits: just ventral to the head, beating.
+  function heartPos(m, s) {
+    const b = bodyPoint(.09, m, s), beat = 1 + .15 * Math.sin(state.t * 9);
+    return { x: b.x - b.nx * (b.w + 7 * s), y: b.y - b.ny * (b.w + 7 * s), beat };
+  }
+  // Map one mosaic clone onto the tissue its promoter is active in. (normal points dorsal, away from the yolk)
+  function tissuePos(prom, p, idx, m, s) {
+    const size = p.size * .8 * s;
+    if (prom === 'hrt') { const h = heartPos(m, s), r = Math.sqrt(p.u) * 5.5 * s * h.beat; return { x: h.x + Math.cos(p.ph) * r, y: h.y + Math.sin(p.ph) * r, size: p.size * .55 * s }; }
+    if (prom === 'lens') { const e = bodyPoint(.06, m, s), r = Math.sqrt(p.u) * 2.3 * s; return { x: e.x + Math.cos(p.ph) * r, y: e.y + Math.sin(p.ph) * r, size: p.size * .3 * s }; }
+    let u, off;
+    if (prom === 'neu') { if (p.u < .4) { u = p.u / .4 * .17; off = p.off * .55; } else { u = .2 + (p.u - .4) / .6 * .77; off = .4 + p.off * .1; } }
+    else if (prom === 'mus') { u = .22 + p.u * .74; off = p.off * .62; }
+    else if (prom === 'ves') { if (p.off > .35) { u = .18 + Math.round(p.u * 8) / 8 * .74; off = (p.u * 7 % 1) * 1.2 - .6; } else { u = .14 + p.u * .84; off = -.62; } }
+    else { u = .1 + p.u * .86; off = p.off; }
+    const b = bodyPoint(u, m, s);
+    return { x: b.x + b.nx * off * b.w * .8, y: b.y + b.ny * off * b.w * .8, size: size * (.45 + .55 * Math.min(1, b.w / (6 * s))) };
+  }
+  // Draws every injected reporter where its promoter is active. Additive blending makes overlapping reporters merge colour.
+  function drawExpression(posFn, dt, onlyUbi) {
+    if (state.mode !== 'fluoro') return;
+    const base = ctx.globalAlpha;
+    ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    zf.items.forEach((it, j) => {
+      const def = REPORTERS[it.type], e = zExpr(it.prom, dt);
+      if (e <= 0 || (onlyUbi && it.prom !== 'ubi')) return;
+      PATCHES.forEach((p, idx) => {
+        if (p.rd[j % 6]) return;
+        if ((it.prom === 'hrt' || it.prom === 'lens') && idx >= 28) return;
+        const q = posFn(it.prom, p, idx); if (!q) return;
+        const a = clamp((.35 + .65 * e) * (.85 + .15 * Math.sin(state.t * 2 + p.ph + j)));
+        ctx.beginPath(); ctx.arc(q.x, q.y, q.size, 0, Math.PI * 2);
+        if (def.glows) { ctx.globalAlpha = base * a * p.rw[j % 6]; glow(def.pal[0], 6 + 10 * e); ctx.fillStyle = def.pal[0]; ctx.fill(); resetGlow(); }
+        else { ctx.globalAlpha = base * .22 * e; ctx.fillStyle = 'rgb(125,130,140)'; ctx.fill(); }
+      });
+    });
+    ctx.restore();
   }
   function drawNeedle(s, info) {
     const rest = [-80 * s, -108 * s], tin = [-6 * s, -56 * s];
@@ -209,12 +247,7 @@
     line(tx + dx * 10 * s, ty + dy * 10 * s, tx + dx * 150 * s, ty + dy * 150 * s, 'rgba(255,110,110,.45)', 2 * s);
     ctx.restore();
   }
-  function bodyPoint(u, m, s) {
-    const R = (58 + 37 * m) * s, ang = (200 + 25 * m + (190 - 70 * m) * u) * Math.PI / 180;
-    const rr = R + Math.sin(state.t * 3 - u * 6) * u * 5 * s * m;
-    return { x: Math.cos(ang) * rr, y: 8 * s + Math.sin(ang) * rr, nx: Math.cos(ang), ny: Math.sin(ang), w: (1.4 + 9.6 * Math.pow(1 - u, 1.1)) * s };
-  }
-  function zfEarly(s, v, info, e, alpha) {
+  function zfEarly(s, v, info, alpha) {
     const fl = state.mode === 'fluoro', dt = info.dt, yc = 10 * s, yr = 62 * s;
     ctx.save(); ctx.globalAlpha = alpha;
     ctx.beginPath(); ctx.arc(0, yc, yr, 0, Math.PI * 2); ctx.fillStyle = fl ? 'rgba(120,130,120,.07)' : 'rgba(215,185,95,.13)'; ctx.fill();
@@ -246,21 +279,21 @@
         ctx.beginPath(); ctx.arc(Math.cos(a) * r, yc + Math.sin(a) * r, 1.5 * s, 0, Math.PI * 2); ctx.fillStyle = v.pal[1]; ctx.globalAlpha = alpha * .5; ctx.fill();
       }
       ctx.globalAlpha = alpha;
-      if (fl && e > 0) PATCHES.forEach(p => {
-        const look = patchLook(p, e); if (!look) return;
-        const a = -Math.PI / 2 + (p.u * 2 - 1) * theta * .92, r = yr + (p.off + 1) / 2 * thick;
-        drawPatch(Math.cos(a) * r, yc + Math.sin(a) * r, p.size * s * .8, look, e);
-      });
+      // only ubiquitous promoters are active this early
+      drawExpression((prom, p) => { const a = -Math.PI / 2 + (p.u * 2 - 1) * theta * .92, r = yr + (p.off + 1) / 2 * thick; return { x: Math.cos(a) * r, y: yc + Math.sin(a) * r, size: p.size * s * .8 }; }, dt, true);
     }
     ctx.restore();
   }
-  function zfBody(s, v, info, e, alpha) {
-    const fl = state.mode === 'fluoro', m = clamp((info.dt - 15) / 4), N = 36;
+  function zfBody(s, v, info, alpha) {
+    const fl = state.mode === 'fluoro', dt = info.dt, m = clamp((dt - 15) / 4), N = 36;
     ctx.save(); ctx.globalAlpha = alpha; ctx.lineCap = 'round';
-    // yolk sac
-    const hp = bodyPoint(.1, m, s), c0 = [0, 8 * s], tgt = [c0[0] + (hp.x - c0[0]) * .6, c0[1] + (hp.y - c0[1]) * .6];
-    ctx.beginPath(); ctx.arc(lerp(0, tgt[0], m), lerp(8 * s, tgt[1], m), lerp(36, 24, m) * s, 0, Math.PI * 2);
-    ctx.fillStyle = fl ? 'rgba(120,130,120,.07)' : 'rgba(215,185,95,.15)'; ctx.fill(); ctx.strokeStyle = v.pal[2]; ctx.lineWidth = 1.2; ctx.stroke();
+    // yolk sac: absorbed by the larva, gone by ~5 dpf
+    const yk = 1 - ease((dt - 16) / 7);
+    if (yk > .02) {
+      const hp = bodyPoint(.1, m, s), c0 = [0, 8 * s], tgt = [c0[0] + (hp.x - c0[0]) * .6, c0[1] + (hp.y - c0[1]) * .6];
+      ctx.beginPath(); ctx.arc(lerp(0, tgt[0], m), lerp(8 * s, tgt[1], m), lerp(36, 24, m) * yk * s, 0, Math.PI * 2);
+      ctx.fillStyle = fl ? 'rgba(120,130,120,.07)' : 'rgba(215,185,95,.15)'; ctx.fill(); ctx.strokeStyle = v.pal[2]; ctx.lineWidth = 1.2; ctx.stroke();
+    }
     // body: outline pass then opaque fill pass
     for (let pass = 0; pass < 2; pass++) for (let k = 0; k < N; k++) {
       const a = bodyPoint(k / N, m, s), b = bodyPoint((k + 1) / N, m, s);
@@ -269,18 +302,33 @@
       ctx.strokeStyle = pass === 0 ? v.pal[0] : (fl ? '#06121b' : '#134556'); ctx.stroke();
     }
     for (let u = .25; u < .9; u += .07) { const p = bodyPoint(u, m, s); line(p.x - p.nx * p.w * .85, p.y - p.ny * p.w * .85, p.x + p.nx * p.w * .85, p.y + p.ny * p.w * .85, 'rgba(120,200,215,.3)', 1); }
+    // tail fin grows as the larva matures
+    const tp = bodyPoint(1, m, s), tg = [-tp.ny, tp.nx], fm = .25 + .75 * m;
+    ctx.beginPath(); ctx.moveTo(tp.x, tp.y);
+    ctx.lineTo(tp.x + tg[0] * 14 * s * fm + tp.nx * 7 * s * fm, tp.y + tg[1] * 14 * s * fm + tp.ny * 7 * s * fm);
+    ctx.lineTo(tp.x + tg[0] * 14 * s * fm - tp.nx * 7 * s * fm, tp.y + tg[1] * 14 * s * fm - tp.ny * 7 * s * fm);
+    ctx.closePath(); ctx.fillStyle = 'rgba(110,200,215,.14)'; ctx.fill(); ctx.strokeStyle = v.pal[2]; ctx.lineWidth = 1; ctx.stroke();
+    // swim bladder inflates around 4-5 dpf
+    const sbA = clamp((dt - 19.5) / 2.5);
+    if (sbA > 0) {
+      const b = bodyPoint(.2, m, s);
+      ctx.save(); ctx.globalAlpha = alpha * sbA; ctx.translate(b.x - b.nx * b.w * .15, b.y - b.ny * b.w * .15); ctx.rotate(Math.atan2(b.ny, b.nx) + Math.PI / 2);
+      ctx.beginPath(); ctx.ellipse(0, 0, 5.5 * s, 3.2 * s, 0, 0, Math.PI * 2); ctx.fillStyle = 'rgba(150,220,235,.22)'; ctx.fill(); ctx.strokeStyle = v.pal[1]; ctx.lineWidth = 1; ctx.stroke();
+      ctx.restore();
+    }
+    // beating heart
+    const h = heartPos(m, s);
+    ctx.beginPath(); ctx.ellipse(h.x, h.y, 5.5 * s * h.beat, 4.5 * s * h.beat, 0, 0, Math.PI * 2);
+    ctx.fillStyle = fl ? 'rgba(255,120,120,.07)' : 'rgba(255,140,140,.26)'; ctx.fill(); ctx.strokeStyle = 'rgba(255,150,150,.35)'; ctx.lineWidth = 1; ctx.stroke();
+    // eye
     const ep = bodyPoint(.06, m, s);
     ctx.beginPath(); ctx.arc(ep.x, ep.y, 5 * s, 0, Math.PI * 2); ctx.fillStyle = '#03080d'; ctx.fill(); ctx.strokeStyle = v.pal[1]; ctx.lineWidth = 1.2; ctx.stroke();
     ctx.beginPath(); ctx.arc(ep.x, ep.y, 2 * s, 0, Math.PI * 2); ctx.fillStyle = v.pal[1]; ctx.fill();
-    if (fl && e > 0) PATCHES.forEach(p => {
-      const look = patchLook(p, e); if (!look) return;
-      const bp = bodyPoint(.1 + p.u * .86, m, s);
-      drawPatch(bp.x + bp.nx * p.off * bp.w * .7, bp.y + bp.ny * p.off * bp.w * .7, p.size * s * (.45 + .55 * Math.min(1, bp.w / (6 * s))), look, e);
-    });
+    drawExpression((prom, p, idx) => tissuePos(prom, p, idx, m, s), dt, false);
     ctx.restore();
   }
   function drawZebrafish(cx, cy, scale, v) {
-    const s = scale * .82, info = zfInfo(), dt = info.dt, e = info.injected ? zExpr(dt) : 0;
+    const s = scale * .82, info = zfInfo(), dt = info.dt;
     const bodyA = info.injected ? clamp((dt - 12) / 1.2) : 0, chorA = info.injected ? 1 - clamp((dt - 14.5) / 2) : 1;
     ctx.save(); ctx.translate(cx, cy); ctx.rotate(state.pointer * .12);
     if (chorA > 0) {
@@ -288,8 +336,8 @@
       ctx.beginPath(); ctx.arc(0, 0, 100 * s, 0, Math.PI * 2); ctx.fillStyle = `rgba(${v.cellRgb},.05)`; ctx.fill();
       ctx.strokeStyle = v.pal[0]; ctx.lineWidth = 1.5; ctx.stroke(); resetGlow(); ctx.globalAlpha = 1;
     }
-    if (bodyA < 1) zfEarly(s, v, info, e, 1 - bodyA);
-    if (bodyA > 0) zfBody(s, v, info, e, bodyA);
+    if (bodyA < 1) zfEarly(s, v, info, 1 - bodyA);
+    if (bodyA > 0) zfBody(s, v, info, bodyA);
     drawNeedle(s, info);
     ctx.restore();
   }
@@ -302,10 +350,14 @@
       if (!zf.injected) return zf.mix.length ? 'ONE-CELL EMBRYO · READY' : 'ONE-CELL EMBRYO · AWAITING';
       const { dt } = zfInfo();
       if (dt < 0) return 'MICROINJECTION IN PROGRESS';
-      const st = zfStage(dt), labs = zf.items.filter(t => REPORTERS[t].glows).map(t => REPORTERS[t].label);
-      if (labs.length && zExpr(dt) > 0) return `ECTOPIC ${labs.join('+')}+ · ${st[2]}`;
+      const st = zfStage(dt), glowing = zf.items.filter(it => REPORTERS[it.type].glows);
+      const on = glowing.filter(it => zExpr(it.prom, dt) > 0);
+      if (on.length) {
+        const pre = on.every(it => it.prom === 'ubi') ? 'ECTOPIC' : 'TARGETED';
+        return `${pre} ${on.map(it => it.prom === 'ubi' ? REPORTERS[it.type].label : `${REPORTERS[it.type].label}:${PROMOTERS[it.prom].short}`).join('+')} · ${st[2]}`;
+      }
       if (dt >= 8.6 && !zf.items.length) return `MOCK INJECTED · ${st[2]}`;
-      if (dt >= 8.6 && !labs.length) return `PLASMID INJECTED · NO SIGNAL · ${st[2]}`;
+      if (dt >= 8.6 && !glowing.length) return `PLASMID INJECTED · NO SIGNAL · ${st[2]}`;
       return st[1] === st[2] ? st[1] : `${st[1]} · ${st[2]}`;
     }
     if (!isCellular()) return names[state.specimen];
@@ -321,15 +373,18 @@
   function noteText() {
     const hint = state.mode === 'fluoro' ? '' : ' Switch to FLUORO to see it.';
     if (state.specimen === 'zebrafish') {
-      const mixTxt = zf.mix.map(t => REPORTERS[t].label).join(' + ');
-      if (!zf.injected) return zf.mix.length ? `Injection mix: ${mixTxt}. Press Microinject to inject it into the one-cell embryo.` : 'Pick reporter plasmids to co-inject (or none for a mock injection control), then press Microinject.';
+      const tag = it => `${REPORTERS[it.type].label} (${PROMOTERS[it.prom].label.toLowerCase()})`;
+      if (!zf.injected) return zf.mix.length ? `Injection mix: ${zf.mix.map(tag).join(' + ')}. Click a reporter again to re-tag it with the selected promoter, or to remove it. Press Microinject when ready.` : 'Choose a promoter, then add reporters to the injection mix (or none for a mock injection control). Press Microinject when ready.';
       const { dt } = zfInfo();
       if (dt < 0) return 'Needle is delivering plasmid DNA with a red tracer dye into the one-cell embryo.';
-      const labs = zf.items.filter(t => REPORTERS[t].glows).map(t => REPORTERS[t].label), hasBroken = zf.items.includes('broken');
       if (!zf.items.length) return dt < 8.6 ? 'Mock injection: tracer dye only, no plasmid. This control embryo will never glow.' : 'Mock-injected control: development is normal and nothing fluoresces.';
-      if (dt < ZF_EXPR_START) return 'Embryo is cleaving. Injected plasmids are not read out until zygotic genome activation, around the sphere stage.';
-      if (!labs.length) return 'Plasmid was injected but the reporter is broken, so cells carry it silently with no fluorescence.';
-      return `${labs.join(' + ')} driven by a ubiquitous promoter, so it is expressed ectopically, outside its normal tissue. Patchy because injected DNA is inherited unevenly.${hasBroken ? ' The broken reporter adds no signal.' : ''}${hint}`;
+      const glowing = zf.items.filter(it => REPORTERS[it.type].glows), hasBroken = zf.items.some(it => it.type === 'broken');
+      if (dt < ZF_EXPR_START) return 'Embryo is cleaving. Injected plasmids are not read out until the embryo switches on its own genes, around the sphere stage.';
+      if (!glowing.length) return 'Plasmid was injected but the reporter is broken, so cells carry it silently with no fluorescence.';
+      const lines = glowing.map(it => `${REPORTERS[it.type].label} → ${PROMOTERS[it.prom].blurb}`).join('; ');
+      const anyUbi = glowing.some(it => it.prom === 'ubi'), anyTissue = glowing.some(it => it.prom !== 'ubi');
+      const wait = anyTissue && dt < ZF_TISSUE_START + 3 ? ' Tissue-specific promoters only switch on once their tissue forms (about 12 to 24 hpf).' : '';
+      return `${lines}.${anyUbi ? ' Ubiquitous expression is ectopic, and patchy because injected DNA is inherited unevenly.' : ' Expression is mosaic: only some cells in the tissue received the plasmid.'}${wait}${hasBroken ? ' The broken reporter adds no signal.' : ''}${hint}`;
     }
     if (!canTransform()) return 'Phages have no cell machinery of their own, so they cannot be transformed. Select bacteria, a cell or zebrafish.';
     const reps = repList();
@@ -384,26 +439,35 @@
   }
 
   /* ---------- reporter plasmid controls (built here, so no HTML changes are needed) ---------- */
-  let clearBtn = null, injectBtn = null;
+  let clearBtn = null, injectBtn = null, promWrap = null;
   const controls = root.querySelector('.vl-controls');
   if (controls) {
     const group = document.createElement('div');
     group.className = 'vl-control-group vl-plasmid-group';
     const chips = Object.keys(REPORTERS).map(k => {
       const d = REPORTERS[k];
-      return `<button type="button" class="vl-reporter" data-reporter="${k}" title="${k === 'broken' ? 'Plasmid with a non-working reporter gene' : d.label + ' reporter plasmid'}"><i style="background:${d.pal[0]};box-shadow:0 0 6px ${d.pal[0]}"></i>${d.label}</button>`;
+      return `<button type="button" class="vl-reporter" data-reporter="${k}" title="${k === 'broken' ? 'Plasmid with a non-working reporter gene' : d.label + ' reporter plasmid'}"><i style="background:${d.pal[0]};box-shadow:0 0 6px ${d.pal[0]}"></i><span>${d.label}</span><em></em></button>`;
     }).join('');
-    group.innerHTML = `<span class="vl-label">Reporter plasmids</span><div class="vl-reporter-row">${chips}</div><button type="button" class="vl-reporter vl-inject" data-action="inject" hidden>Microinject ▸</button><button type="button" class="vl-reporter vl-reporter-clear" data-action="clear">Clear all plasmids</button><p class="vl-plasmid-note" aria-live="polite"></p>`;
+    const proms = Object.keys(PROMOTERS).map(k => `<button type="button" class="vl-reporter vl-promoter" data-promoter="${k}" title="${PROMOTERS[k].label} promoter: ${PROMOTERS[k].blurb}">${PROMOTERS[k].chip}</button>`).join('');
+    group.innerHTML = `<span class="vl-label">Reporter plasmids</span><div class="vl-promoter-wrap" hidden><span class="vl-sublabel">Promoter for the next reporter you click</span><div class="vl-reporter-row">${proms}</div></div><div class="vl-reporter-row">${chips}</div><button type="button" class="vl-reporter vl-inject" data-action="inject" hidden>Microinject ▸</button><button type="button" class="vl-reporter vl-reporter-clear" data-action="clear">Clear all plasmids</button><p class="vl-plasmid-note" aria-live="polite"></p>`;
     const anchor = root.querySelector('.vl-readout');
     controls.insertBefore(group, anchor && anchor.parentNode === controls ? anchor : null);
     noteEl = group.querySelector('.vl-plasmid-note');
     clearBtn = group.querySelector('[data-action="clear"]');
     injectBtn = group.querySelector('[data-action="inject"]');
+    promWrap = group.querySelector('.vl-promoter-wrap');
+    group.querySelectorAll('[data-promoter]').forEach(btn => btn.addEventListener('click', () => {
+      if (zf.injected) return;
+      zf.prom = btn.dataset.promoter; syncReporterUI();
+    }));
     group.querySelectorAll('[data-reporter]').forEach(btn => btn.addEventListener('click', () => {
       const k = btn.dataset.reporter;
       if (state.specimen === 'zebrafish') {
         if (zf.injected) return;
-        const i = zf.mix.indexOf(k); if (i >= 0) zf.mix.splice(i, 1); else zf.mix.push(k);
+        const i = zf.mix.findIndex(it => it.type === k);
+        if (i < 0) zf.mix.push({ type: k, prom: zf.prom });            // add with the selected promoter
+        else if (zf.mix[i].prom !== zf.prom) zf.mix[i].prom = zf.prom; // re-tag with a different promoter
+        else zf.mix.splice(i, 1);                                      // same promoter again: remove
       } else if (isCellular()) {
         const arr = plasmids[state.specimen], i = arr.findIndex(p => p.type === k);
         if (i >= 0) arr.splice(i, 1);
@@ -422,18 +486,23 @@
     });
     injectBtn.addEventListener('click', () => {
       if (state.specimen !== 'zebrafish' || zf.injected) return;
-      zf.items = zf.mix.slice(); zf.injected = true; zf.t0 = reduced ? -1e3 : state.t;
+      zf.items = zf.mix.map(it => ({ ...it })); zf.injected = true; zf.t0 = reduced ? -1e3 : state.t;
       state.mode = 'fluoro'; setActive('[data-mode]', 'data-mode', 'fluoro');
       syncReporterUI(); draw();
     });
   }
   function syncReporterUI() {
     const z = state.specimen === 'zebrafish', ok = canTransform();
-    const cur = z ? (zf.injected ? zf.items : zf.mix) : (plasmids[state.specimen] || []).map(p => p.type);
+    const zl = z ? (zf.injected ? zf.items : zf.mix) : null;
+    const cur = z ? zl.map(it => it.type) : (plasmids[state.specimen] || []).map(p => p.type);
     root.querySelectorAll('[data-reporter]').forEach(b => {
       b.disabled = !ok || (z && zf.injected);
       b.classList.toggle('active', ok && cur.includes(b.dataset.reporter));
+      const em = b.querySelector('em'), it = z && zl.find(x => x.type === b.dataset.reporter);
+      if (em) em.textContent = it ? PROMOTERS[it.prom].short : '';
     });
+    root.querySelectorAll('[data-promoter]').forEach(b => { b.classList.toggle('active', b.dataset.promoter === zf.prom); b.disabled = zf.injected; });
+    if (promWrap) promWrap.hidden = !z;
     if (injectBtn) { injectBtn.hidden = !z; injectBtn.disabled = zf.injected; }
     if (clearBtn) { clearBtn.textContent = z ? 'Reset embryo' : 'Clear all plasmids'; clearBtn.disabled = !ok; }
   }
