@@ -1,5 +1,6 @@
 /* AzizLab assistant: time-based greeting, typed quips, animated core. Not a real AI. */
 (function () {
+  if (window.HELIX && window.HELIX.box) { console.warn('HELIX: script loaded twice, replacing the earlier copy.'); window.HELIX.box.remove(); }
   const NAME = 'HELIX';
   const HX = window.HELIX = {
     state: 'idle', GL: null, box: null, wake: null, talking: () => false,
@@ -1417,14 +1418,22 @@ HELIX.use('sequence-cores', (H, HX) => {
 
   /* no hopping around: cancel the roam movement and bobbing, park at the left edge (shake on breach stays) */
   H.addStyle(`
-  .helix.helix.helix.roam { translate: none !important; left: 12px; }
+  .helix.helix.helix.roam { translate: none !important; left: 12px; transition: opacity .8s, visibility .8s !important; }
   .helix.roam .helix-core { animation: none !important; }`);
+
+  /* a second copy of this script shows up as merged or duplicate HELIX boxes: keep only this one */
+  const dedupe = () => {
+    if (window.HELIX !== HX) return;                      /* a newer copy took over; this one is stale */
+    const extra = [...document.querySelectorAll('.helix')].filter(el => el !== box);
+    if (extra.length) { console.warn('HELIX: removed ' + extra.length + ' duplicate box(es). Include the script only once.'); extra.forEach(el => el.remove()); }
+  };
+  dedupe(); setTimeout(dedupe, 1500);
 
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;   /* parked only, no cycling */
 
   let active = false, saved = 'amber', idx = 0, timer = 0, fx = null;
 
-  if (GL.ok) {
+  if (GL.ok) try {
     const { T, S, COL, eng, brain, dna } = GL.refs;
     const groups = { amber: eng, blue: brain, lab: dna };
     const gyro = eng.children.find(c => c.isGroup);
@@ -1439,13 +1448,14 @@ HELIX.use('sequence-cores', (H, HX) => {
     const seed = new T.Sprite(new T.SpriteMaterial({ map: new T.CanvasTexture(c), transparent: true, blending: T.AdditiveBlending, depthWrite: false, depthTest: false }));
     seed.visible = false; S.add(seed);
 
-    let off = [], t0 = 0, lastMode = null;
+    let off = [], t0 = 0, lastMode = null, dead = false;
     fx = {
       restart() { lastMode = null; },
       settle() { Object.values(lists).forEach(l => l.forEach(o => o.position.copy(base.get(o)))); seed.visible = false; lastMode = null; }
     };
     GL.hooks.push((t, mode) => {
-      if (!active) return;
+      if (!active || dead) return;
+      try {
       const now = performance.now() / 1000;
       if (mode !== lastMode) {
         lastMode = mode; t0 = now;
@@ -1461,8 +1471,11 @@ HELIX.use('sequence-cores', (H, HX) => {
       const k = Math.sin(Math.PI * p);
       seed.visible = !conv && p < 1;
       seed.scale.setScalar(.3 + 2.2 * k); seed.material.opacity = k; seed.material.color.copy(COL[mode]);
+      } catch (e) {                                   /* never let this stop the render loop */
+        dead = true; fx.settle(); console.warn('HELIX sequence effect crashed and was switched off:', e);
+      }
     });
-  }
+  } catch (e) { console.warn('HELIX sequence effects disabled:', e); fx = null; }
 
   function applyMode(m) {
     box.classList.toggle('blue', m === 'blue'); box.classList.toggle('lab', m === 'lab');
