@@ -31,7 +31,7 @@
 <main>
   <div class="eyebrow">SIM-03 // Experimental Sandbox</div>
   <h1>In Silico Bio-Sim</h1>
-  <p class="sub">Interactive molecular biology &amp; microbiology bench: sequence expression, CRISPR-Cas9 targeting, base editing, Kirby-Bauer antibiotic disc assays, phage lysis, and zebrafish behavior.</p>
+  <p class="sub">Interactive molecular biology &amp; microbiology bench: sequence expression, CRISPR-Cas9 targeting, base editing, Kirby-Bauer antibiotic disc assays, phage–host dynamics, zebrafish behavior, and PCR with a virtual gel.</p>
 
   <div class="tabs" role="tablist">
     <button class="tab active" data-tab="expr" role="tab" aria-selected="true">1. DNA Expression &amp; Base Editing</button>
@@ -40,6 +40,7 @@
     <button class="tab" data-tab="fish" role="tab" aria-selected="false">4. Zebrafish Behavior Tank</button>
     <button class="tab" data-tab="phage" role="tab" aria-selected="false">5. Phage Lysis Micro-Arena</button>
     <button class="tab" data-tab="specimen" role="tab" aria-selected="false">6. Specimen Chamber</button>
+    <button class="tab" data-tab="pcr" role="tab" aria-selected="false">7. PCR &amp; Gel</button>
   </div>
 
   <!-- TAB 1: Expression & Base Editing -->
@@ -151,7 +152,18 @@
       <button id="ph-attack" class="btn active" type="button">Trigger Phage Attack</button>
       <button id="ph-reset" class="btn" type="button">Reset Micro-Arena</button>
     </div>
+    <div class="row">
+      <span class="lbl">MOI</span><input id="ph-moi" type="range" min="0.1" max="10" step="0.1" value="1" aria-label="Multiplicity of infection"><span class="lbl" id="ph-moi-val">1.0  (63% infected)</span>
+      <button id="ph-infect" class="btn" type="button">Infect Culture at MOI</button>
+      <span class="lbl">Burst size</span><input id="ph-burst" type="range" min="2" max="10" step="1" value="4" aria-label="Burst size"><span class="lbl" id="ph-burst-val">4</span>
+    </div>
+    <div class="row">
+      <button id="ph-res" class="btn" type="button">+ Resistant Mutant</button>
+      <button id="ph-grow" class="btn active" type="button" aria-pressed="true">Host Growth: On</button>
+      <button id="ph-auto" class="btn active" type="button" aria-pressed="true">Auto-Infection: On</button>
+    </div>
     <canvas id="phage-cv" class="sim" width="1040" height="400"></canvas>
+    <canvas id="phage-plot" class="sim" width="1040" height="140" style="cursor:default" aria-label="Live population plot"></canvas>
     <div class="readout" id="phage-out">
       Click directly on any bacteriophage (or press <b>Trigger Phage Attack</b>) to watch receptor docking, viral DNA injection, and bacterial host lysis.
     </div>
@@ -189,6 +201,28 @@
       </div>
     </div>
   </section>
+  </section>
+
+  <!-- TAB 7: PCR & Virtual Gel (logic: section 6 of js/experiments.js; reads the CRISPR locus from window.AZL) -->
+  <section class="panel" id="tab-pcr">
+    <div class="row">
+      <input id="pcr-tpl" class="field" type="text" maxlength="3000" aria-label="Template DNA">
+    </div>
+    <div class="row">
+      <button id="pcr-orig" class="btn" type="button">Load Original CRISPR Locus</button>
+      <button id="pcr-edit" class="btn" type="button">Load Edited CRISPR Locus</button>
+      <button id="pcr-auto" class="btn" type="button">Auto-Design Primers</button>
+    </div>
+    <div class="row">
+      <input id="pcr-fwd" class="field" type="text" maxlength="40" placeholder="Forward primer 5′→3′" aria-label="Forward primer">
+      <input id="pcr-rev" class="field" type="text" maxlength="40" placeholder="Reverse primer 5′→3′" aria-label="Reverse primer">
+    </div>
+    <div class="row">
+      <span class="lbl">Cycles</span><input id="pcr-cyc" type="range" min="1" max="40" step="1" value="30" aria-label="PCR cycles"><span class="lbl" id="pcr-cyc-val">30 cycles</span>
+      <button id="pcr-run" class="btn active" type="button">Run PCR &amp; Gel</button>
+    </div>
+    <canvas id="pcr-gel" class="sim" width="1040" height="360" style="cursor:default" aria-label="Virtual agarose gel"></canvas>
+    <div class="readout" id="pcr-out"></div>
   </section>
 </main>
 
