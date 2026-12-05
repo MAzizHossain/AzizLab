@@ -846,11 +846,11 @@ const GL = { ok: false, hooks: [] };
   };
   const panel2 = document.createElement('style');
   panel2.textContent = `
-  .helix.helix.helix { display: flex; flex-direction: column; align-items: center; width: 300px; height: auto; top: 47%; transform: translateY(-50%); text-align: center; }
+  .helix.helix.helix { display: flex; flex-direction: column; align-items: center; width: 300px; height: auto; top: 80px; transform: none; text-align: center; }
   .helix.helix .helix-text { display: contents; }
   .helix .helix-name { order: 1; margin: 0; font: 15px/1.5 ui-monospace, Consolas, monospace; letter-spacing: .38em; color: hsl(var(--h),95%,62%); }
   .helix-name b { display: block; font-size: 27px; letter-spacing: .45em; color: hsl(var(--h),95%,76%); text-shadow: 0 0 14px hsla(var(--h),95%,60%,.8); }
-  .helix .helix-sub { order: 2; max-width: 250px; margin-top: 4px; font-size: 13px; line-height: 1.4; color: #b9c8dc; text-shadow: 0 0 5px #000; }
+  .helix .helix-sub { order: 2; max-width: 250px; min-height: 2.8em; margin-top: 4px; font-size: 13px; line-height: 1.4; color: #b9c8dc; text-shadow: 0 0 5px #000; }
   .helix.helix .helix-core, .helix.helix .helix-core canvas { order: 3; flex: none; width: min(250px, 30vh); height: min(250px, 30vh); }
   .helix .helix-status { order: 4; font: 10px/1.8 ui-monospace, Consolas, monospace; letter-spacing: .15em; color: hsl(var(--h),40%,65%); }
   .helix-status span { font-size: 12px; color: hsl(var(--h),95%,65%); }
@@ -873,7 +873,6 @@ const GL = { ok: false, hooks: [] };
   }`;
   panel2.textContent += `
   .helix.lab .helix-wave, .helix.lab .helix-hello, .helix.lab .helix-status { display: none; }
-  .helix.helix.helix.lab { top: 70px; transform: none; }
   .helix.helix.lab .helix-core, .helix.helix.lab .helix-core canvas { width: min(250px, 30vh); height: min(250px, 30vh); }
   .helix.lab .helix-line { min-height: 0; }
   @media (max-width: 640px) { .helix.helix.helix { background: rgba(4,7,13,.93); padding: 8px; box-shadow: 0 0 16px 6px rgba(4,7,13,.93); }
