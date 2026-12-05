@@ -4,6 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>AzizLab | Research Showcase</title>
+<meta name="description" content="Publications and project visuals from AzizLab: CRISPR and base editing, zebrafish bio-imaging, and phage and antimicrobial resistance research.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="AzizLab | Research Showcase">
+<meta property="og:description" content="Publications and project visuals from AzizLab.">
+<meta property="og:image" content="https://mazizhossain.github.io/AzizLab/og-image.png">
+<meta name="theme-color" content="#04070d">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 2l12 7v14l-12 7-12-7V9z' fill='%2304070d' stroke='%234cc9ff' stroke-width='2.5'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="css/research.css">
 </head>
@@ -11,25 +17,43 @@
 <div class="grid" aria-hidden="true"></div>
 <div class="vignette" aria-hidden="true"></div>
 
+<a class="skip-link" href="#main">Skip to content</a>
+
 <header class="top">
   <a class="brand" href="index.html">
-    <svg viewBox="0 0 32 32" fill="none" stroke="#4cc9ff" stroke-width="2" stroke-linejoin="round"><path d="M16 2l12 7v14l-12 7-12-7V9z"/><path d="M16 9l6 3.5v7L16 23l-6-3.5v-7z" fill="rgba(76,201,255,.25)"/></svg>
+    <svg viewBox="0 0 32 32" fill="none" stroke="#4cc9ff" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M16 2l12 7v14l-12 7-12-7V9z"/><path d="M16 9l6 3.5v7L16 23l-6-3.5v-7z" fill="rgba(76,201,255,.25)"/></svg>
     <span>AzizLab // Research Showcase</span>
   </a>
-  <div style="display:flex;gap:10px;flex-wrap:wrap">
-    <a class="btn" href="https://mazizhossain.github.io/publications.html" rel="noopener">Full Publications Page &#8599;</a>
+  <nav class="top-links" aria-label="Lab navigation">
+    <a class="btn" href="https://mazizhossain.github.io/" rel="noopener">Profile</a>
+    <a class="btn" href="https://mazizhossain.github.io/publications.html" rel="noopener">Full Publications &#8599;</a>
     <a class="btn" href="experiments.html">In Silico Bio-Sim</a>
     <a class="btn" href="index.html">&#8592; Command Deck</a>
-  </div>
+  </nav>
 </header>
 
-<main>
+<main id="main">
   <div class="eyebrow">PUB-04 // Mohammed Aziz Hossain</div>
   <h1>Research Showcase</h1>
+  <p class="sub">Publications and project visuals from the lab. Filter by research area, or open any paper through its DOI.</p>
+
+  <div class="summary" id="summary" aria-live="polite"></div>
+
+  <div class="filters" id="filters" role="group" aria-label="Filter publications by research area" hidden></div>
 
   <div id="publications">
-    <div class="status-msg">Loading publications from publications.json...</div>
+    <!-- Skeleton shown until publications.json has loaded -->
+    <div class="pubs" aria-hidden="true">
+      <div class="pub skeleton"><div class="vis"></div><div><div class="sk-line sk-short"></div><div class="sk-line"></div><div class="sk-line sk-mid"></div></div></div>
+      <div class="pub skeleton"><div class="vis"></div><div><div class="sk-line sk-short"></div><div class="sk-line"></div><div class="sk-line sk-mid"></div></div></div>
+    </div>
+    <div class="status-msg" role="status">Loading publications from publications.json...</div>
   </div>
+
+  <noscript>
+    <div class="status-msg">This page needs JavaScript to load the publication list. You can also view it at
+      <a href="https://mazizhossain.github.io/publications.html" rel="noopener">mazizhossain.github.io/publications.html</a>.</div>
+  </noscript>
 </main>
 
 <script src="js/research.js"></script>
