@@ -85,25 +85,25 @@
   .btn:focus-visible, .tab:focus-visible, .field:focus-visible, .pam-chip:focus-visible, .codon button:focus-visible, input[type="range"]:focus-visible, .vl-choice:focus-visible, .vl-mode:focus-visible, .vl-mag:focus-visible, .vl-reporter:focus-visible, a:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
   @media (prefers-contrast: more) { :root { --line: rgba(190,220,255,.7); --steel: #d3e2f4; } }
 
-  body.bright { --bg:#eef4fb; --steel:#41566e; --ice:#10243d; --cyan:#0a6fb0; --gfp:#0a8a43; --mch:#c4224a; --warn:#8f5300; --line:rgba(25,75,135,.3); }
-  body.bright .grid { opacity: .5; }
-  body.bright .vignette { background: radial-gradient(ellipse at 50% 0%, rgba(255,255,255,.75), transparent 60%); }
-  body.bright .top { background: rgba(255,255,255,.9); }
-  body.bright .btn, body.bright .tab, body.bright .pam-chip, body.bright .field, body.bright .vl-mode, body.bright .vl-mag, body.bright .vl-reporter { background: #fff; }
+  body.bright { --bg:#d3deea; --steel:#41566e; --ice:#10243d; --cyan:#07598f; --gfp:#076b32; --mch:#c4224a; --warn:#8f5300; --line:rgba(25,75,135,.3); }
+  body.bright .grid { opacity: .35; }
+  body.bright .vignette { background: radial-gradient(ellipse at 50% 0%, rgba(236,243,250,.45), transparent 60%); }
+  body.bright .top { background: rgba(224,233,243,.94); }
+  body.bright .btn, body.bright .tab, body.bright .pam-chip, body.bright .field, body.bright .vl-mode, body.bright .vl-mag, body.bright .vl-reporter { background: #e6edf5; }
   body.bright .btn.active, body.bright .tab.active, body.bright .btn[aria-pressed="true"], body.bright .vl-mode.active, body.bright .vl-mag.active, body.bright .vl-reporter.active { color: #fff; background: var(--cyan); border-color: var(--cyan); }
-  body.bright .panel { background: linear-gradient(160deg, #fff, #f1f7fd); }
-  body.bright .readout { background: #fff; }
-  body.bright .codon button { background: #e3edf8; }
+  body.bright .panel { background: linear-gradient(160deg, #e6edf5, #dbe5f0); }
+  body.bright .readout { background: #e6edf5; }
+  body.bright .codon button { background: #cddae9; }
   body.bright .codon button.mut { color: #fff; }
   body.bright .skip-link { color: #fff; }
   body.bright .visual-lab { color: var(--ice); }
   body.bright .vl-heading p, body.bright .vl-choice small, body.bright .vl-note, body.bright .vl-plasmid-note, body.bright .vl-readout, body.bright .vl-sublabel, body.bright .vl-promoter, body.bright .vl-reporter-clear { color: var(--steel); }
   body.bright .vl-kicker, body.bright .vl-label { color: #1a5d8c; }
-  body.bright .vl-console { background: #f7fbff; border-color: var(--line); box-shadow: 0 8px 28px rgba(20,60,110,.12); }
-  body.bright .vl-controls { background: #fff; }
+  body.bright .vl-console { background: #dfe8f2; border-color: var(--line); box-shadow: 0 8px 28px rgba(20,60,110,.12); }
+  body.bright .vl-controls { background: #e6edf5; }
   body.bright .vl-choice { color: var(--ice); background: rgba(30,90,150,.06); }
   body.bright .vl-choice.active { background: rgba(10,111,176,.14); border-color: var(--cyan); box-shadow: inset 2px 0 var(--cyan); }
-  body.bright .vl-inject { color: #8a1c1c; background: #fff0f0; border-color: rgba(190,40,40,.5); }
+  body.bright .vl-inject { color: #8a1c1c; background: #f0dede; border-color: rgba(190,40,40,.5); }
   body.bright .vl-live, body.bright .vl-readout b { color: #0a7a4b; }
 
   .vl-mode, .vl-mag, .vl-reporter { color: #b9cbe0; }
