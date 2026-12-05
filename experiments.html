@@ -31,7 +31,7 @@
 <main>
   <div class="eyebrow">SIM-03 // Experimental Sandbox</div>
   <h1>In Silico Bio-Sim</h1>
-  <p class="sub">Interactive molecular biology &amp; microbiology bench: sequence expression, CRISPR-Cas9 targeting, base editing, Kirby-Bauer antibiotic disc assays, phage–host dynamics, zebrafish behavior, and PCR with a virtual gel.</p>
+  <p class="sub">Interactive molecular biology &amp; microbiology bench: sequence expression, CRISPR-Cas9 targeting, base editing, Kirby-Bauer antibiotic disc assays, phage–host dynamics, zebrafish behavior, PCR with a virtual gel, restriction digests, plasmid cloning, and serial dilution CFU counting.</p>
 
   <div class="tabs" role="tablist">
     <button class="tab active" data-tab="expr" role="tab" aria-selected="true">1. DNA Expression &amp; Base Editing</button>
@@ -41,6 +41,9 @@
     <button class="tab" data-tab="phage" role="tab" aria-selected="false">5. Phage Lysis Micro-Arena</button>
     <button class="tab" data-tab="specimen" role="tab" aria-selected="false">6. Specimen Chamber</button>
     <button class="tab" data-tab="pcr" role="tab" aria-selected="false">7. PCR &amp; Gel</button>
+    <button class="tab" data-tab="digest" role="tab" aria-selected="false">8. Restriction Digest &amp; Gel</button>
+    <button class="tab" data-tab="clone" role="tab" aria-selected="false">9. Cloning Bench</button>
+    <button class="tab" data-tab="dilute" role="tab" aria-selected="false">10. Serial Dilution &amp; CFU</button>
   </div>
 
   <!-- TAB 1: Expression & Base Editing -->
@@ -223,6 +226,79 @@
     </div>
     <canvas id="pcr-gel" class="sim" width="1040" height="360" style="cursor:default" aria-label="Virtual agarose gel"></canvas>
     <div class="readout" id="pcr-out"></div>
+  </section>
+  <!-- TAB 8: Restriction Digest & Gel (logic: section 7 of js/experiments.js) -->
+  <section class="panel" id="tab-digest">
+    <div class="row">
+      <select id="rd-sub" class="field" aria-label="DNA to digest">
+        <option value="plasmid">Substrate: Plasmid pAzL-1 (3,000 bp, circular)</option>
+        <option value="orig">Substrate: CRISPR locus, wild type (linear + flanks)</option>
+        <option value="edit">Substrate: CRISPR locus, edited in tab 2 (linear + flanks)</option>
+      </select>
+    </div>
+    <div class="row">
+      <span class="lbl">Enzymes</span>
+      <button class="btn" data-enz="EcoRI" aria-pressed="true" type="button">EcoRI (G^AATTC)</button>
+      <button class="btn" data-enz="BamHI" aria-pressed="false" type="button">BamHI (G^GATCC)</button>
+      <button class="btn" data-enz="HindIII" aria-pressed="false" type="button">HindIII (A^AGCTT)</button>
+      <button id="rd-run" class="btn active" type="button">Digest &amp; Run Gel</button>
+    </div>
+    <canvas id="rd-gel" class="sim" width="1040" height="340" style="cursor:default" aria-label="Virtual restriction digest gel"></canvas>
+    <div class="readout" id="rd-out"></div>
+  </section>
+
+  <!-- TAB 9: Cloning Bench (logic: section 8; "Send" clicks the Specimen Chamber's own buttons) -->
+  <section class="panel" id="tab-clone">
+    <div class="dish-wrap">
+      <div><canvas id="cl-plate" width="440" height="440" style="width:100%;max-width:440px;aspect-ratio:1;border-radius:50%;border:4px solid #16243d;box-shadow:0 0 28px rgba(76,201,255,.16);background:#07101c;cursor:crosshair" aria-label="Transformation plate"></canvas></div>
+      <div>
+        <div class="row">
+          <select id="cl-vec" class="field" aria-label="Vector">
+            <option value="amp">Vector: pAzL-Amp (AmpR · MCS: EcoRI, BamHI)</option>
+            <option value="kan">Vector: pAzL-Kan (KanR · MCS: EcoRI, HindIII)</option>
+          </select>
+        </div>
+        <div class="row">
+          <select id="cl-prom" class="field" aria-label="Promoter">
+            <option value="con">Promoter: Constitutive</option>
+            <option value="ind">Promoter: Inducible (pLac / IPTG)</option>
+            <option value="none">Promoter: None</option>
+          </select>
+          <select id="cl-rep" class="field" aria-label="Reporter insert (flanked by EcoRI and BamHI)">
+            <option value="gfp">Insert: GFP</option><option value="yfp">Insert: YFP</option><option value="rfp">Insert: RFP</option>
+            <option value="cfp">Insert: CFP</option><option value="bfp">Insert: BFP</option><option value="broken">Insert: Reporter with frameshift</option>
+          </select>
+        </div>
+        <div class="row">
+          <select id="cl-enz" class="field" aria-label="Restriction enzymes for vector and insert">
+            <option value="EcoRI,BamHI">Digest: EcoRI + BamHI</option><option value="EcoRI">Digest: EcoRI only</option><option value="BamHI">Digest: BamHI only</option>
+            <option value="HindIII">Digest: HindIII only</option><option value="EcoRI,HindIII">Digest: EcoRI + HindIII</option><option value="BamHI,HindIII">Digest: BamHI + HindIII</option>
+          </select>
+          <button id="cl-cip" class="btn" type="button" aria-pressed="false">Dephosphorylate vector (CIP): Off</button>
+        </div>
+        <div class="row">
+          <button id="cl-go" class="btn active" type="button">Digest, Ligate &amp; Transform</button>
+          <button id="cl-ind" class="btn" type="button" aria-pressed="false">IPTG inducer: Off</button>
+          <button id="cl-send" class="btn" type="button" disabled>Send picked clone → Specimen Chamber</button>
+        </div>
+        <div class="readout" id="cl-out"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 10: Serial Dilution & CFU Counting (logic: section 9) -->
+  <section class="panel" id="tab-dilute">
+    <div class="row">
+      <button id="sd-dil" class="btn active" type="button">Transfer 1 mL → next 9 mL tube (1:10)</button>
+      <button id="sd-new" class="btn" type="button">New Unknown Culture</button>
+    </div>
+    <canvas id="sd-cv" class="sim" width="1040" height="330" aria-label="Serial dilution tubes and agar plates"></canvas>
+    <div class="row" style="margin-top:12px">
+      <span class="lbl">Your CFU/mL estimate</span>
+      <input id="sd-ans" class="field" type="text" placeholder="e.g. 2.4e9" style="flex:0 1 200px;min-width:140px" aria-label="Estimated CFU per mL">
+      <button id="sd-check" class="btn" type="button">Check Answer</button>
+    </div>
+    <div class="readout" id="sd-out"></div>
   </section>
 </main>
 
