@@ -661,7 +661,7 @@ const LAB = { fluoro: false };
     ctx.clearRect(0, 0, W, H);
     const dt = Math.max(0, Math.min(50, ms - last)) / 1000 * (hover ? 2.5 : 1); last = ms;
     phase += dt * .65; if (!document.body.classList.contains('pre')) clock += dt * .6;
-    if (tx !== null) { if (!runTransition(ms)) tx = null; } else network();
+    if (tx !== null) { if (!runTransition(ms)) tx = null; } else if (!window.LAB3D) network();
     helix(phase, clock);
     drawCrispr(ms);
     if (!document.body.classList.contains('pre')) {
